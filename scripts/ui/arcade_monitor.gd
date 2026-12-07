@@ -6,7 +6,7 @@ enum TaskArt { OWNED, INSERTED, FOR_SALE }
 const BODY := preload("res://assets/ui/arcade/monitor.png")
 const MINE := preload("res://assets/ui/arcade/twisted_vein.png")
 const SCREEN_SHADER := preload("res://shaders/arcade_screen.gdshader")
-const FOCUS_GLOW := preload("res://shaders/gamepad_focus_glow.gdshader")
+const FocusOutline := preload("res://scripts/ui/focus_outline.gd")
 const TASK_ATLAS := preload("res://assets/ui/arcade/tasks.png")
 const SAVE_CARTRIDGES := preload("res://assets/ui/arcade/save_cartridges.png")
 const HERO_ART := {
@@ -112,14 +112,10 @@ static func silhouette_glow(parent: Control, texture: Texture2D, shape: Rect2, s
 	glow.position = bounds.position
 	glow.size = bounds.size
 	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var material := ShaderMaterial.new()
-	material.shader = FOCUS_GLOW
+	var material := FocusOutline.make_glow(texture, pulse)
 	material.set_shader_parameter("panel_size", bounds.size)
 	material.set_shader_parameter("spread", spread)
-	material.set_shader_parameter("use_silhouette", true)
-	material.set_shader_parameter("silhouette_texture", texture)
 	material.set_shader_parameter("silhouette_rect", Vector4(spread, spread, shape.size.x, shape.size.y))
-	material.set_shader_parameter("pulse_weight", 1.0 if pulse else 0.0)
 	glow.material = material
 	glow.hide()
 	parent.add_child(glow)

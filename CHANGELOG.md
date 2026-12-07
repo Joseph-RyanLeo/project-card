@@ -407,7 +407,7 @@
 
 - 贴纸归位途中持续显示工具箱原位32%虚影，前景图案落回后才恢复正常显示；出售槽仍不新增第二份虚影。
 - 收藏卡、服务卡归还和战场整队归位保留不可交互的卡面副本，到位后清除。来源虚影挂在原布局层，可随镜头移动，不跟随飞行卡面；普通排版让位不额外留影。
-- 贴纸217项、卡牌归位50项、服务来源回归40项，共307项通过，最终日志无脚本错误；未运行全量套件。说明见`docs/RETURN_ORIGIN_GHOST_20261025.md`。
+- 贴纸217项、卡牌归位50项、服务来源回归40项，共307项通过，最终日志无脚本错误；未运行全量套件。见[归位虚影回归](tests/return_origin_ghost_20261025_test.gd)。
 
 ## 2026-10-25 商店独立工具箱纹章出售（本地）
 
@@ -564,4 +564,4 @@
 - 当前归档通过差异空白检查；本次上传不重跑全量测试。
 - 旧导出商店专项仍有43个依赖旧卡池数量和旧入口的失败预期；旧出售／撕卡弹窗断言不适用于新版交互。未改写旧测试来取得通过，详情见对应接入说明。
 
-详细实现与教学：[商店／事件新素材](docs/SHOP_EVENT_MATERIALS_20261020.md)、[棋盘修订](docs/BOARD_REVISION_20261019.md)、[英雄经验面板](docs/HERO_PROGRESS_PANEL_20261019.md)、[水流与火焰](docs/WATER_FIRE_SAMPLES_20261015.md)、[木暗特效](docs/WOOD_DARK_SAMPLES_20261015.md)、[战斗状态显示](docs/BATTLE_STATUS_DISPLAY_20261019.md)。
+详细实现与教学：[商店／事件新素材](docs/SHOP_EVENT_MATERIALS_20261020.md)、[棋盘修订](docs/BOARD_REVISION_20261019.md)、[英雄经验面板](docs/HERO_PROGRESS_PANEL_20261019.md)、[水流与火焰](docs/WATER_FIRE_SAMPLES_20261015.md)、[木暗特效](docs/WOOD_DARK_SAMPLES_20261015.md)、[战斗状态显示回归](tests/battle_status_display_consistency_test.gd)。

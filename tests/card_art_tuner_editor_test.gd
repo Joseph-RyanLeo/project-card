@@ -3,7 +3,7 @@ extends SceneTree
 ## 用正式场景和真实临时资源验证发现、筛选、草稿与保存；不改动正式卡牌数值。
 const SCENE := preload("res://scenes/tools/CardArtTuner.tscn")
 const PROBE_PATH := "res://resources/cards/_card_tuner_discovery_probe.tres"
-const FIXTURE_PATH := "/private/tmp/project-card-tuner-edit-fixture.tres"
+var fixture_path := OS.get_temp_dir().path_join("project-card-tuner-edit-%d.tres" % OS.get_process_id())
 var failures := 0
 var assertions := 0
 var tuner: CardArtTuner
@@ -101,10 +101,10 @@ func _run() -> void:
 	fixture.content_effect = &"kept_effect"
 	fixture.keywords = [&"kept_keyword"]
 	fixture.art_texture = (load("res://resources/cards/militia.tres") as CardData).art_texture
-	check(ResourceSaver.save(fixture, FIXTURE_PATH) == OK, "保存独立编辑夹具")
-	tuner.card_data = load(FIXTURE_PATH)
+	check(ResourceSaver.save(fixture, fixture_path) == OK, "保存独立编辑夹具")
+	tuner.card_data = load(fixture_path)
 	var source := tuner.card_data
-	var original_bytes := FileAccess.get_file_as_bytes(FIXTURE_PATH)
+	var original_bytes := FileAccess.get_file_as_bytes(fixture_path)
 	var original := CardData.BackgroundStyle.ORIGINAL
 	var alley := CardData.BackgroundStyle.BLUE_ALLEY
 	var plaza := CardData.BackgroundStyle.SUNNY_SQUARE
@@ -142,7 +142,7 @@ func _run() -> void:
 	tuner.preview_art_offset = Vector2i(2, -3)
 	await process_frame
 	check(tuner.preview_card.card_data.display_name == "新的名称" and tuner.preview_card.card_data.base_value == 7 and tuner.preview_card.card_data.max_health == 12 and tuner.preview_card.card_data.armor == 9, "控件实时更新卡面草稿")
-	check(source.display_name == "原始名称" and source.base_value == 3 and FileAccess.get_file_as_bytes(FIXTURE_PATH) == original_bytes, "保存前内存定义与磁盘不变")
+	check(source.display_name == "原始名称" and source.base_value == 3 and FileAccess.get_file_as_bytes(fixture_path) == original_bytes, "保存前内存定义与磁盘不变")
 	tuner.card_data = load("res://resources/cards/field_beer_machine.tres")
 	tuner.card_data = source
 	check(tuner.name_input.text == "新的名称" and tuner.value_spin_box.value == 7 and tuner.preview_art_offset == Vector2i(2, -3), "切卡保留名称数值与取景草稿")
@@ -156,7 +156,7 @@ func _run() -> void:
 	tuner._input(arrow)
 	check(tuner.preview_art_offset == Vector2i(1, -3), "无输入框焦点时方向键微调")
 	tuner.save_button.pressed.emit()
-	var persisted := ResourceLoader.load(FIXTURE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as CardData
+	var persisted := ResourceLoader.load(fixture_path, "", ResourceLoader.CACHE_MODE_IGNORE) as CardData
 	check(persisted.display_name == "新的名称" and persisted.base_value == 7 and persisted.max_health == 12 and persisted.armor == 9 and persisted.get_art_offset_for_finish(&"foil") == Vector2i(1, -3) and persisted.art_offset == Vector2i(1, -3), "从闪卡预览保存后磁盘读回非超框共用取景")
 	check(persisted.background_style == alley and persisted.get_background_offset(alley) == Vector2i(7, -5) and persisted.get_background_offset(plaza) == Vector2i(0, 4) and persisted.get_background_offset(original) == Vector2i(2, 0), "选中的背景和三组位置可从磁盘读回")
 	check(persisted.get_background_offset(plaza, true) == Vector2i(0, -4), "随从超框背景位置独立保存")
@@ -164,17 +164,17 @@ func _run() -> void:
 	check(not tuner._has_unsaved_changes(source), "保存清除当前草稿脏标记")
 	enter_text(tuner.name_input, "")
 	tuner.save_button.pressed.emit()
-	persisted = ResourceLoader.load(FIXTURE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as CardData
+	persisted = ResourceLoader.load(fixture_path, "", ResourceLoader.CACHE_MODE_IGNORE) as CardData
 	check(persisted.display_name == "新的名称" and source.display_name == "新的名称", "空名拒绝保存且保留原值")
 	tuner.reload_button.pressed.emit()
 	check(tuner.name_input.text == "新的名称" and not tuner._has_unsaved_changes(source), "重新载入放弃草稿")
 	# 模拟外部只更改未编辑字段：保存名称不能把最新护甲或规则覆盖回旧版本。
 	persisted.armor = 15
 	persisted.effect_text = "外部更新规则"
-	ResourceSaver.save(persisted, FIXTURE_PATH)
+	ResourceSaver.save(persisted, fixture_path)
 	enter_text(tuner.name_input, "仅修改名称")
 	tuner.save_button.pressed.emit()
-	persisted = ResourceLoader.load(FIXTURE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as CardData
+	persisted = ResourceLoader.load(fixture_path, "", ResourceLoader.CACHE_MODE_IGNORE) as CardData
 	check(persisted.display_name == "仅修改名称" and persisted.armor == 15 and persisted.effect_text == "外部更新规则", "只叠加实际编辑字段，保留磁盘新资料")
 	await test_finish_offsets(source)
 	var equipment := (load("res://resources/cards/sentry_pistol.tres") as CardData).duplicate() as CardData
@@ -191,7 +191,7 @@ func _run() -> void:
 	tuner.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PROBE_PATH))
-	DirAccess.remove_absolute(FIXTURE_PATH)
+	DirAccess.remove_absolute(fixture_path)
 	print("卡面调整器重构：%d条断言，%d失败" % [assertions, failures])
 	quit(1 if failures else 0)
 
@@ -219,14 +219,14 @@ func test_shared_overframe_background() -> void:
 
 
 func test_finish_offsets(source: CardData) -> void:
-	var disk_before := FileAccess.get_file_as_bytes(FIXTURE_PATH)
+	var disk_before := FileAccess.get_file_as_bytes(fixture_path)
 	var base := source.art_offset
 	var overframe_before := source.get_art_offset_for_finish(&"overframe")
 	select_finish(CardFinishPreview.Finish.OVERFRAME)
 	check(tuner.preview_art_offset == overframe_before, "首次调整共用取景时保留超框原位置")
 	tuner.preview_art_offset = Vector2i(7, -9)
 	await process_frame
-	check(source.get_art_offset_for_finish(&"overframe") == overframe_before and FileAccess.get_file_as_bytes(FIXTURE_PATH) == disk_before, "超框取景草稿不污染原资源字典或磁盘")
+	check(source.get_art_offset_for_finish(&"overframe") == overframe_before and FileAccess.get_file_as_bytes(fixture_path) == disk_before, "超框取景草稿不污染原资源字典或磁盘")
 	select_finish(CardFinishPreview.Finish.FOIL)
 	check(tuner.preview_art_offset == base, "切回闪卡读取非超框共用取景")
 	tuner.preview_art_offset = Vector2i(2, 4)
@@ -239,7 +239,7 @@ func test_finish_offsets(source: CardData) -> void:
 	select_finish(CardFinishPreview.Finish.OVERFRAME)
 	check(tuner.preview_art_offset == Vector2i(7, -9), "普通卡取景修改不带动超框卡")
 	tuner.save_button.pressed.emit()
-	var persisted := ResourceLoader.load(FIXTURE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as CardData
+	var persisted := ResourceLoader.load(fixture_path, "", ResourceLoader.CACHE_MODE_IGNORE) as CardData
 	check(persisted.art_offset == Vector2i(-2, 8) and persisted.art_finish_offsets == {&"overframe": Vector2i(7, -9)}, "磁盘只保存共用取景和超框取景")
 	for key: StringName in [&"foil", &"holographic", &"embossed", &"fractured", &"frosted", &"fingerprint"]:
 		check(persisted.get_art_offset_for_finish(key) == Vector2i(-2, 8), "从磁盘加载的非超框外观沿用共用坐标：" + String(key))
@@ -249,23 +249,23 @@ func test_finish_offsets(source: CardData) -> void:
 	check(tuner.preview_art_offset == Vector2i(7, -9), "切卡和重新载入后，超框坐标恢复")
 	# 外部调整超框后，保存非超框草稿应保留磁盘上的超框坐标。
 	persisted.set_art_offset_for_finish(&"overframe", Vector2i(31, 42))
-	ResourceSaver.save(persisted, FIXTURE_PATH)
+	ResourceSaver.save(persisted, fixture_path)
 	select_finish(CardFinishPreview.Finish.FOIL)
 	tuner.preview_art_offset = Vector2i(-6, 3)
 	tuner.save_button.pressed.emit()
-	persisted = ResourceLoader.load(FIXTURE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as CardData
+	persisted = ResourceLoader.load(fixture_path, "", ResourceLoader.CACHE_MODE_IGNORE) as CardData
 	check(persisted.get_art_offset_for_finish(&"foil") == Vector2i(-6, 3) and persisted.get_art_offset_for_finish(&"overframe") == Vector2i(31, 42), "保存非超框时保留磁盘上独立修改的超框坐标")
 	select_finish(CardFinishPreview.Finish.OVERFRAME)
 	tuner.preview_art_offset = Vector2i(12, 13)
 	tuner.save_all_finishes_button.pressed.emit()
-	persisted = ResourceLoader.load(FIXTURE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as CardData
+	persisted = ResourceLoader.load(fixture_path, "", ResourceLoader.CACHE_MODE_IGNORE) as CardData
 	for key: StringName in CardData.ART_OFFSET_KEYS:
 		check(persisted.get_art_offset_for_finish(key) == Vector2i(12, 13), "批量按钮将当前坐标写到两类取景：" + String(key))
 	check(not tuner._has_unsaved_changes(source), "批量保存后清除脏标记")
 	select_finish(CardFinishPreview.Finish.PLAIN)
 	tuner.preview_art_offset = Vector2i(-11, -12)
 	tuner.save_button.pressed.emit()
-	persisted = ResourceLoader.load(FIXTURE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as CardData
+	persisted = ResourceLoader.load(fixture_path, "", ResourceLoader.CACHE_MODE_IGNORE) as CardData
 	check(persisted.art_offset == Vector2i(-11, -12) and persisted.get_art_offset_for_finish(&"overframe") == Vector2i(12, 13) and persisted.get_art_offset_for_finish(&"foil") == Vector2i(-11, -12), "统一后仍可调整共用取景并保留超框位置")
 
 
@@ -273,7 +273,8 @@ func test_finish_offsets(source: CardData) -> void:
 func test_main_save_refresh(source: CardData) -> void:
 	var display := (load("res://scenes/GameDisplay.tscn") as PackedScene).instantiate() as GameDisplay
 	var main = display.get_node("RenderContainer/InternalViewport/DesignCanvas/Main")
-	main.run_save_path = "/private/tmp/project-card-tuner-main-checkpoint.json"
+	var save_path := OS.get_temp_dir().path_join("project-card-tuner-main-%d.json" % OS.get_process_id())
+	main.run_save_path = save_path
 	root.add_child(display)
 	await process_frame
 	await process_frame
@@ -310,3 +311,4 @@ func test_main_save_refresh(source: CardData) -> void:
 	display.queue_free()
 	await process_frame
 	await process_frame
+	DirAccess.remove_absolute(save_path)

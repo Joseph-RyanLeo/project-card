@@ -6,7 +6,7 @@
 
 - **装备与日月星指示物：已实现。** 装备实例归属、小队属性与效果、指示物库存／附着、存档、快照和战后恢复见 `docs/D2_6A_ITEM_INDICATOR_PLAN.md` 及装备测试。福金、雾尼、注视、哨位属于明确延期项。
 - **纹章、元素贴纸与伤势：核心实例和战斗路径已实现，验证覆盖有缺口。** `OwnedCard` 保存实例状态，`BattleController` 注册显现槽并经效果事件结算；目录覆盖见 `docs/D2_10_EMBLEM_RUNTIME_AUDIT.md`、`docs/D2_12_WOUND_COVERAGE_AUDIT.md`。部分等级／边界没有独立断言；本轮 D2-8 静态效果、D2-10 战斗效果与 D2-5 快照测试均通过。贴纸 UI 回归有失败断言，详见本轮验证记录。
-- **四张正式法术资源与当前释放路径：部分已实现。** `battle_fury`、`side_by_side`、`return_to_battlefield`、`volley_order` 已有真实准备栏和战斗触发入口，进度及明确未实现边界见 `docs/D2_6B_SPELL_IMPLEMENTATION_PLAN.md`。D2-6B 定向测试覆盖准备快照／存档、即时法术串行开场、双方队列交替、三张条件／定时法术、耐久结算与无目标消耗规则。通用条件法术嵌套队列、敌方准备数据来源、完整英雄被动与开场死亡／遗愿优先序、准备栏窗口拖放人工验收仍待完成。规则依据仍是 `docs/GAMEPLAY_RULE_DETAILS.md` 的法术章节，卡牌来源快照见 `docs/D2_9_FORMAL_SPELLS.md`。
+- **四张正式法术资源与当前释放路径：部分已实现。** `battle_fury`、`side_by_side`、`return_to_battlefield`、`volley_order` 已有真实准备栏和战斗触发入口，进度及明确未实现边界见 `docs/D2_6B_SPELL_IMPLEMENTATION_PLAN.md`。D2-6B 定向测试覆盖准备快照／存档、即时法术串行开场、双方队列交替、三张条件／定时法术、耐久结算与无目标消耗规则。通用条件法术嵌套队列、敌方准备数据来源、完整英雄被动与开场死亡／遗愿优先序、准备栏窗口拖放人工验收仍待完成。规则依据仍是 `docs/GAMEPLAY_RULE_DETAILS.md` 的法术章节，卡牌来源保存在[正式法术快照](../data/demo2/formal_spells_source_snapshot.json)。
 - **未闭环接口：** `main.gd` 的 `reroll_chaos_stickers_for_new_day()` 尚无每日路径流程调用方；`BattleController.get_emblem_score_contribution()` 尚无最终评分调用方；随机卡奖励仍保存在 `RunRewardState.pending_random_card_requests`，尚未解析为实际奖励。
 - **性能：已做代码精简，Windows 更新后数据有改善迹象，但不是严格受控对比。** 样本条件和限制见 `docs/WINDOWS_BATTLE_PERFORMANCE.md`；后续只按需观察，不扩大采样系统。
 

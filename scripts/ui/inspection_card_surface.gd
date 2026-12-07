@@ -4,7 +4,7 @@ extends TextureRect
 ## 整张卡先合成后倾斜；命中点使用与着色器相同的逆投影，避免贴纸错位。
 const CrtProjection = preload("res://scripts/ui/crt_projection.gd")
 const SHADER = preload("res://shaders/card_preview_3d.gdshader")
-const FUSION_GLOW = preload("res://shaders/gamepad_focus_glow.gdshader")
+const FocusOutline = preload("res://scripts/ui/focus_outline.gd")
 const EffectPopup = preload("res://scripts/ui/card_effect_popup.gd")
 const PADDING := Vector2(18, 18) # 容纳卡面外角标和贴纸
 const STAT_BREAKDOWN_PADDING := Vector2(30, 18) # 左右各预留三位基础值或三位差额越过卡框的空间
@@ -220,15 +220,11 @@ func set_fusion_targets(targets: Array[Dictionary]) -> void:
 		glow.position = rect.position - Vector2.ONE * FUSION_HALO_MARGIN
 		glow.size = rect.size + Vector2.ONE * FUSION_HALO_MARGIN * 2.0
 		glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var shader_material := ShaderMaterial.new()
-		shader_material.shader = FUSION_GLOW
+		var shader_material := FocusOutline.make_glow(target.texture, true)
 		shader_material.set_shader_parameter("panel_size", glow.size)
 		shader_material.set_shader_parameter("spread", FUSION_HALO_MARGIN)
 		shader_material.set_shader_parameter("inner_pixel", pixel)
-		shader_material.set_shader_parameter("pulse_weight", 1.0)
 		shader_material.set_shader_parameter("glow_color", FUSION_HALO_COLOR)
-		shader_material.set_shader_parameter("use_silhouette", target.texture != null)
-		shader_material.set_shader_parameter("silhouette_texture", target.texture)
 		shader_material.set_shader_parameter("silhouette_rect", Vector4(FUSION_HALO_MARGIN, FUSION_HALO_MARGIN, rect.size.x, rect.size.y))
 		glow.material = shader_material
 		_fusion_highlights.add_child(glow)

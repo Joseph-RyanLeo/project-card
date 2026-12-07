@@ -1,8 +1,27 @@
 extends RefCounted
 
 ## 将控件的轮廓映射到教学画布，保留旋转与缩放。挖空卡框只提取外轮廓。
+const GLOW_SHADER := preload("res://shaders/gamepad_focus_glow.gdshader")
+
 static var _frame_masks: Dictionary = {}
 static var _card_masks: Dictionary = {}
+
+
+static func make_glow(texture: Texture2D = null, pulse: bool = false) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = GLOW_SHADER
+	set_glow_mask(material, texture)
+	set_glow_pulse(material, pulse)
+	return material
+
+
+static func set_glow_mask(material: ShaderMaterial, texture: Texture2D) -> void:
+	material.set_shader_parameter("silhouette_texture", texture)
+	material.set_shader_parameter("use_silhouette", texture != null)
+
+
+static func set_glow_pulse(material: ShaderMaterial, pulse: bool) -> void:
+	material.set_shader_parameter("pulse_weight", 1.0 if pulse else 0.0)
 
 
 static func card_mask(card: Control) -> Dictionary:

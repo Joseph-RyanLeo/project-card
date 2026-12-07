@@ -7,7 +7,6 @@ signal story_completed
 signal target_activated(event: InputEventMouseButton)
 
 const SpotlightShader = preload("res://shaders/hero_speech_spotlight.gdshader")
-const FocusGlow = preload("res://shaders/gamepad_focus_glow.gdshader")
 const FocusOutline = preload("res://scripts/ui/focus_outline.gd")
 const SPOTLIGHT_PADDING := Vector2(22, 18) # 亮圈比英雄和气泡联合边界多出的柔和留白
 const Portrait = preload("res://scripts/ui/character_portrait.gd")
@@ -304,12 +303,8 @@ func _build_focus() -> void:
 		_projected_glow = ColorRect.new()
 		_projected_glow.name = "ProjectedFocusGlow"
 		_projected_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var glow := ShaderMaterial.new()
-		glow.shader = FocusGlow
+		var glow := FocusOutline.make_glow(projected_focus_mask, true)
 		glow.set_shader_parameter("spread", CARD_FOCUS_SPREAD)
-		glow.set_shader_parameter("pulse_weight", 1.0)
-		glow.set_shader_parameter("use_silhouette", true)
-		glow.set_shader_parameter("silhouette_texture", projected_focus_mask)
 		glow.set_shader_parameter("projected_shape", true)
 		_projected_glow.material = glow
 		_surface.add_child(_projected_glow)

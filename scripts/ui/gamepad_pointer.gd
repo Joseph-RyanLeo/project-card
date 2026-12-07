@@ -3,7 +3,6 @@ extends Node
 ## 手柄焦点负责选择对象。携带与刮擦使用逻辑坐标，并沿用主场景的提交入口。
 const CrtProjection = preload("res://scripts/ui/crt_projection.gd")
 const StickerEntry = preload("res://scripts/ui/emblem_library_entry.gd")
-const FOCUS_GLOW = preload("res://shaders/gamepad_focus_glow.gdshader")
 const FocusOutline = preload("res://scripts/ui/focus_outline.gd")
 const EffectPopup = preload("res://scripts/ui/card_effect_popup.gd")
 const STICK_DEADZONE := 0.20 # 自由移动时忽略的摇杆偏移
@@ -96,9 +95,7 @@ func _make_focus_glow(node_name: String, layer: int) -> ColorRect:
 	glow.name = node_name
 	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	glow.z_index = layer
-	var shader := ShaderMaterial.new()
-	shader.shader = FOCUS_GLOW
-	glow.material = shader
+	glow.material = FocusOutline.make_glow()
 	glow.hide()
 	return glow
 
@@ -728,7 +725,7 @@ func _update_focus_visual(hidden: bool, screen: Control = null, look: Vector2 = 
 	if is_instance_valid(_previous_event_card) and _previous_marker.visible and _previous_marker.modulate.a > 0.0:
 		_place_focus_glow(_previous_marker, _previous_event_card, render_transform, spread)
 	_place_focus_glow(_marker, target, render_transform, spread)
-	_marker.material.set_shader_parameter("pulse_weight", 1.0 if target is CardView or target is EventCardView or target is ShopOfferView else 0.0)
+	FocusOutline.set_glow_pulse(_marker.material, target is CardView or target is EventCardView or target is ShopOfferView)
 	_update_focus_popup(target)
 
 
@@ -762,8 +759,7 @@ func _place_focus_glow(marker: ColorRect, target: Control, render_transform: Tra
 	shader.set_shader_parameter("panel_size", glow.size)
 	shader.set_shader_parameter("spread", spread)
 	shader.set_shader_parameter("inner_pixel", render_transform.get_scale().x)
-	shader.set_shader_parameter("use_silhouette", texture != null)
-	shader.set_shader_parameter("silhouette_texture", texture)
+	FocusOutline.set_glow_mask(shader, texture)
 	shader.set_shader_parameter("silhouette_rect", Vector4(spread, spread, shape.size.x, shape.size.y))
 	shader.set_shader_parameter("projected_shape", projection != null)
 	shader.set_shader_parameter("projection_force", projection.force if projection != null else Vector2.ZERO)
@@ -781,9 +777,8 @@ func _attach_pack_glow(pack: TextureButton) -> ColorRect:
 	_pack_marker.material.set_shader_parameter("panel_size", bounds.size)
 	_pack_marker.material.set_shader_parameter("spread", FOCUS_SPREAD)
 	_pack_marker.material.set_shader_parameter("inner_pixel", 1.0 / pack.get_global_transform_with_canvas().get_scale().x)
-	_pack_marker.material.set_shader_parameter("pulse_weight", 1.0)
-	_pack_marker.material.set_shader_parameter("silhouette_texture", pack.texture_normal)
-	_pack_marker.material.set_shader_parameter("use_silhouette", true)
+	FocusOutline.set_glow_pulse(_pack_marker.material, true)
+	FocusOutline.set_glow_mask(_pack_marker.material, pack.texture_normal)
 	_pack_marker.material.set_shader_parameter("silhouette_rect", Vector4(FOCUS_SPREAD, FOCUS_SPREAD, pack.size.x, pack.size.y))
 	return _pack_marker
 

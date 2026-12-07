@@ -2,23 +2,17 @@
 """D2-7首批普通商店专项验收；串行运行，不自动重试失败项。"""
 
 import argparse
-from pathlib import Path
-import shutil
-import subprocess
-import sys
-import tempfile
+from run_godot import LOG_DIR, find_godot, run_godot
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--godot", help="Godot可执行文件路径")
     args = parser.parse_args()
-    project = Path(__file__).resolve().parents[1]
-    steam_godot = Path.home() / "Library/Application Support/Steam/steamapps/common/Godot Engine/Godot.app/Contents/MacOS/Godot"
-    executable = args.godot or (str(steam_godot) if steam_godot.is_file() else shutil.which("godot"))
-    if not executable:
-        parser.error("未找到Godot，请用 --godot 指定已有可执行文件；不自动安装引擎。")
-    log_dir = Path("/private/tmp") if sys.platform == "darwin" else Path(tempfile.gettempdir())
+    try:
+        executable = find_godot(args.godot)
+    except FileNotFoundError as exc:
+        parser.error(str(exc))
     cases = [
         ("卡池、空档重分配、保底与商店事务/存档", "d2_7_ordinary_shop_test", True, []),
         ("暗单八类合法提示、统一报价与保存校验", "d2_7_shop_hint_test", True, []),
@@ -42,9 +36,9 @@ def main() -> int:
     ]
     results = []
     for index, (label, script, headless, user_args) in enumerate(cases, 1):
-        log = log_dir / f"project-card-d2-7-{index}.log"
-        output_log = log.with_suffix(".stdout.log")
-        command = [executable, "--path", str(project), "--log-file", str(log)]
+        label_slug = f"d2-7-{index}"
+        output_log = LOG_DIR / f"project-card-{label_slug}.stdout.log"
+        command = []
         if headless:
             command.append("--headless")
         command.extend(["--script", f"res://tests/{script}.gd"])
@@ -52,8 +46,8 @@ def main() -> int:
             command.extend(["--", *user_args])
         print(f"[{index}/{len(cases)}] {label}", flush=True)
         with output_log.open("w", encoding="utf-8") as output:
-            result = subprocess.run(command, cwd=project, stdout=output, stderr=subprocess.STDOUT)
-        results.append((label, result.returncode, output_log, log))
+            exit_code, log = run_godot(executable, command, label_slug, stdout=output)
+        results.append((label, exit_code, output_log, log))
     print("\nD2-7专项结果（每项只运行一次）：")
     for label, exit_code, output_log, engine_log in results:
         print(f"{'通过' if exit_code == 0 else '失败'}：{label}；输出 {output_log}；Godot日志 {engine_log}")

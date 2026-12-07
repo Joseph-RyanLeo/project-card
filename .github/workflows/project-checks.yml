@@ -1,0 +1,32 @@
+name: Project checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  project-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/lint_project.py
+      - run: python3 -m unittest discover -s tests
+      - name: Install Godot 4.7.2
+        shell: bash
+        run: |
+          archive="Godot_v4.7.2-stable_linux.x86_64.zip"
+          curl --fail --location --silent --show-error \
+            "https://github.com/godotengine/godot/releases/download/4.7.2-stable/${archive}" \
+            --output "${RUNNER_TEMP}/${archive}"
+          echo "cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  ${RUNNER_TEMP}/${archive}" | sha256sum --check
+          unzip -q "${RUNNER_TEMP}/${archive}" -d "${RUNNER_TEMP}/godot"
+          echo "PROJECT_GODOT=${RUNNER_TEMP}/godot/Godot_v4.7.2-stable_linux.x86_64" >> "${GITHUB_ENV}"
+      - name: Import resources and run card regressions
+        shell: bash
+        run: |
+          python3 tools/run_godot.py --godot "${PROJECT_GODOT}" --check-errors -- --headless --import
+          python3 tools/run_godot.py --godot "${PROJECT_GODOT}" --check-errors -- --headless --script res://tests/minion_slot_rules_regression_test.gd
+          python3 tools/run_godot.py --godot "${PROJECT_GODOT}" --check-errors -- --headless --script res://tests/d2_9_formal_spell_resource_test.gd
+          python3 tools/run_godot.py --godot "${PROJECT_GODOT}" --check-errors -- --headless --script res://tests/card_art_tuner_editor_test.gd

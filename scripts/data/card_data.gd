@@ -152,6 +152,7 @@ const MAXIMUM_ARMOR: int = 999 # 初始护甲与战斗临时护甲的统一上�
 @export_range(-1, 8, 1) var wound_slot_count: int = -1 # -1按稀有度取默认伤势槽数；非负值用于明确覆盖
 @export_range(-1, 8, 1) var emblem_slot_count: int = -1 # -1按稀有度取默认纹章槽数；非负值用于明确覆盖
 @export var slot_layout: Array[int] = [] # 特殊卡可固定8项槽位类别；留空时OwnedCard获得时随机抽合法布局
+@export var slot_override_reason: String = "" # 随从采用非默认槽数或固定布局时记录已确认的规则出处
 
 ## 卡面美术字段：人物偏移只改变取景，不改变 99×136 卡牌逻辑尺寸。
 @export var background_texture: Texture2D # 卡牌专用的原始背景；空值沿用所属包或通用背景

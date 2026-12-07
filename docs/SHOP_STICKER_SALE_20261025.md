@@ -42,7 +42,7 @@
 
 Godot会把`NOTIFICATION_DRAG_END`通知给所有节点，因此条目只在自己发起原生拖拽时恢复显示和发送结束信号；否则其他隐藏条目可能被无关拖拽错误显示出来。
 
-`self_modulate`只改变图标自身的颜色／透明度，`modulate`会影响整个节点及其子节点。拿起时临时把图标的`self_modulate.a`设为0.32；入槽后的待售状态仍由库存条目的`modulate.a`管理。结束携带恢复前者为1，后者维持0.32，最终透明度相乘后仍为0.32。归位动画再由`play_return_feedback()`保持图标虚影，到位后的`_finish_return_feedback()`才恢复前者为1。卡牌同类处理见[归位虚影说明](RETURN_ORIGIN_GHOST_20261025.md)。
+`self_modulate`只改变图标自身的颜色／透明度，`modulate`会影响整个节点及其子节点。拿起时临时把图标的`self_modulate.a`设为0.32；入槽后的待售状态仍由库存条目的`modulate.a`管理。结束携带恢复前者为1，后者维持0.32，最终透明度相乘后仍为0.32。归位动画再由`play_return_feedback()`保持图标虚影，到位后的`_finish_return_feedback()`才恢复前者为1。卡牌同类处理见[归位虚影回归](../tests/return_origin_ghost_20261025_test.gd)。
 
 ## 验证
 

@@ -13,7 +13,7 @@ class EffectDataTest(unittest.TestCase):
 
     def test_pack_counts(self):
         result = MODULE["validate"](self.data)
-        self.assertEqual((result["cards"], result["effects"], result["disabled_cards"]), (30, 38, 1))
+        self.assertEqual((result["cards"], result["effects"], result["disabled_cards"]), (30, 38, 0))
 
     def test_serialization_roundtrip(self):
         entries = MODULE["entries"](self.data)
@@ -26,6 +26,7 @@ class EffectDataTest(unittest.TestCase):
         changes = [
             lambda d: d["cards"].append(copy.deepcopy(d["cards"][0])),
             lambda d: d["cards"][0]["effects"][0].update(trigger="unknown"),
+            lambda d: d["cards"][0]["effects"][0].update(conditions=["unknown"]),
             lambda d: d["cards"][0]["effects"][0].update(end_conditions=["未知"]),
             lambda d: d["cards"][0]["effects"][0].update(review_status="confirmed", questions=["尚未确认的测试规则"]),
             lambda d: d["cards"][0]["effects"][0].update(related_effects=[{"effect_id": "missing", "relation": "after_step"}]),
@@ -42,24 +43,25 @@ class EffectDataTest(unittest.TestCase):
         self.assertEqual(wolf["modifier"]["filter"]["exclude_modifier_modes"], ["extra_execution"])
         self.assertFalse(wolf["modifier"]["recursive"])
 
-    def test_confirmed_september_15_rules(self):
+    def test_current_confirmed_rules(self):
         effects = {e["effect_id"]: e for c in self.data["cards"] for e in c["effects"]}
         diplomat = effects["diplomat.effect.01"]
         self.assertNotIn("diplomat.effect.02", effects)
         self.assertEqual(diplomat["trigger"], "continuous")
         self.assertIn("target_is_non_elf", diplomat["conditions"])
-        self.assertEqual(diplomat["value"], {"kind": "fixed", "amount": 1})
+        self.assertEqual(diplomat["value"], {"kind": "fixed", "amount": 2})
         for eid in ["diplomat.effect.01", "militia_commander.effect.02", "rally_horn.effect.01"]:
             self.assertEqual(effects[eid]["stacking"]["kind"], "additive")
         for eid, value in [("rally_horn.effect.01", 4), ("anvil_margaret.effect.02", -4)]:
             self.assertEqual(effects[eid]["operation"], "add_zeal")
             self.assertEqual(effects[eid]["value"]["amount"], value)
             self.assertNotIn("cooldown_order", effects[eid]["parameters"])
-        for eid, seconds in [("return_to_battlefield.effect.01", 15), ("volley_order.effect.01", 8)]:
+        for eid in ["return_to_battlefield.effect.01", "volley_order.effect.01"]:
             params = effects[eid]["parameters"]
-            self.assertEqual(params["at_seconds"], seconds)
-            self.assertEqual(params["multiple_copy_schedule"], "same_battle_timestamp")
+            self.assertEqual(params["timing_source"], "card_preparation_seconds")
+            self.assertEqual(params["multiple_copy_schedule"], "preparation_queue")
             self.assertEqual(params["on_no_target"], "consume_attempt")
+            self.assertEqual(params["consume_attempt_at"], "preparation_complete")
             self.assertFalse(params["retry"])
 
 

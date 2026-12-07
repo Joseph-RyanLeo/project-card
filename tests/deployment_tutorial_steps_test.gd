@@ -2,6 +2,7 @@ extends "res://tests/event_prompt_dismiss_test.gd"
 
 ## 真实准备、英雄切视角、部署与开战；只覆盖首战教学，不运行整段教程。
 const DEPLOY_DIR := "/private/tmp/project-card-deployment-tutorial-test"
+const FocusOutline = preload("res://scripts/ui/focus_outline.gd")
 
 
 func capture_pack(label: String) -> void:
@@ -16,6 +17,11 @@ func check_soft_hint(hint: Control, title_text: String) -> void:
 
 func _run() -> void:
 	create_timer(80).timeout.connect(func(): push_error("部署教学专项超时"); quit(1))
+	var mask := ImageTexture.create_from_image(Image.create_empty(1, 1, false, Image.FORMAT_RGBA8))
+	var glow := FocusOutline.make_glow(mask, true)
+	check(glow.shader.resource_path == "res://shaders/gamepad_focus_glow.gdshader", "呼吸光集中使用共享着色器")
+	check(glow.get_shader_parameter("use_silhouette") and glow.get_shader_parameter("silhouette_texture") == mask, "呼吸光采用目标透明轮廓")
+	check(is_equal_approx(float(glow.get_shader_parameter("pulse_weight")), 1.0), "呼吸光采用完整呼吸强度")
 	DirAccess.make_dir_recursive_absolute(DEPLOY_DIR)
 	Effects.load_saved(DEPLOY_DIR.path_join("effects.cfg"))
 	Effects.reset_defaults()

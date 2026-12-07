@@ -27,6 +27,7 @@ TRIGGERS = {
     "ally_about_to_be_destroyed": "友军即将被消灭", "battle_start_spell": "开场法术",
     "elapsed_battle_time": "战斗计时到达指定时刻",
     "equipped_unit_after_basic_action_damage": "装备者受到基础行动伤害后", "battle_won": "战斗获胜后",
+    "adjacent_ally_mined": "相邻友军开采后", "unit_destroyed": "单位被消灭",
 }
 CONDITIONS = {
     "target_is_non_elf": "目标为非精灵",
@@ -41,6 +42,7 @@ CONDITIONS = {
     "summon_space_available": "存在召唤空间", "equipped_unit_alive": "装备者存活",
     "damage_source_exists": "伤害来源仍存在", "equipment_equipped": "装备仍被装备",
     "source_equipment_participated": "此装备实际参战",
+    "event_actor_in_same_row": "事件对象与来源同排",
 }
 TARGETS = {
     "friendly_neighbor_effects": "友方乡邻效果", "friendly_armor_gain_events": "友方护甲获得事件",
@@ -52,6 +54,7 @@ TARGETS = {
     "latest_dead_nonderived_ally": "最近死亡非衍生友军", "back_row_ranged_allies": "后排远程友军",
     "equipped_unit": "装备者", "damage_source": "伤害来源", "adjacent_friendly_units": "相邻友军",
     "equipped_unit_injuries": "装备者伤势", "source_equipment": "来源装备",
+    "front_row_friendly_units": "前排友军",
 }
 OPERATIONS = {
     "add_zeal": "增减热诚",
@@ -64,6 +67,7 @@ OPERATIONS = {
     "set_action_type": "设置行动方式", "add_target_priority": "修改受击优先级",
     "set_minimum_health": "设置生命下限", "grant_effect": "授予效果", "grant_keyword": "获得关键词",
     "deal_non_action_damage": "造成非行动伤害", "multiply_cooldown": "冷却乘倍率", "consume_equipment": "消耗装备",
+    "mine": "开采",
 }
 DURATIONS = {"while_active": "条件成立期间", "instant": "瞬时", "until_consumed_by_action": "直到行动消耗",
              "battle": "本场", "pending": "待确认", "current_run_permanent": "本局永久", "seconds": "固定秒数"}
