@@ -59,7 +59,7 @@ func _run() -> void:
 		await hover(view, Vector2(0.25, 0.65))
 		check(surface.force.x < -0.2 and surface.force.y > 0.1 and view._collection_hover_surface == surface, "卡内移动反向倾斜，复用同一活动画布")
 		await create_timer(0.2).timeout
-		check(surface.card.showing_effect == view.showing_effect, "原悬停描述切换同步到倾斜卡面")
+		check(surface.card.rune_row.visible and surface.card.rune_row.modulate.a == 1.0, "悬停倾斜的实体卡面仍完整展示符文")
 		if owned.surface_finish == Appearance.Surface.FRACTURED and owned.art_finish == Appearance.Art.HOLOGRAPHIC:
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png("/private/tmp/project-card-collection-tilt.png")

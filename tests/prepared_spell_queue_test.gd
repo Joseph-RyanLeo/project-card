@@ -130,17 +130,22 @@ func _test_content_times() -> void:
 	var night := _spell(NIGHTFALL, 1.0)
 	var c := _battle([first, boulder, night])
 	c.advance_time(4.0)
-	check(_release_times() == [2.0, 3.0, 4.0] and c.fatigue_start_seconds == 20.0, "落石与黑夜使用各自准备时间，取消硬编码第8/20秒")
+	check(_release_times() == [2.0, 3.0, 4.0] and c.fatigue_start_seconds == 50.0, "落石与黑夜使用各自准备时间，黑夜使风暴提前到50秒")
 	_free(c)
 
 func _test_late_nightfall() -> void:
-	var c := _battle([_spell(NIGHTFALL, 28.0)])
-	c.advance_time(28.0)
-	check(c.fatigue_start_seconds == 28.0 and c._next_fatigue_damage_seconds > 28.0, "黑夜第28秒释放时立即启动风暴，不追补第20秒伤害")
+	var c := _battle([_spell(NIGHTFALL, 58.0)])
+	var start_times: Array[float] = []
+	c.fatigue_storm_started.connect(func() -> void: start_times.append(c.elapsed_seconds))
+	c.advance_time(58.0)
+	check(c.fatigue_start_seconds == 58.0 and c._next_fatigue_damage_seconds == 59.0,
+		"黑夜第58秒释放时立即启动风暴，第一跳后下次结算为59秒")
+	c.advance_time(1.0)
+	check(start_times == [58.0], "提前风暴在实际首跳触发一次降临信号")
 	_free(c)
-	c = _battle([_spell(NIGHTFALL, 31.0)])
-	c.advance_time(31.0)
-	check(c.fatigue_start_seconds == 30.0 and casts.is_empty(), "风暴已开始时黑夜无效，不追加伤害或启咒")
+	c = _battle([_spell(NIGHTFALL, 61.0)])
+	c.advance_time(61.0)
+	check(c.fatigue_start_seconds == 60.0 and casts.is_empty(), "风暴已开始时黑夜无效，不追加伤害或启咒")
 	_free(c)
 
 func _test_current_card_times() -> void:
@@ -152,7 +157,7 @@ func _test_current_card_times() -> void:
 	for entry: Dictionary in c._prepared_spell_schedule: scheduled_times.append(entry.release_time)
 	check(scheduled_times == [5.0, 15.0, 19.0, 29.0, 32.0], "正式资源新版5/10/4/10/3秒生成正确累计时刻")
 	c.advance_time(32.0)
-	check(c._elapsed_spell_attempted.size() == 5 and c.fatigue_start_seconds == 29.0, "真实队列复活无目标仍继续，延迟黑夜在第29秒立即启动风暴")
+	check(c._elapsed_spell_attempted.size() == 5 and c.fatigue_start_seconds == 50.0, "真实队列复活无目标仍继续，第29秒释放的黑夜将风暴提前至第50秒")
 	check(c.silvermoon.periodic_spells[spells[4].instance_id] == 35.0, "实际星火第32秒首次释放，第35秒再次释放")
 	_free(c)
 

@@ -30,8 +30,7 @@ const FUSION_HALO_COLOR := Vector3(0.78, 0.40, 1.0) # 沿用可合成纹章的�
 func setup(value: CardView, handler: Callable, sticker_help: Callable, padding: Vector2 = PADDING) -> void:
 	card = value
 	content_padding = padding
-	if CardView.TextDisplaySettings.is_popup_mode(): render_scale = maxf(render_scale, 4.0) # 黑体卡名用4倍合成，放大检视不放大低分辨率字形
-	if card.get_owned_card() != null and card.get_owned_card().has_special_appearance(): render_scale = 4.0
+	render_scale = maxf(render_scale, 4.0) # 卡名以4倍分辨率合成，检视放大时保留字形细节
 	drop_handler = handler
 	sticker_help_handler = sticker_help
 	_setup_content(card, card.card_size)
@@ -55,13 +54,6 @@ func setup_art(value: Control, padding: Vector2 = PADDING, texture_scale: float 
 	content_padding = padding
 	render_scale = texture_scale
 	_setup_content(value, value.size)
-
-
-func refresh_text_resolution() -> void:
-	if not CardView.TextDisplaySettings.is_popup_mode() or render_scale >= 4.0: return
-	render_scale = 4.0 # 已打开的商品或检视切换为黑体时，同步提高字形采样精度
-	_sync_viewport_resolution()
-	effect.set_shader_parameter("texture_render_scale", render_scale)
 
 
 func _sync_viewport_resolution() -> void:
@@ -120,7 +112,7 @@ func get_hovered_sticker_help() -> Dictionary:
 		return {}
 	var help: Dictionary
 	if _gamepad_point.is_finite():
-		help = card.get_gamepad_inspection_help(_gamepad_point)
+		help = card.get_inspection_help(_gamepad_point, true)
 	else:
 		if Input.mouse_mode == Input.MOUSE_MODE_HIDDEN or get_viewport().gui_get_hovered_control() != self: return {}
 		var overlay := get_parent() as CardInspectionOverlay

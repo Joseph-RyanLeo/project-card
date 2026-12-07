@@ -9,7 +9,6 @@ func _run() -> void:
 	create_timer(90).timeout.connect(func(): push_error("卡名字体应用专项超时"); quit(1))
 	Settings._name_profile = {}
 	Settings._applied_name_font = null
-	Settings.set_mode(self, Settings.Mode.CARD, false)
 	shell = DISPLAY.instantiate()
 	main = shell.get_node("RenderContainer/InternalViewport/DesignCanvas/Main")
 	main.short_maze_enabled = false
@@ -48,7 +47,6 @@ func _run() -> void:
 	await _click(apply)
 	await create_timer(0.7).timeout
 	check(not shell.is_card_font_lab_open() and main.visible and main._escape_pause_menu.is_processing_input(), "真实点击应用后自动返回来源游戏并恢复输入")
-	check(not Settings.is_popup_mode(), "应用字体保留原卡牌／弹窗显示模式")
 	var active := Settings.get_name_profile()
 	check(active.font == 2 and active.aa == 0 and active.offset == 1 and active["size"] == 10, "应用字体、抗锯齿、上下偏移和字号")
 	check(not active.has("text") and not active.has("zoom") and not active.has("grid"), "调试样本文字和放大镜参数不进入正式卡名设置")
@@ -62,7 +60,7 @@ func _run() -> void:
 	var config := ConfigFile.new()
 	check(config.load(CARD_PREFS) == OK and config.get_value("cards", "name_font_profile", {}) == active, "已应用参数独立持久保存")
 	Settings.load_settings(CARD_PREFS)
-	check(Settings.get_name_profile() == active and not Settings.is_popup_mode(), "重新载入偏好恢复应用参数及原显示模式")
+	check(Settings.get_name_profile() == active, "重新载入偏好恢复应用参数")
 	var view := CardScene.instantiate() as CardView
 	view.set_card_data(load("res://resources/cards/return_to_battlefield.tres"))
 	main.add_child(view)
@@ -97,13 +95,12 @@ func _run() -> void:
 		native.queue_free()
 	else:
 		view.queue_free()
-	Settings.set_mode(self, Settings.Mode.POPUP, false)
 	var extra := CardScene.instantiate() as CardView
 	var long_name := (load("res://resources/cards/return_to_battlefield.tres") as CardData).duplicate() as CardData
 	long_name.display_name = "测试这个很长很长的卡牌名字"
 	extra.set_card_data(long_name)
 	main.add_child(extra)
-	check(extra.name_label.get_theme_font_size("font_size") < 10 and extra.name_clip.size == Vector2(61, 9), "切换显示模式后保留应用参数，长名缩字仍限制在9px高")
+	check(extra.name_label.get_theme_font_size("font_size") < 10 and extra.name_clip.size == Vector2(61, 9), "新卡沿用应用参数，长名缩字仍限制在9px高")
 	profile.fit = false
 	check(Settings.apply_name_profile(self, profile, CARD_PREFS) == OK and extra.name_label.get_theme_font_size("font_size") == 10, "关闭长名缩字时真实卡面按调试字号裁切")
 	check(main.owned_card_collection.capture_state() == saved_collection and shell.internal_viewport.size == Vector2i(1280, 720) and shell.internal_viewport.canvas_transform == Transform2D.IDENTITY, "应用只改卡名显示，不改实例数据和游戏渲染方案")

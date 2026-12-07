@@ -352,7 +352,7 @@ func _test_old_wolf_neighbor_extra_execution() -> void:
 		and contribution_values == [1.0, 1.0]
 		and militia_popup.contains("民兵")
 		and militia_popup.contains("老狼")
-		and militia_popup.contains("基础数值  3")
+		and militia_popup.contains("基础攻击力  3")
 		and militia_popup.contains("+1")
 		and not militia_popup.contains("强化  +2"),
 		"民兵乡邻的两个+1分别保留来源并合入基础数值，结算仍只加+2"
@@ -498,7 +498,7 @@ func _test_javelin_rush_action_switch() -> void:
 		next_event != null
 		and next_event.action_type == CardData.ActionType.MELEE
 		and is_equal_approx(next_event.formula.base_value, 1.0)
-		and next_event.formula.additive_terms.all(func(term: Dictionary) -> bool: return term.get("name") != "即时行动数值修正"),
+		and next_event.formula.additive_terms.all(func(term: Dictionary) -> bool: return term.get("name") != "即时攻击力修正"),
 		"标枪散兵之后的普通行动使用近战、基础数值减半且不再获得突击强化"
 	)
 	if next_event != null:
@@ -542,7 +542,7 @@ func _test_javelin_opening_neighbor_aura_barrier() -> void:
 	var popup := ""
 	if event != null:
 		for term: Dictionary in event.formula.additive_terms:
-			if term.get("name") == "效果数值修正":
+			if term.get("name") == "效果攻击力修正":
 				action_bonus += float(term.get("value", 0.0))
 			elif term.get("name") == "强化":
 				reinforcement += float(term.get("value", 0.0))
@@ -640,7 +640,7 @@ func _test_javelin_opening_neighbor_aura_barrier() -> void:
 		var next_bonus := 0.0
 		if next_event != null:
 			for term: Dictionary in next_event.formula.additive_terms:
-				if term.get("name") == "效果数值修正":
+				if term.get("name") == "效果攻击力修正":
 					next_bonus += float(term.get("value", 0.0))
 		_expect(
 			next_event != null
@@ -752,7 +752,7 @@ func _formula_modifier_total(event: BattleEffectEvent) -> float:
 	if event == null or event.formula == null:
 		return 0.0
 	for term: Dictionary in event.formula.additive_terms:
-		if term.get("name") == "效果数值修正":
+		if term.get("name") == "效果攻击力修正":
 			return float(term.get("value", 0.0))
 	return 0.0
 

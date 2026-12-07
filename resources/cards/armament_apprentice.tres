@@ -24,4 +24,4 @@ art_offset = Vector2i(-1, 33)
 art_finish_offsets = Dictionary[StringName, Vector2i]({
 &"overframe": Vector2i(-1, 22)
 })
-effect_text = "突击：投1d10，=1摧毁携带装备，否则装备永久数值+1。"
+effect_text = "突击：投1d10，=1摧毁携带装备，否则装备永久攻击力+1。"

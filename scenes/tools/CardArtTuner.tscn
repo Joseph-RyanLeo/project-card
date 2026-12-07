@@ -403,7 +403,7 @@ offset_right = 780.0
 offset_bottom = 650.0
 theme_override_font_sizes/font_size = 16
 text = "保存卡牌修改"
-tooltip_text = "保存本卡的资料与各罕贵度自己的取景，不互相覆盖。"
+tooltip_text = "保存本卡资料及两类取景。关卡阵容、普通卡和其他非超框工艺共用同一位置。"
 
 [node name="SaveAllFinishesButton" type="Button" parent="CenterContainer/Workspace"]
 unique_name_in_owner = true
@@ -413,8 +413,8 @@ offset_top = 612.0
 offset_right = 990.0
 offset_bottom = 650.0
 theme_override_font_sizes/font_size = 16
-text = "保存到所有罕贵度卡面"
-tooltip_text = "把当前X、Y写入本卡全部六种卡面，同时保存本卡资料。"
+text = "两类取景一起保存"
+tooltip_text = "把当前 X、Y 同时用于本卡的非超框和超框，并保存本卡资料。"
 
 [node name="ReloadButton" type="Button" parent="CenterContainer/Workspace"]
 unique_name_in_owner = true
@@ -508,7 +508,7 @@ offset_top = 432.0
 offset_right = 810.0
 offset_bottom = 452.0
 theme_override_font_sizes/font_size = 16
-text = "数值"
+text = "基础攻击力"
 
 [node name="HealthTitle" type="Label" parent="CenterContainer/Workspace/CardFieldPage"]
 unique_name_in_owner = true

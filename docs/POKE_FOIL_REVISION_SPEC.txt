@@ -1,0 +1,412 @@
+POKE FOIL REVISION SPEC (FOR CODEX)
+Target: Embersea Arcana | Godot 4.7 | Native Card = 99x136 px
+Refs:
+- docs/POKE_FOIL_HANDOFF.txt
+- shaders/card_film.gdshaderinc
+- shaders/card_finish.gdshaderinc
+- shaders/card_art_finish.gdshader
+- shaders/card_frame_foil.gdshader
+- Upstream: simeydotme/pokemon-cards-css (public/css/cards/*.css, src/lib/components/Card.svelte)
+
+========================================================================
+0. ROOT-CAUSE DIFF (WHY CURRENT OUTPUT DIFFERS FROM REFERENCE)
+========================================================================
+1. Compositing Equation Mismatch:
+   - Current: Screen blend `base + (1.0 - base) * S` everywhere.
+     * On bright substrates (e.g. bright blue sky), `1.0 - base` approaches 0 -> foil vanishes on illustration background and pools only in dark bottom frame.
+     * Adds midtone haze (`0.11` floor) on dark areas -> milky/chalky contrast.
+   - Reference: CSS `filter: brightness(B) contrast(C) saturate(S)` BEFORE `mix-blend-mode: color-dodge | overlay | hard-light | darken`.
+     * High contrast (`C = 1.75..3.0`) + low brightness (`B = 0.50..0.85`) crushes darks to `0.0` and pushes peaks to high saturation.
+     * `color-dodge`: `0.0` leaves base untouched (preserves black pixel outlines); brights ignite bright substrates (blue sky) with metallic color.
+
+2. Glare Equation Mismatch:
+   - Current: Manual `core + halo + ring` mixed toward flat ice-white `vec3(0.92, 0.97, 1.0)`. Washes out foil into white fog.
+   - Reference: Single bipolar `radial-gradient` (bright white core -> dark gray/black outer stop `0.0..0.25`) composited via `overlay` or `hard-light` (+ optional `contrast(1.5..3.0)`).
+     * Core (>0.5) = glossy highlight.
+     * Surround/Edge (<0.5) = darkens off-axis regions, creating depth without fog.
+
+3. Missing Parallax & Structural Dark Grooves:
+   - Current: All 6 variants share one linear `sin` phase (`card_rainbow_phase`), stationary grid (Radiant), single uniform stripe (Regular), blurry `smoothstep` circles (Cosmos), or 1px random static noise (Rainbow).
+   - Reference:
+     * Counter-scrolling parallax layers (`+1.5x` vs `-2.5x` in Radiant; `+1.65x` vs `-0.9x` in Regular; `0.8/0.7/0.6` in Cosmos).
+     * High-contrast structural dark masks (`illusion-mask.png` via `darken` in Rainbow; `trainerbg.png` wave interference via `difference` in Radiant; dark void + multi-scale crisp pixel stars/bokeh in Cosmos).
+
+4. Pixel-Art Aesthetic Constraint (99x136 Native Grid):
+   - Smooth continuous subpixel `smoothstep` blurs look like low-res Photoshop overlays at 4x zoom.
+   - Snap star/sparkle shapes to native pixel centers (`floor(uv * card_size) + 0.5`), use crisp pixel shapes (hard-edge discs, 4-pt cross flares, discrete steps), and optionally apply existing `starsand_dither_threshold(ivec2)` (Bayer 4x4) + quantized color stops on gradients.
+
+========================================================================
+1. CONSTRAINTS & COMPATIBILITY
+========================================================================
+- Preserve `layer == FILM_ART_LAYER` immediate return (`base`) for Poke.
+- Preserve existing uniform names/ranges in `card_film.gdshaderinc` and `card_finish_settings.gd` (or derive internal behavior from existing uniforms without breaking `tests/experimental_card_film_test.gd` and `tests/card_foil_pointer_light_test.gd`).
+- Keep `POKE_REVERSE` (3) and `POKE_AMAZING` (4) accepted baseline behaviors unless upgraded via shared compositor (see Section 5 notes; verify visual parity against baseline).
+- Keep zero time dependency (`force` / `flash_direction_force` / `uv` only).
+- Priority targets: P0 shared compositor + glare, P1 `POKE_RADIANT`, `POKE_REGULAR`, `POKE_COSMOS`, `POKE_RAINBOW`.
+
+========================================================================
+2. SHARED GLSL PRIMITIVES (REPLACE SCREEN + WHITE-MIX PIPELINE)
+========================================================================
+
+// 2.1 Pointer & Coordinate Mapping (matches Card.svelte)
+// force in [-1, 1]^2 (clamped hover force)
+vec2 pointer_uv = clamp(vec2(0.5) + force * 0.5, 0.0, 1.0); // 0..1
+float pointer_from_center = clamp(length(force), 0.0, 1.0);
+// CSS --background-x/y remapping: 37%..63% (X), 33%..67% (Y)
+vec2 bg_uv = vec2(
+    mix(0.37, 0.63, pointer_uv.x),
+    mix(0.33, 0.67, pointer_uv.y)
+);
+vec2 bg_delta = bg_uv - vec2(0.5); // [-0.13..0.13] X, [-0.17..0.17] Y
+
+// Aspect-corrected pixel-snapped card coords
+vec2 pixel = floor(uv * card_size) + vec2(0.5);
+vec2 pixel_uv = pixel / card_size;
+float aspect_y = card_size.y / card_size.x; // ~1.3737 for 99x136
+
+// 2.2 CSS Filter Equivalent
+vec3 css_filter(vec3 c, float brightness, float contrast, float saturate) {
+    c *= brightness;
+    c = (c - 0.5) * contrast + 0.5;
+    float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    c = mix(vec3(luma), c, saturate);
+    return clamp(c, 0.0, 1.0);
+}
+
+// 2.3 CSS Blend Modes
+vec3 blend_color_dodge(vec3 base, vec3 blend) {
+    return clamp(base / max(vec3(1.0) - blend, vec3(0.002)), 0.0, 1.0);
+}
+
+vec3 blend_overlay(vec3 base, vec3 blend) {
+    vec3 lo = 2.0 * base * blend;
+    vec3 hi = 1.0 - 2.0 * (1.0 - base) * (1.0 - blend);
+    return mix(lo, hi, step(vec3(0.5), base));
+}
+
+vec3 blend_hard_light(vec3 base, vec3 blend) {
+    return blend_overlay(blend, base);
+}
+
+vec3 blend_soft_light(vec3 base, vec3 blend) {
+    // W3C soft-light approximation
+    vec3 d = mix(
+        sqrt(max(base, vec3(0.0))),
+        ((16.0 * base - 12.0) * base + 4.0) * base,
+        step(base, vec3(0.25))
+    );
+    return mix(
+        base - (1.0 - 2.0 * blend) * base * (1.0 - base),
+        base + (2.0 * blend - 1.0) * (d - base),
+        step(vec3(0.5), blend)
+    );
+}
+
+vec3 blend_difference(vec3 base, vec3 blend) {
+    return abs(base - blend);
+}
+
+vec3 blend_exclusion(vec3 base, vec3 blend) {
+    return base + blend - 2.0 * base * blend;
+}
+
+vec3 blend_luminosity(vec3 base, vec3 blend) {
+    float l_base = dot(base, vec3(0.299, 0.587, 0.114));
+    float l_blend = dot(blend, vec3(0.299, 0.587, 0.114));
+    return clamp(base + (l_blend - l_base), 0.0, 1.0);
+}
+
+vec3 blend_saturation(vec3 base, vec3 blend) {
+    float l_base = dot(base, vec3(0.299, 0.587, 0.114));
+    float max_b = max(base.r, max(base.g, base.b));
+    float min_b = min(base.r, min(base.g, base.b));
+    float sat_blend = max(blend.r, max(blend.g, blend.b)) - min(blend.r, min(blend.g, blend.b));
+    float sat_base = max(max_b - min_b, 0.001);
+    return clamp(mix(vec3(l_base), base, sat_blend / sat_base), 0.0, 1.0);
+}
+
+// 2.4 Linear Palette Sampling Helpers (exact CSS stops)
+// Sample cyclic N-stop gradient given phase t (fract(t))
+vec3 sample_palette_6(float t, vec3 c0, vec3 c1, vec3 c2, vec3 c3, vec3 c4, vec3 c5) {
+    float p = fract(t) * 6.0;
+    int i = int(floor(p));
+    float f = fract(p);
+    if (i == 0) return mix(c0, c1, f);
+    if (i == 1) return mix(c1, c2, f);
+    if (i == 2) return mix(c2, c3, f);
+    if (i == 3) return mix(c3, c4, f);
+    if (i == 4) return mix(c4, c5, f);
+    return mix(c5, c0, f);
+}
+
+vec3 sample_palette_5(float t, vec3 c0, vec3 c1, vec3 c2, vec3 c3, vec3 c4) {
+    float p = fract(t) * 5.0;
+    int i = int(floor(p));
+    float f = fract(p);
+    if (i == 0) return mix(c0, c1, f);
+    if (i == 1) return mix(c1, c2, f);
+    if (i == 2) return mix(c2, c3, f);
+    if (i == 3) return mix(c3, c4, f);
+    return mix(c4, c0, f);
+}
+
+// Reference Palettes (converted from pokemon-cards-css HSL/hex)
+// SUNPILLAR (base.css, amazing-rare.css):
+//   c0=vec3(1.000,0.478,0.460) c1=vec3(1.000,0.928,0.380) c2=vec3(0.659,1.000,0.380)
+//   c3=vec3(0.520,1.000,0.968) c4=vec3(0.480,0.584,1.000) c5=vec3(0.847,0.460,1.000)
+// REGULAR (cards.css: violet, blue, green, yellow, red):
+//   c0=vec3(0.788,0.161,0.945) c1=vec3(0.051,0.741,0.914) c2=vec3(0.129,0.914,0.522)
+//   c3=vec3(0.933,0.875,0.063) c4=vec3(0.973,0.055,0.208)
+// RADIANT_55DEG (radiant-holo.css):
+//   c0=vec3(0.992,0.722,0.708) c1=vec3(0.680,0.856,1.000) c2=vec3(1.000,0.845,0.700)
+//   c3=vec3(0.720,1.000,0.907) c4=vec3(0.992,0.748,0.956) c5=vec3(0.708,0.954,0.992)
+// COSMOS_82DEG (cosmos-holo.css, mirrored 12-stop ping-pong):
+//   c0=vec3(0.860,0.799,0.340) c1=vec3(0.472,0.780,0.220) c2=vec3(0.225,0.755,0.719)
+//   c3=vec3(0.284,0.391,0.816) c4=vec3(0.667,0.280,0.820) c5=vec3(0.799,0.221,0.549)
+//   (use ping-pong phase: `1.0 - abs(fract(t) * 2.0 - 1.0)` over 6 stops)
+// RAINBOW_R (rainbow-holo.css, dark rich base before contrast 2.0-2.2):
+//   c0=vec3(0.581,0.159,0.159) c1=vec3(0.597,0.459,0.183) c2=vec3(0.350,0.560,0.140)
+//   c3=vec3(0.140,0.560,0.560) c4=vec3(0.168,0.390,0.612) c5=vec3(0.367,0.140,0.480)
+
+// 2.5 Saturation Control Wrapper
+// Apply `poke_saturation` to foil colors BEFORE `css_filter` / `color-dodge`:
+vec3 apply_poke_sat(vec3 rgb, float sat) {
+    float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    return mix(vec3(l), rgb, sat);
+}
+
+// 2.6 Glare Layer (Bipolar Overlay/Hard-Light - NO white fog mix)
+// Distance in aspect-corrected card-width units from pointer_uv:
+float glare_dist = length((pixel_uv - pointer_uv) * vec2(1.0, aspect_y));
+// Note: `poke_glare` scales blend alpha; at rest (`force == 0`) keep subtle resting opacity `mix(0.35, 1.0, smoothstep(0.0, 0.8, pointer_from_center))`
+
+========================================================================
+3. PER-VARIANT EXACT SPECIFICATIONS
+========================================================================
+
+------------------------------------------------------------------------
+VARIANT 0: POKE_RADIANT (radiant-holo.css)
+------------------------------------------------------------------------
+Target Look: Crisp diamond cross-etched metallic grid (+1.5x parallax)
+underneath an opposing pastel wave-interference rainbow (-2.5x parallax)
+plus sparse glitter and hard-light bipolar glare.
+
+Layer 1 (Base Shine -> color-dodge):
+- Center radial ellipse (half-scale pointer):
+  center = mix(vec2(0.25), vec2(0.75), pointer_uv); // pointer*0.5 + 25%
+  d_rad = length((pixel_uv - center) * vec2(1.0, aspect_y));
+  rad = mix(vec3(0.95), vec3(0.686, 1.0, 0.969), smoothstep(0.14, 0.95, d_rad));
+- Etched 45deg & -45deg stepped metallic bars:
+  * Parallax offset: `p_grid = pixel_uv - bg_delta * 1.5;`
+  * Period: ~6 native px (or `card_size.x / (film_density * 0.45)`, ~5-6 px at density=34)
+  * Profile (triangle/stepped 0.0 -> 0.50 -> 0.0, sharp pixel-aligned steps instead of wide soft blur):
+    Let `tri(x) = 1.0 - abs(fract(x) * 2.0 - 1.0);`
+    `bar_a = floor(tri(dot(p_grid * vec2(1.0, aspect_y), vec2(0.7071, 0.7071)) * freq) * 5.0) / 5.0 * 0.50;`
+    `bar_b = floor(tri(dot(p_grid * vec2(1.0, aspect_y), vec2(0.7071, -0.7071)) * freq) * 5.0) / 5.0 * 0.50;`
+  * CSS background-blend-mode: `exclusion, darken, color-dodge`:
+    `g = blend_exclusion(rad, vec3(bar_a));` // or `min(rad, vec3(bar_a))` then `color-dodge`
+    Wait: in CSS background-blend-mode list `exclusion, darken, color-dodge`, top=rad, mid=45deg, bot=-45deg:
+    `bot_mid = blend_darken(vec3(bar_b), vec3(bar_a));` // wait: exclusion(top, darken(mid, bot))
+    Actually `layer1 = blend_exclusion(rad, blend_darken(vec3(bar_a), vec3(bar_b)))` or `blend_color_dodge` onto `rad`:
+    Simpler exact equivalent:
+    `grid = blend_color_dodge(vec3(bar_b), vec3(bar_a));`
+    `layer1 = blend_exclusion(rad, grid);`
+  * Filter & Blend:
+    `layer1 = css_filter(layer1, 0.50, 2.0, 1.75 * poke_saturation);`
+    `col = mix(col, blend_color_dodge(col, layer1), film_strength);`
+
+Layer 2 (:after Counter-Scrolling Rainbow + Foil Wave -> color-dodge):
+- Procedural `trainerbg.png` wave interference:
+  `w_coord = pixel_uv * vec2(1.0, aspect_y) * 14.0;`
+  `wave = abs(sin((w_coord.x - w_coord.y) * 1.4 + sin((w_coord.x + w_coord.y) * 0.9) * 0.8));`
+  `foil_wave = vec3(smoothstep(0.35, 0.75, wave));` // crisp diagonal waves
+- 55deg Pastel Rainbow (OPPOSITE parallax `-2.5x`):
+  `ang55 = vec2(cos(radians(55.0)), sin(radians(55.0)));`
+  `p_rain = pixel_uv - bg_delta * (-2.5);`
+  `t_rain = dot(p_rain * vec2(1.0, aspect_y), ang55) * 0.55;` // wide bands (`400%` CSS)
+  `rain55 = apply_poke_sat(sample_palette_6(t_rain, RADIANT_55DEG), poke_saturation);`
+- Combine (`difference` when unmasked, or `hard-light`):
+  `layer2 = blend_difference(foil_wave, rain55);` // matches :not(.masked)
+  `layer2 = css_filter(layer2, 0.60, 3.0, 2.0);`
+  `col = mix(col, blend_color_dodge(col, layer2), film_strength * 0.85);`
+
+Layer 3 (:before Glitter -> overlay):
+- Sparse pixel glitter (1x1 native pixel cells, binary spark):
+  `g_cell = floor(pixel);`
+  `spark = step(0.92, finish_hash(g_cell + vec2(13.0, 71.0)));` // ~8% density, crisp 1px
+- Half-scale radial mask: `d_half = length((pixel_uv - mix(vec2(0.25), vec2(0.75), pointer_uv)) * vec2(1.0, aspect_y));`
+  `rad_g = mix(0.58, 0.15, smoothstep(0.1, 0.6, d_half));`
+- `glitter_layer = css_filter(blend_color_dodge(vec3(rad_g), vec3(spark)), 0.66, 2.0, 0.5);`
+- `col = mix(col, blend_overlay(col, glitter_layer), film_strength * 0.65);`
+
+Glare (radiant-holo.css):
+- `g_rad = mix(0.66, 0.25, smoothstep(0.0, 1.05, glare_dist));` // center bright, outer 0.25 dark
+- `g_rad = css_filter(vec3(g_rad), 1.0, 1.5, 1.0).r;`
+- `col = mix(col, blend_hard_light(col, vec3(g_rad)), poke_glare * glare_vis * film_strength);`
+
+------------------------------------------------------------------------
+VARIANT 1: POKE_REGULAR (regular-holo.css)
+------------------------------------------------------------------------
+Target Look: Classic vertical brushed-foil holo inside illustration window
+(`layer == FILM_BACKGROUND_LAYER` only, OR allow frame subtle response if desired; keep `FILM_BACKGROUND_LAYER` gate by default to match current rule, BUT fix visibility on bright blue sky via `color-dodge` + dark-base `overlay`!).
+
+Layer 1 (Base Shine: 110deg Wide Rainbow + 1px Vertical Scanlines -> color-dodge):
+- `ang110 = vec2(cos(radians(110.0)), sin(radians(110.0)));`
+- Parallax: `p_spec = pixel_uv + bg_delta * vec2(-2.6, -3.5) * (poke_regular_travel / 0.20);`
+- Wide spectrum (`400%` scale): `t_spec = dot(p_spec * vec2(1.0, aspect_y), ang110) * 0.45;`
+- `spec = apply_poke_sat(sample_palette_5(t_spec, REGULAR), poke_saturation);`
+- 1px Vertical Scanlines (90deg CSS = vertical stripes):
+  In CSS `repeating-linear-gradient(90deg, #000 0..2px, #666 2..4px)` at display scale. On 99px native card:
+  Alternate every 1 native px along rotated stripe axis (`poke_regular_angle`):
+  `scan_coord = dot(pixel, band_normal);`
+  `scanline = mix(0.0, 0.40, step(0.5, fract(scan_coord / max(poke_regular_spacing * 0.5, 1.0))));`
+- Combine: `l1 = blend_overlay(vec3(scanline), spec);`
+  `l1 = css_filter(l1, 1.10, 1.10, 1.20);`
+  *IMPORTANT FOR BRIGHT BLUE SKY*: If `col` is bright blue (`0.35, 0.65, 0.95`), first apply subtle metallic darkening from `l3` / glare (`overlay`/`luminosity`), and blend `l1` via `color-dodge`:
+  `col = mix(col, blend_color_dodge(col, l1 * 0.65), film_strength);`
+
+Layer 2 (:before Two Counter-Moving Sparse Vertical Pillar Bars -> hard-light):
+- CSS `--bars: 3%`, `#000` background with TWO narrow bright `#b3b3b3` (0.70) bars per cycle, 60%-70% black gap!
+  Define `pillar_profile(phase)`:
+  `float f = fract(phase);`
+  `float b1 = smoothstep(0.14, 0.21, f) * (1.0 - smoothstep(0.21, 0.25, f));`
+  `float b2 = smoothstep(0.25, 0.29, f) * (1.0 - smoothstep(0.29, 0.36, f));`
+  `return clamp((b1 + b2) * 0.70, 0.0, 0.70);`
+- Bar A (period 0.42 of card width, moves `+1.65 * bg_delta.x + 0.5 * bg_delta.y`):
+  `pa = dot(pixel_uv, band_normal) / 0.42 + (bg_delta.x * 1.65 - bg_delta.y * 0.5);`
+- Bar B (period 0.30 of card width, moves `-0.90 * bg_delta.x - 0.75 * bg_delta.y`):
+  `pb = dot(pixel_uv, band_normal) / 0.30 + (-bg_delta.x * 0.90 + bg_delta.y * 0.75);`
+- Screen blend A & B: `bars = 1.0 - (1.0 - pillar_profile(pa)) * (1.0 - pillar_profile(pb));`
+- Filter & Blend: `l2 = css_filter(vec3(bars), 1.15, 1.10, 1.0);`
+  `col = mix(col, blend_hard_light(col, l2), film_strength * 0.85);`
+  *(Hard-light makes the black gaps deepen the blue sky and the moving bars flash bright silver/white across it!)*
+
+Layer 3 (:after Pointer Spotlight -> luminosity):
+- `spot = mix(0.85, 0.0, smoothstep(0.0, 0.85, glare_dist));`
+- `spot = css_filter(vec3(spot), 0.60, 4.0, 1.0).r;`
+- `col = mix(col, blend_luminosity(col, vec3(spot)), film_strength * 0.35);`
+
+Glare (regular-holo.css):
+- Two stacked `overlay` radial glares (`brightness(0.6) contrast(3.0)` on window glare):
+  `g = mix(0.95, 0.10, smoothstep(0.05, 0.95, glare_dist));`
+  `g = css_filter(vec3(g), 0.75, 2.2, 1.0).r;`
+  `col = mix(col, blend_overlay(col, vec3(g)), poke_glare * glare_vis * film_strength);`
+
+------------------------------------------------------------------------
+VARIANT 2: POKE_COSMOS (cosmos-holo.css)
+------------------------------------------------------------------------
+Target Look: Deep cosmic void + 3 parallax layers of CRISP PIXEL STARS
+(tiny 1px dust, solid pixel bokeh discs, 4-pt cross stars) sweeping across
+an 82deg rainbow at 80% / 70% / 60% parallax rates. NO blurry `smoothstep` blobs!
+
+Pixel Star Generator (replaces soft `poke_cosmos_dots`):
+- Snap every star center and pixel test to `floor(pixel)` (`ivec2`).
+- Return TWO outputs or layered crisp masks:
+  1. Solid pixel disc (`length(pixel - center) <= radius`, hard `step`, NO 1px smoothstep halo! Use `radius = 0.5` for 1px dots, `1.0..1.5` for 2-3px discs, `2.0..2.5` for sparse big bokeh).
+  2. Occasional 4-pt pixel cross star (`(abs(dx) == 0 && abs(dy) <= arm) || (abs(dy) == 0 && abs(dx) <= arm)` where `arm = 2.0..3.0` on ~15% of near/mid occupied cells).
+  3. Keep high negative space (`step(0.55..0.72, hash)` instead of `0.38`) so black void dominates.
+  4. Map `poke_cosmos_far_size / mid_size / near_size` & `*_light` sliders cleanly to the 3 layers!
+
+3-Layer Spectral Parallax (`82deg`, `400% 900%`, ping-pong 6 stops `COSMOS_82DEG`):
+- `ang82 = vec2(cos(radians(82.0)), sin(radians(82.0)));`
+- Spectrum phase per layer `k` (`k = 0: far/bottom, 1: mid, 2: near/top`):
+  `shift_k = pointer_uv * mix(vec2(0.80), vec2(0.60), float(k) * 0.5);`
+  `t_k = dot((pixel_uv + shift_k) * vec2(1.0, aspect_y), ang82) * 0.75;`
+  `spec_k = apply_poke_sat(sample_palette_6_pingpong(t_k, COSMOS_82DEG), poke_saturation);`
+- Layer 0 (Bottom -> `color-dodge`, brightness 1.0, contrast 1.0, sat 0.8):
+  * Stars * spec_0 (tinted stars on black) + subtle pointer radial (`0.5` cyan center -> `0.0` edge).
+  * `col = mix(col, blend_color_dodge(col, l0), film_strength);`
+- Layer 1 (Middle -> `overlay`, brightness 1.25, contrast 1.75, sat 0.8):
+  * Creates deep nebula color contrast even on bright blue sky!
+  * `l1 = css_filter(mid_stars * spec_1, 1.25, 1.75, 0.8);`
+  * `col = mix(col, blend_overlay(col, l1), film_strength * 0.85);`
+- Layer 2 (Top -> `color-dodge` for crisp bright near stars + subtle `multiply` dark nebula vignette):
+  * `l2_stars = css_filter(near_stars * spec_2, 1.25, 1.75, 0.8);`
+  * `col = mix(col, blend_color_dodge(col, l2_stars), film_strength);`
+
+Glare (cosmos-holo.css):
+- `g = mix(0.85, 0.15, smoothstep(0.05, 1.2, glare_dist));`
+- `g = css_filter(vec3(g), 0.75, 2.0, 1.0).r;`
+- `col = mix(col, blend_overlay(col, vec3(g)), poke_glare * glare_vis * (0.25 + 0.75 * pointer_from_center) * film_strength);`
+
+------------------------------------------------------------------------
+VARIANT 5: POKE_RAINBOW (rainbow-holo.css)
+------------------------------------------------------------------------
+Target Look: Rich candy-pastel dual-cross rainbow (-30deg & -60deg) carved
+by bold `illusion-mask.png` contour ridges (`darken`), with subtle fine glitter
+(`soft-light`) — NOT 1px grey/white TV static noise!
+
+REMOVE:
+- `pastel = 0.56` washout.
+- `pow(finish_hash(grain), mix(16.0, 3.0, density))` full-screen static noise.
+
+REPLACE WITH:
+1. Layer 1 (-30deg Rich Dark Rainbow, `0.5x` parallax):
+   `ang30 = vec2(cos(radians(-30.0)), sin(radians(-30.0)));`
+   `t30 = dot((pixel_uv - bg_delta * 0.5) * vec2(1.0, aspect_y), ang30) * 0.65;`
+   `r1 = apply_poke_sat(sample_palette_6(t30, RAINBOW_R), poke_saturation);`
+   // Subtle glitter in soft-light:
+   `g_mask = step(0.90, finish_hash(floor(pixel / max(poke_rainbow_grain_size, 1.0)) + vec2(3.0, 19.0)));`
+   `r1 = blend_soft_light(r1, poke_rainbow_grain_color.rgb * g_mask);`
+   `r1 = css_filter(r1, 0.60 + pointer_from_center * 0.25, 2.20, 0.75);`
+   `col = mix(col, blend_hard_light(col, r1), film_strength * 0.85);`
+
+2. Layer 2 (:after -60deg Opposing Rainbow, `1.0x` parallax -> `color-dodge`):
+   `ang60 = vec2(cos(radians(-60.0)), sin(radians(-60.0)));`
+   `t60 = dot((pixel_uv - bg_delta * 1.0) * vec2(1.0, aspect_y), ang60) * 0.75;`
+   `r2 = apply_poke_sat(sample_palette_6(t60, RAINBOW_R), poke_saturation);`
+   `r2 = blend_soft_light(r2, poke_rainbow_grain_color.rgb * g_mask);`
+   `r2 = css_filter(r2, 0.55 + pointer_from_center * 0.30, 2.00, 1.00);`
+   `col = mix(col, blend_color_dodge(col, r2), film_strength);`
+
+3. Layer 3 (:before `illusion-mask.png` Embossed Grooves -> `darken`):
+   Procedural equivalent of `illusion-mask.png` (warped concentric diamond/ripple black-and-white bands, ~3-5 native px period controlled by `film_density`):
+   `p_m = (pixel_uv - vec2(0.5)) * vec2(1.0, aspect_y);`
+   `warp = sin(p_m.x * 7.0) * cos(p_m.y * 7.0) * 0.08;`
+   `diamond = max(abs(p_m.x * 0.85 + p_m.y * 0.52), abs(-p_m.x * 0.52 + p_m.y * 0.85)) + 0.35 * length(p_m) + warp;`
+   `ridge_phase = diamond * (film_density * 0.32);`
+   // Crisp high-contrast black/white grooves (`step` or tight `smoothstep` 0.42..0.58):
+   `groove = smoothstep(0.38, 0.62, abs(fract(ridge_phase) - 0.5) * 2.0);`
+   // CSS: `brightness(2.5)` makes white=1.0 (no-op in darken) and dark groove=0.0..0.25!
+   `groove_mask = mix(0.22, 1.0, groove);`
+   `darken_amt = (pointer_from_center + 0.40) * 0.60 * film_detail * film_strength;`
+   `col = mix(col, min(col, col * groove_mask + vec3(0.0)), clamp(darken_amt, 0.0, 0.85));`
+   *(Alternative closer to CSS `mix-blend-mode: darken` on final foil: apply `min(col, vec3(groove_mask))` weighted by `darken_amt` so dark grooves carve cleanly into bright foil without darkening unlit base too much: `col = mix(col, min(col, groove_mask_rgb), darken_amt)` where `groove_mask_rgb = mix(col * 0.35, vec3(1.0), groove)`.)*
+
+Glare (rainbow-holo.css):
+- `g = mix(0.80, 0.25, smoothstep(0.0, 1.15, glare_dist));`
+- `g = css_filter(vec3(g), 0.90, 1.75, 1.0).r;`
+- `col = mix(col, blend_hard_light(col, vec3(g)), poke_glare * clamp(pointer_from_center * 0.9, 0.25, 0.9) * film_strength);`
+
+------------------------------------------------------------------------
+VARIANT 3 & 4: POKE_REVERSE & POKE_AMAZING (BASELINES + OPTIONAL ALIGNMENT)
+------------------------------------------------------------------------
+Per POKE_FOIL_HANDOFF.txt, Reverse and Amazing are accepted visual baselines.
+Keep their rotating-band geometry (`rotating_band = true`), EXCEPT consider:
+- Reverse (`reverse-holo.css`): uses `soft-light(radial_invert, -45deg_gradient)` -> `brightness(0.55) contrast(1.5)` -> `color-dodge` so metallic highlights read on bright blue sky as well as dark frame (while keeping wave ridge `film_ridge((uv.x + wave) * ...)`).
+- Amazing (`amazing-rare.css`): keep two irregular contour regions + add `133deg` spectral `blend_saturation` sweep + `color-dodge` glints so the two accent regions read over the blue illustration sky instead of only in the dark frame.
+- If baseline strictness is required, keep Reverse/Amazing branches intact and apply Section 2/3 changes strictly to `{0, 1, 2, 5}` first, then compare side-by-side.
+
+========================================================================
+4. PARAMETER TUNING TARGETS (DEFAULT TUNER VALUES)
+========================================================================
+Current defaults in `card_finish_settings.gd` / `card_film.gdshaderinc`:
+- `film_strength = 0.75` (keep)
+- `poke_saturation = 0.90` (keep; works cleanly once palettes + contrast match CSS)
+- `poke_band_width = 0.36` (only needed if retaining ribbon envelope; with CSS radial + parallax, widen soft envelope or let `css_filter` contrast shape the beam naturally so card doesn't look dead outside a thin stripe)
+- `poke_glare = 0.52` (with bipolar `overlay/hard-light`, 0.45..0.65 gives glossy plastic sheen without washing out colors)
+- `film_density = 34.0` (Radiant grid ~5-6 px, Rainbow illusion-mask ~4-5 px, Cosmos spacing tuned to keep >=60% void)
+- `poke_regular_spacing = 3.75` (use `max(poke_regular_spacing * 0.5, 1.5)` for crisp scanlines)
+
+========================================================================
+5. VERIFICATION CHECKLIST
+========================================================================
+1. Run GPU regression tests with explicit `/private/tmp` log:
+   - `tests/experimental_card_film_test.gd`
+   - `tests/card_foil_pointer_light_test.gd`
+2. Visual inspection in `card_texture_tuner.gd` (2x preview + 4x inspection) across poses:
+   - `force = (0,0)` (rest): card must still show crisp etched texture / stars / illusion grooves without dead flat look or white fog.
+   - `force = (-0.8, 0)`, `(0.8, 0)`, `(0, 0.8)`: verify counter-scrolling parallax in Radiant & Regular; verify bipolar glare darkens off-axis corner while illuminating hotspot.
+   - Set `poke_glare = 0`: isolate foil layer; verify blue sky illustration background shows vivid `color-dodge` metallic color while dark character outlines (`FILM_ART_LAYER`) stay untouched.
+   - Restore `poke_glare = 0.52`: verify zero milky/chalky haze over blue sky or bottom grey frame.
+   - Check 4x zoom on Cosmos & Rainbow: zero blurry bokeh smudges, zero 1px TV-static snow.

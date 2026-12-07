@@ -16,7 +16,6 @@ const BattleElementResolver = preload("res://scripts/battle/battle_element_resol
 const BattleAttackEffectProfiles = preload("res://scripts/battle/battle_attack_effect_profiles.gd")
 const BattleAttackTrailRenderer = preload("res://scripts/battle/battle_attack_trail_renderer.gd")
 const LineupEditor = preload("res://scripts/tools/enemy_lineup_editor.gd")
-const LineupMetrics = preload("res://scripts/tools/enemy_lineup_metrics.gd")
 const BOARD_SLOT_SCENE: PackedScene = preload("res://scenes/ui/BoardSlot.tscn")
 const BATTLE_LOG_FONT: Font = preload("res://assets/fonts/chill_7.ttf")
 const SCENARIO_SAVE_PATH := "user://battle_lab_scenario.json"
@@ -62,7 +61,6 @@ var _battle_state_slots: Dictionary = {}
 var _visuals_enabled: bool = true
 var _fire_burn_visuals: Dictionary = {}
 var _lineup_editor: LineupEditor
-var _lineup_trial: Dictionary = {}
 
 var scenario_name_edit: LineEdit
 var preset_option: OptionButton
@@ -99,6 +97,8 @@ func _ready() -> void:
 	battle_controller = BattleController.new() as BattleController
 	battle_controller.name = "BattleLabController"
 	add_child(battle_controller)
+	battle_controller.battle_initialized.connect(_refresh_state_view)
+	battle_controller.formation_changed.connect(_sync_battle_formation_positions)
 	battle_controller.states_changed.connect(_on_states_changed)
 	battle_controller.action_resolved.connect(_on_action_resolved)
 	battle_controller.projectile_launched.connect(_on_projectile_launched)
@@ -223,10 +223,7 @@ func _open_lineup_editor() -> void:
 		_lineup_editor.name = "EnemyLineupEditor"
 		add_child(_lineup_editor)
 		_lineup_editor.visibility_changed.connect(func(): _lab_interface.visible = not _lineup_editor.visible)
-		_lineup_editor.trial_requested.connect(_start_lineup_trial)
-		_lineup_editor.custom_enemy_requested.connect(func():
-			_lineup_trial.clear()
-			_return_to_configuration_preview())
+		_lineup_editor.custom_enemy_requested.connect(_return_to_configuration_preview)
 	_lineup_editor.show()
 	_lab_interface.hide()
 
@@ -235,10 +232,11 @@ func close_lineup_layer() -> bool:
 	return is_instance_valid(_lineup_editor) and _lineup_editor.visible and _lineup_editor.close_active_layer()
 
 
-func _start_lineup_trial(lineup: Dictionary, day: int, tutorial: bool, seed_value: int) -> void:
-	_lineup_trial = {"lineup": lineup, "day": day, "tutorial": tutorial}
-	seed_spin.set_value_no_signal(seed_value)
-	_start_battle()
+func get_visible_trial_table() -> Control:
+	if not is_instance_valid(_lineup_editor) or not _lineup_editor.is_visible_in_tree():
+		return null
+	var workspace := _lineup_editor.workspace
+	return workspace.table if workspace.trial_is_open() else null
 
 
 func _make_drawer_button(label_text: String) -> Button:
@@ -361,7 +359,7 @@ func _build_side_editor(side_key: String, title_text: String) -> Control:
 		BattleRules.MAXIMUM_ACTION_INTERVAL_SECONDS,
 		0.1
 	)
-	layout.add_child(_double_spin_row("基础", base_spin, "冷却", cooldown_spin))
+	layout.add_child(_double_spin_row("基础攻击力", base_spin, "冷却", cooldown_spin))
 	var health_spin := _make_spin(1.0, 999.0, 1.0)
 	var armor_spin := _make_spin(0.0, 999.0, 1.0)
 	layout.add_child(_double_spin_row("生命", health_spin, "护甲", armor_spin))
@@ -669,7 +667,6 @@ func _on_editor_changed(side_key: String) -> void:
 	if _loading_editor:
 		return
 	_commit_editor(side_key)
-	if side_key == "enemy": _lineup_trial.clear()
 	_refresh_editor_summary(side_key)
 	_validate_current_scenario()
 	_return_to_configuration_preview()
@@ -692,7 +689,7 @@ func _refresh_editor_summary(side_key: String) -> void:
 func _validate_current_scenario() -> bool:
 	if scenario == null:
 		return false
-	var errors := scenario.validate(_lineup_trial.is_empty())
+	var errors := scenario.validate()
 	if errors.is_empty():
 		validation_label.text = "配置就绪：正式规则可运行"
 		validation_label.visible = false
@@ -711,25 +708,13 @@ func _start_battle() -> void:
 	_clear_outputs()
 	battle_controller.use_projectile_timing = true
 	battle_controller.set_battle_speed_multiplier(SPEED_VALUES[_speed_index])
-	if _lineup_trial.is_empty():
-		battle_controller.start_battle(scenario.build_player_formation(), scenario.build_enemy_formation(), scenario.random_seed, false)
-		_register_effect_test_cards(true)
-	else:
-		var prepared := _prepare_lineup_trial()
-		if prepared.has("error"):
-			validation_label.text = prepared.error
-			validation_label.show()
-			return
-		battle_controller.start_battle(scenario.build_player_formation(), prepared.formation, scenario.random_seed, false, &"", [], prepared.spells, [], prepared.resources, [], [], {"floor": floori(float(_lineup_trial.day - 1) / ShortMazeRunState.DAYS) + 1}, {"resource_board": prepared.resource_board, "card_registry": _lineup_editor.registry})
+	battle_controller.start_battle(scenario.build_player_formation(), scenario.build_enemy_formation(), scenario.random_seed, false)
+	_register_effect_test_cards(true)
 	_playing = true
 	_paused = false
 	pause_button.text = "暂停"
 	_update_live_state_visuals()
 	_refresh_status()
-
-
-func _prepare_lineup_trial() -> Dictionary:
-	return LineupMetrics.prepare(_lineup_trial.lineup, _lineup_editor.registry, _lineup_editor.content, _lineup_trial.day, _lineup_trial.tutorial, scenario.random_seed)
 
 
 func _toggle_pause() -> void:
@@ -781,7 +766,6 @@ func _use_new_seed() -> void:
 
 
 func _on_apply_preset_pressed() -> void:
-	_lineup_trial.clear()
 	scenario = BattleLabScenario.create_preset(PRESET_IDS[preset_option.selected])
 	_load_scenario_into_controls()
 	_clear_outputs()
@@ -802,7 +786,6 @@ func _save_scenario() -> void:
 
 
 func _load_saved_scenario() -> void:
-	_lineup_trial.clear()
 	if not FileAccess.file_exists(SCENARIO_SAVE_PATH):
 		validation_label.text = "尚未保存过实验室配置"
 		validation_label.visible = true
@@ -1137,7 +1120,9 @@ func _refresh_state_view() -> void:
 			var states := live_by_row[row_key] as Array
 			states.sort_custom(func(left: BattleSquadState, right: BattleSquadState) -> bool: return left.formation_index < right.formation_index)
 			for state: BattleSquadState in states:
-				(state_rows[row_key] as HBoxContainer).add_child(_make_squad_visual(state.squad_data, state))
+				var row := state_rows[row_key] as HBoxContainer
+				row.add_child(_make_squad_visual(state.squad_data, state))
+				_update_state_visual(state, _battle_state_slots[state])
 		return
 	var preview_formations: Array[Dictionary] = []
 	preview_formations.append_array(scenario.build_enemy_formation())
@@ -1190,17 +1175,50 @@ func _make_squad_visual(squad: SquadData, state: BattleSquadState = null) -> Con
 			runtime_effect_count += 1
 	wrapper.tooltip_text = _format_state_tooltip(state, continuous_count)
 	wrapper.tooltip_text += "\nD2-3实例 %d　热诚 %d　强化 %.1f" % [runtime_effect_count, state.get_zeal_layers(), state.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT)]
-	if not state.alive:
-		slot.modulate = Color(1.0, 0.42, 0.42, 0.62)
-	slot.call_deferred(
-		"set_battle_status",
-		state.displayed_health,
-		state.displayed_armor,
-		state.remaining_cooldown,
-		state.get_buff_stacks(BattleRules.FATIGUE_BUFF_ID),
-		state.get_display_action_value()
-	)
 	return wrapper
+
+
+func _sync_battle_formation_positions() -> void:
+	var states := battle_controller.get_all_states()
+	states.sort_custom(func(left: BattleSquadState, right: BattleSquadState) -> bool:
+		return left.formation_index < right.formation_index
+	)
+	var placements: Array[Dictionary] = []
+	var row_counts: Dictionary[HBoxContainer, int] = {}
+	var changed_rows: Dictionary[HBoxContainer, bool] = {}
+	for state: BattleSquadState in states:
+		if not state.alive and not state.is_repairing:
+			continue
+		var slot := _battle_state_slots.get(state) as BoardSlot
+		if not is_instance_valid(slot):
+			continue
+		var wrapper := slot.get_parent() as Control
+		var row := state_rows[String(state.row_key)] as HBoxContainer
+		var index: int = row_counts.get(row, 0)
+		row_counts[row] = index + 1
+		placements.append({"slot": slot, "wrapper": wrapper, "row": row, "index": index})
+		if wrapper.get_parent() != row or wrapper.get_index() != index:
+			changed_rows[wrapper.get_parent() as HBoxContainer] = true
+			changed_rows[row] = true
+	if changed_rows.is_empty():
+		return
+	var previous_positions: Dictionary[BoardSlot, Vector2] = {}
+	for placement: Dictionary in placements:
+		var slot: BoardSlot = placement.slot
+		var wrapper: Control = placement.wrapper
+		if _visuals_enabled:
+			previous_positions[slot] = slot.card_visual_layer.get_global_transform_with_canvas().origin
+		if wrapper.get_parent() != placement.row:
+			wrapper.reparent(placement.row, false)
+	for placement: Dictionary in placements:
+		placement.row.move_child(placement.wrapper, placement.index)
+	for row: HBoxContainer in changed_rows:
+		row.notification(Container.NOTIFICATION_SORT_CHILDREN)
+	# 复用正式战场的卡面补间，同时保留弹道仍在使用的卡位节点。
+	for slot: BoardSlot in previous_positions:
+		var parent := slot.card_visual_layer.get_parent() as CanvasItem
+		if not previous_positions[slot].is_equal_approx(parent.get_global_transform_with_canvas().origin):
+			slot.animate_from_global_position(previous_positions[slot])
 
 
 func _update_live_state_visuals() -> void:
@@ -1218,14 +1236,31 @@ func _update_live_state_visuals() -> void:
 		if not is_instance_valid(slot):
 			_refresh_state_view()
 			return
-		slot.set_battle_status(
-			state.displayed_health,
-			state.displayed_armor,
-			state.remaining_cooldown,
-			state.get_buff_stacks(BattleRules.FATIGUE_BUFF_ID),
-			state.get_display_action_value(),
-			-1, null, [], {}, {}, {}, -1, {}, state.get_display_base_stats(state.get_active_rune_slots())
-		)
+		_update_state_visual(state, slot)
+
+
+func _update_state_visual(state: BattleSquadState, slot: BoardSlot) -> void:
+	var wrapper := slot.get_parent() as Control
+	wrapper.visible = state.alive or state.is_repairing
+	slot.modulate = Color(1.0, 0.42, 0.42, 0.62) if state.is_repairing else Color.WHITE
+	if slot.get_squad_data() != state.squad_data:
+		slot.set_squad_data(state.squad_data)
+		wrapper.custom_minimum_size.x = state.squad_data.get_display_width() * CARD_PREVIEW_SCALE
+		wrapper.set_meta("unscaled_squad_width", state.squad_data.get_display_width())
+	var dragon := battle_controller.crystal_dragon
+	if dragon != null and dragon.facing_right.has(state):
+		slot.set_crystal_movement_enabled(true)
+		var card_view := slot.get_primary_card_view()
+		if card_view != null:
+			card_view.set_art_mirrored(dragon.facing_right[state])
+	slot.set_battle_status(
+		state.displayed_health,
+		state.displayed_armor,
+		state.remaining_cooldown,
+		state.get_buff_stacks(BattleRules.FATIGUE_BUFF_ID),
+		state.get_display_action_value(),
+		-1, null, [], {}, {}, {}, -1, {}, state.get_display_base_stats(state.get_active_rune_slots())
+	)
 
 
 func _format_configuration_tooltip(squad: SquadData) -> String:
@@ -1235,7 +1270,7 @@ func _format_configuration_tooltip(squad: SquadData) -> String:
 		"battle_lab_cooldown_seconds",
 		action_source.cooldown_seconds
 	))
-	return "%s｜%s｜%d 卡｜实际宽度 %d\n基础 %d　冷却 %.1f　生命 %d　护甲 %d\n测试效果：%s" % [action_source.display_name, ACTION_NAMES[action_source.action_type], squad.get_card_count(), squad.get_display_width(), action_source.base_value, preview_cooldown, vitals_source.max_health, vitals_source.armor, action_source.effect_text]
+	return "%s｜%s｜%d 卡｜实际宽度 %d\n基础攻击力 %d　冷却 %.1f　生命 %d　护甲 %d\n测试效果：%s" % [action_source.display_name, ACTION_NAMES[action_source.action_type], squad.get_card_count(), squad.get_display_width(), action_source.base_value, preview_cooldown, vitals_source.max_health, vitals_source.armor, action_source.effect_text]
 
 
 func _format_state_tooltip(state: BattleSquadState, continuous_count: int) -> String:
@@ -1250,16 +1285,12 @@ func _return_to_configuration_preview() -> void:
 	_playing = false
 	_paused = true
 	pause_button.text = "暂停"
-	var enemy_formation := scenario.build_enemy_formation()
-	if not _lineup_trial.is_empty():
-		var prepared := _prepare_lineup_trial()
-		if prepared.has("formation"): enemy_formation = prepared.formation
 	battle_controller.prepare_battle_preview(
 		scenario.build_player_formation(),
-		enemy_formation,
+		scenario.build_enemy_formation(),
 		scenario.random_seed
 	)
-	if _lineup_trial.is_empty(): _register_effect_test_cards(false)
+	_register_effect_test_cards(false)
 	_clear_outputs()
 	_refresh_state_view()
 	_update_live_state_visuals()

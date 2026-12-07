@@ -8,7 +8,6 @@ const CARD_VIEW_SCENE: PackedScene = preload("res://scenes/ui/CardView.tscn")
 const CardArtTuner = preload("res://scripts/tools/card_art_tuner.gd")
 const TUNER_SCENE: PackedScene = preload("res://scenes/tools/CardArtTuner.tscn")
 const ShopCardViewScene = preload("res://scenes/ui/ShopCardView.tscn")
-const TextDisplaySettings = preload("res://scripts/ui/card_text_display_settings.gd")
 const SpellPreparationIconStyle = preload("res://scripts/ui/spell_preparation_icon_style.gd")
 const PLACEHOLDER_PATHS := [
 	"res://resources/cards/frostfang_blade.tres",
@@ -113,9 +112,6 @@ func _test_data_mappings(cards: Array[CardData]) -> void:
 
 
 func _test_card_views(cards: Array[CardData]) -> void:
-	TextDisplaySettings.is_popup_mode()
-	var previous_mode := TextDisplaySettings.mode
-	TextDisplaySettings.set_mode(self, TextDisplaySettings.Mode.CARD, false)
 	var spell := cards[15]
 	var equipment_positive := cards[0]
 	var equipment_negative := cards[1]
@@ -136,14 +132,13 @@ func _test_card_views(cards: Array[CardData]) -> void:
 		spell_type_icon != null
 		and spell_type_icon.atlas == CardView.SPELL_TYPE_ATLAS
 		and spell_view.rune_row.visible == false
-		and spell_view.effect_text_label.visible
 		and not spell_view.cooldown_icon.visible
 		and spell_view.health_icon.visible
 		and spell_view.health_icon.texture == CardView.SPELL_DURABILITY_TEXTURE
 		and spell_view.health_icon.position == Vector2(84, 110)
 		and spell_view.health_label.text == str(int(spell_view.card_data.rarity) + 1)
 		and not spell_view.armor_icon.visible,
-		"法术使用新耐久图标，隐藏符文/状态并显示效果文字"
+		"法术使用新耐久图标，隐藏符文与状态栏"
 	)
 	var positive_view := CARD_VIEW_SCENE.instantiate() as CardView
 	root.add_child(positive_view)
@@ -167,8 +162,7 @@ func _test_card_views(cards: Array[CardData]) -> void:
 		and positive_view.armor_icon.texture == CardView.ARMOR_TEXTURE
 		and positive_view.value_label is RuneNumberDisplay
 		and positive_view.cooldown_label is RuneNumberDisplay
-		and positive_view.rune_row.visible == false
-		and positive_view.effect_text_label.visible,
+		and positive_view.rune_row.visible == false,
 		"装备正值使用完整绿色箭头且不夹带沙漏残片，并复用卢恩数字与状态图标"
 	)
 	var negative_view := CARD_VIEW_SCENE.instantiate() as CardView
@@ -191,7 +185,6 @@ func _test_card_views(cards: Array[CardData]) -> void:
 	)
 	for view: CardView in [spell_view, positive_view, negative_view]:
 		view.queue_free()
-	TextDisplaySettings.set_mode(self, previous_mode, false)
 	await process_frame
 
 

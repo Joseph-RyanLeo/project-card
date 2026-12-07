@@ -243,9 +243,9 @@ func get_equipment_stat_bonus(stat: StringName, positive_only: bool = false) -> 
 	var total := 0.0
 	for item: OwnedCard in get_equipped_items():
 		match stat:
-			&"base_value": total += item.card_data.equipment_action_delta + item.get_permanent_growth(stat)
+			&"base_value": total += item.card_data.equipment_action_delta + item.get_equipment_growth(stat)
 			&"max_health":
-				var amount := item.card_data.equipment_health_delta + item.get_permanent_growth(stat)
+				var amount := item.card_data.equipment_health_delta + item.get_equipment_growth(stat)
 				total += maxf(amount, 0.0) if positive_only else amount
 			&"base_armor": total += item.card_data.equipment_armor_delta
 			&"zeal": total += item.card_data.equipment_zeal_delta + int(item.progress_by_source.get(OwnedCard.MISSION_ZEAL, 0))

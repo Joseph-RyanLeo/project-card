@@ -1,7 +1,7 @@
 extends "res://tests/d3_3_gallery_test.gd"
 
 const FEEDBACK_DIR := "/private/tmp/project-card-gallery-finish-feedback"
-const PREVIEW_DIR := "res://docs/previews/d3_3_finish_feedback_20261103"
+const PREVIEW_DIR := "/private/tmp/project-card-gallery-visuals"
 const SETTINGS_SCRIPT = preload("res://scripts/ui/card_finish_settings.gd")
 const SETTINGS_PATH := FEEDBACK_DIR + "/card_finish_settings.tres"
 const TUNER = preload("res://scenes/tools/CardTextureTuner.tscn")
@@ -26,7 +26,7 @@ func _run() -> void:
 	root.gui_embed_subwindows = true
 	var project_settings := FileAccess.get_file_as_bytes(SETTINGS_SCRIPT.PATH)
 	var edited_card := FileAccess.get_file_as_bytes("res://resources/cards/ember_squire.tres")
-	check(CardFinishPreview.SETTINGS.fractured_density == 15.0, "项目碎闪纹理已经设为15")
+	check(not project_settings.is_empty(), "读取项目当前工艺配置以核对浏览前后字节一致")
 	shell = SHELL.instantiate()
 	shell.run_slots.directory = FEEDBACK_DIR
 	shell.run_slots.delete_slot(0)
@@ -36,46 +36,55 @@ func _run() -> void:
 	shell.apply_display_mode(shell.DisplayMode.WINDOW_720P)
 	await frames()
 	check(await shell.start_slot(0), "从隔离存档打开真实大厅")
-	await click(button("GalleryButton"))
+	await open_gallery_from_hub()
 	while shell.screen_transition.busy: await process_frame
 	await frames()
 	var gallery = shell._gallery_panel
 	var id: String = gallery.shown_cards[0].id
 	var base: CardView = gallery.views[id + ":base"]
 	var state: Dictionary = shell.slot_progress.capture_state()
-	# 先碰没有OwnedCard的基础图鉴，覆盖从未显示过特殊卡的共享画布初始化路径。
+	# 先检视没有 OwnedCard 的基础图鉴，验证放大时首次绑定普通工艺。
+	await motion(base.get_global_rect().get_center())
 	await motion(base.get_global_rect().position + base.card_size * Vector2(0.8, 0.25))
 	await create_timer(0.3).timeout
 	var hover = shell.get_collection_hover_surface()
-	check(hover.source == base and hover.card.get_owned_card() == null and hover.force.length() > 0.2, "基础图鉴仍透视倾斜，不创建拥有实例")
-	check(hover.effect.get_shader_parameter("use_flash") == false and hover.effect.get_shader_parameter("use_fractured") == false, "第一次悬停基础图鉴就关闭扫光与碎闪")
-	check(hover.card._finish_controller.surface_finish == CardAppearance.Surface.PLAIN and hover.card._finish_controller.art_finish == CardAppearance.Art.PLAIN, "基础图鉴材质明确重置为普通卡面和普通卡图")
-	for material: ShaderMaterial in hover.card._finish_controller._badge_materials.values(): check(material.get_shader_parameter("relief_enabled") == false, "普通基础卡没有图标浮雕光泽")
+	check(base._external_lift == gallery.POCKET_HOVER_LIFT and not hover.visible and base.get_owned_card() == null, "基础图鉴沿袋口平移，不创建拥有实例和透视悬停")
+	await click(base, MOUSE_BUTTON_RIGHT)
+	await wait_inspection_opened(gallery)
+	var surface: InspectionCardSurface = gallery._inspection.get_node("CollectionInspectionSurface")
+	check(surface.effect.get_shader_parameter("use_flash") == false and surface.effect.get_shader_parameter("use_fractured") == false, "首次放大基础图鉴关闭卡面扫光与碎闪")
+	check(surface.card._finish_controller.surface_finish == CardAppearance.Surface.PLAIN and surface.card._finish_controller.art_finish == CardAppearance.Art.PLAIN, "基础图鉴材质明确重置为普通卡面和普通卡图")
+	for material: ShaderMaterial in surface.card._finish_controller._badge_materials.values(): check(material.get_shader_parameter("relief_enabled") == false, "普通基础卡没有图标浮雕光泽")
 	if DisplayServer.get_name() != "headless":
-		hover.set_process(false)
-		hover.set_pointer_force(Vector2(0.7, -0.4))
+		gallery.set_process(false)
+		surface.set_process(false)
+		surface.set_pointer_force(Vector2(0.7, -0.4))
 		await RenderingServer.frame_post_draw
-		var plain: Image = hover.viewport.get_texture().get_image()
+		var plain: Image = surface.viewport.get_texture().get_image()
 		# 同一张合成纹理交给相同投影，故意开启旧金光作为GPU反例。
-		var shader: ShaderMaterial = hover.effect
+		var shader: ShaderMaterial = surface.effect
 		shader.set_shader_parameter("use_flash", true)
 		await capture_feedback("01_old_flash_counterexample")
 		var old: Image = root.get_texture().get_image()
 		shader.set_shader_parameter("use_flash", false)
 		await capture_feedback("02_plain_base_fixed")
 		var fixed: Image = root.get_texture().get_image()
-		check(old.get_data() != fixed.get_data() and plain.get_data() == hover.viewport.get_texture().get_image().get_data(), "真实GPU确认区别来自外层错误扫光，卡内像素内容未变")
-		hover.set_process(true)
-	await motion(gallery.views[id + ":3"].get_global_rect().get_center())
-	await create_timer(0.25).timeout
-	check(hover.effect.get_shader_parameter("use_flash") == true, "真实金闪收藏仍保持扫光")
-	await motion(base.get_global_rect().get_center())
-	await create_timer(0.25).timeout
-	check(hover.effect.get_shader_parameter("use_flash") == false and hover.effect.get_shader_parameter("use_fractured") == false, "特殊收藏切回基础图鉴时不残留材质")
+		check(old.get_data() != fixed.get_data() and plain.get_data() == surface.viewport.get_texture().get_image().get_data(), "真实GPU确认区别来自外层错误扫光，卡内像素内容未变")
+		surface.set_process(true)
+		gallery.set_process(true)
+	await key(KEY_ESCAPE)
+	await wait_inspection_closed(gallery)
+	var gold: CardView = gallery.views[id + ":3"]
+	await click(gold, MOUSE_BUTTON_RIGHT)
+	await wait_inspection_opened(gallery)
+	surface = gallery._inspection.get_node("CollectionInspectionSurface")
+	check(surface.effect.get_shader_parameter("use_flash") == true, "真实金闪收藏检视仍保留卡面的金闪工艺")
+	await key(KEY_ESCAPE)
+	await wait_inspection_closed(gallery)
 	await click(base, MOUSE_BUTTON_RIGHT)
-	await create_timer(0.8).timeout
-	var surface: InspectionCardSurface = gallery._inspection.get_node("CollectionInspectionSurface")
-	check(surface.effect.get_shader_parameter("use_flash") == false and surface.card.get_owned_card() == null, "新建4倍基础图鉴检视同样是普通材质")
+	await wait_inspection_opened(gallery)
+	surface = gallery._inspection.get_node("CollectionInspectionSurface")
+	check(surface.effect.get_shader_parameter("use_flash") == false and surface.card.get_owned_card() == null, "特殊收藏切回4倍基础图鉴后不残留材质")
 	await capture_feedback("03_plain_base_inspection")
 	await key(KEY_ESCAPE)
 	await wait_inspection_closed(gallery)

@@ -81,7 +81,7 @@ func _run() -> void:
 			check((float(renderer._art_material.get_shader_parameter("layer_depth")) < 0.0) == (art == Appearance.Art.HOLOGRAPHIC), "全息由卡图维度控制")
 			check(renderer._art_material.get_shader_parameter("pointer_force") == surface.force, "人物与整卡共用平滑方向")
 			var centered := Vector2(floorf((card.art_area_size.x - card.art_texture.size.x) * 0.5), floorf((card.art_area_size.y - card.art_texture.size.y) * 0.5))
-			check(card.art_panel.position + card.art_texture.position == card.art_area_position + centered + Vector2(source.get_art_offset_for_finish(owned.get_art_finish_key())), "真实实例沿用各工艺已保存的取景")
+			check(card.art_panel.position + card.art_texture.position == card.art_area_position + centered + Vector2(source.get_art_offset_for_finish(owned.get_art_finish_key())), "真实实例按非超框或超框选择已保存的取景")
 			if face == 0: reference = shot
 			else: check(difference(reference, shot) > 50, "GPU实际画面能区分卡面工艺：" + caption.text)
 			grid.blit_rect(shot, TILE, Vector2i(face * TILE.size.x, art * TILE.size.y))

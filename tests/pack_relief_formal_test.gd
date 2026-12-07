@@ -30,7 +30,7 @@ func _run() -> void:
 			check(main._card_pack_opening.cards.is_empty() and main._card_pack_opening.tear_art.material.shader == PackArt.RELIEF, "未购买只读检视已使用同一凹凸材质")
 			await click(main._inspection_overlay.get_node("InspectionPackPurchase").get_global_rect().get_center())
 		else:
-			await click(_tile(index).get_global_rect().get_center())
+			await hold_shop_pack(_tile(index))
 		var sequence: CardPackOpening = main._card_pack_opening
 		# 放大动画和背面卡牌逐帧准备都完成后，封口才接收按下事件。
 		while sequence.phase != CardPackOpening.Phase.SEALED or sequence._background_cards.size() < sequence.cards.size():

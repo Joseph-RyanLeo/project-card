@@ -52,7 +52,7 @@ func _run() -> void:
 	_check_offers(registry)
 	for index: int in 2:
 		var before: int = main.owned_card_collection.size()
-		await click(_tile(index).get_global_rect().get_center())
+		await hold_shop_pack(_tile(index))
 		await create_timer(0.35).timeout
 		var sequence: CardPackOpening = main._card_pack_opening
 		check(is_instance_valid(sequence) and sequence.cards.size() == 5 and sequence.has_rare == (index == 1), "普通／传奇包走正式开包控制器并正确判定稀有")
@@ -76,7 +76,7 @@ func _run() -> void:
 	_check_offers(registry)
 	check(main._can_buy_shop_card_pack(main.ordinary_shop_service.offers[1]), "测试收藏持有全部IV后仍能重复生成并购买传奇包")
 	var repeated_count: int = main.owned_card_collection.size()
-	await click(_tile(1).get_global_rect().get_center())
+	await hold_shop_pack(_tile(1))
 	await create_timer(0.35).timeout
 	check(main.owned_card_collection.size() == repeated_count + 5 and main.run_reward_state.gold == 0 and main._card_pack_opening.has_rare, "已持有IV仍能再次完成免费传奇包真实交易")
 	main._close_card_inspection(true)

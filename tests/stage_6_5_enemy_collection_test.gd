@@ -235,64 +235,8 @@ func _test_collection_pages_filters_and_transactions() -> void:
 		and not recent_left_art.visible,
 		"普通收藏层级固定为书皮、书签、独立左右书页、收藏卡"
 	)
-	var persistent_effect_card_view := _find_collection_card_view(main)
-	_expect(
-		persistent_effect_card_view != null,
-		"当前收藏页存在可验证效果面持久状态的随从卡"
-	)
-	if persistent_effect_card_view != null:
-		var persistent_effect_card := persistent_effect_card_view.card_data
-		var right_click := InputEventMouseButton.new()
-		right_click.button_index = MOUSE_BUTTON_RIGHT
-		right_click.pressed = true
-		persistent_effect_card_view._gui_input(right_click)
-		await create_timer(
-			persistent_effect_card_view.effect_transition_duration + 0.05
-		).timeout
-		_expect(
-			persistent_effect_card_view.showing_effect
-			and persistent_effect_card_view.effect_text_label.visible,
-			"收藏随从首次右键后持续显示效果文字"
-		)
-		main.turn_collection_page(1, &"direct")
-		main._clear_page_turn_overlay()
-		main.turn_collection_page(0, &"direct")
-		main._clear_page_turn_overlay()
-		var rebuilt_effect_card_view := _find_collection_card_view(
-			main,
-			persistent_effect_card
-		)
-		_expect(
-			rebuilt_effect_card_view != null
-			and rebuilt_effect_card_view != persistent_effect_card_view
-			and rebuilt_effect_card_view.showing_effect
-			and rebuilt_effect_card_view.effect_text_label.visible
-			and is_equal_approx(
-				rebuilt_effect_card_view.rune_row.modulate.a,
-				rebuilt_effect_card_view.effect_rune_dim_alpha
-			),
-			"翻页销毁并重建收藏卡后仍恢复效果文字与20%符文"
-		)
-		if rebuilt_effect_card_view != null:
-			rebuilt_effect_card_view._gui_input(right_click)
-			await create_timer(
-				rebuilt_effect_card_view.effect_transition_duration + 0.05
-			).timeout
-			main.turn_collection_page(1, &"direct")
-			main._clear_page_turn_overlay()
-			main.turn_collection_page(0, &"direct")
-			main._clear_page_turn_overlay()
-			var restored_rune_card_view := _find_collection_card_view(
-				main,
-				persistent_effect_card
-			)
-			_expect(
-				restored_rune_card_view != null
-				and not restored_rune_card_view.showing_effect
-				and not restored_rune_card_view.effect_text_label.visible
-				and is_equal_approx(restored_rune_card_view.rune_row.modulate.a, 1.0),
-				"第二次右键清除持久效果面，之后翻页继续显示完整符文"
-			)
+	var card_view := _find_collection_card_view(main, main.collection_cards[0])
+	_expect(card_view != null and card_view.rune_row.visible and card_view.rune_row.modulate.a == 1.0, "收藏卡保持完整符文")
 	var first_tab := main.action_filter_tabs.get_child(0) as Control
 	var second_tab := main.action_filter_tabs.get_child(1) as Control
 	_expect(

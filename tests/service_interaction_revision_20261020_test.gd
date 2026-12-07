@@ -43,8 +43,8 @@ func _run() -> void:
 	main._toggle_ordinary_shop()
 	await create_timer(0.6).timeout
 	check(main.ordinary_shop_panel.global_position == Vector2(189, 0), "商店原稿顶部完整位于屏幕内")
-	check(main.enemy_resource_tray.position.x == 181 and main.enemy_spell_preparation_tray.position.x == 905, "敌方两个托盘向中央收起")
-	check(main.enemy_resource_tray.visible and main.enemy_spell_preparation_tray.visible and not main.enemy_resource_tray.get_meta("expanded"), "收起保留两侧素材手柄")
+	check(main.enemy_resource_tray.position == main.ENEMY_RESOURCE_TRAY_STOWED and main.enemy_spell_preparation_tray.position == main.ENEMY_SPELL_TRAY_STOWED, "敌方两个托盘向中央收起")
+	check(not main.enemy_resource_tray.visible and not main.enemy_spell_preparation_tray.visible, "进商店后敌方托盘连同手柄完全隐藏")
 	var tiles: Array[Node] = main.ordinary_shop_offer_list.find_children("ShopOffer_*", "Control", true, false)
 	var initial := {}
 	for tile: ShopOfferView in tiles:

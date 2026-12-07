@@ -28,4 +28,4 @@ art_offset = Vector2i(10, 25)
 art_finish_offsets = Dictionary[StringName, Vector2i]({
 &"overframe": Vector2i(10, 19)
 })
-effect_text = "无法堆叠。每次实际获得护甲，本场数值+1；回响切换近战／防御。"
+effect_text = "无法堆叠。每次实际获得护甲，本场攻击力+1；回响切换近战／防御。"

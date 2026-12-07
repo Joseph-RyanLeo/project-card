@@ -22,7 +22,10 @@ void fragment() {
 	vec2 plane_size = card_size + foil_padding * 2.0;
 	vec2 plane_uv = (UV * card_size + foil_padding) / plane_size;
 	if (foil_enabled) { source.rgb += card_layer_flash(finish_position, flash_type); }
-	if (film_kind != 0) { source.rgb = card_film_finish(source.rgb, UV, UV, pointer_force, 1); }
+	if (film_kind != 0) {
+		vec2 film_uv = (film_kind == 3 || film_kind == 4) ? finish_position / max(card_size, vec2(1.0)) : UV;
+		source.rgb = card_film_finish(source.rgb, film_uv, UV, pointer_force, FILM_FRAME_LAYER);
+	}
 	if (pointer_light_enabled) { source.rgb *= card_pointer_light(plane_uv, pointer_force, foil_shade_strength); }
 	if (outline_highlight_enabled && source.a >= 0.5) {
 		vec2 dx = vec2(TEXTURE_PIXEL_SIZE.x, 0.0);

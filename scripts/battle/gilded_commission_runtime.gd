@@ -189,7 +189,7 @@ func equipment_trigger(source: BattleSquadState, key: StringName, dead: bool) ->
 	var c = _controller.get_ref()
 	if not c.twisted_vein.active(source, key, true, dead): return false
 	var item := source.squad_data.get_equipped_item()
-	var targets: Array[BattleSquadState] = c.get_living_states(1 - source.side).filter(_living)
+	var targets: Array[BattleSquadState] = c.get_primary_target_candidates(1 - source.side)
 	if targets.is_empty(): return false
 	if key == &"insect_blade":
 		if dead or int(item.progress_by_source.get(INSECT_PROGRESS, 0)) < INSECT_REQUIRED: return false
@@ -203,7 +203,7 @@ func equipment_trigger(source: BattleSquadState, key: StringName, dead: bool) ->
 	if not dead: return false
 	for kind: StringName in item.progress_by_source:
 		if not String(kind).begins_with(GRAVE_PREFIX): continue
-		targets = c.get_living_states(1 - source.side).filter(_living)
+		targets = c.get_primary_target_candidates(1 - source.side)
 		if targets.is_empty(): break
 		_launch_fixed_damage(source, targets[c._random.randi_range(0, targets.size() - 1)], 1.0, "守墓人的笔记", &"magic_attack")
 	return true

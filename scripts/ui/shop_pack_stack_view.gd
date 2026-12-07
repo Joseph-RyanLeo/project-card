@@ -1,7 +1,7 @@
 class_name ShopPackStackView
 extends Control
 
-## 同主题、同大小的卡包共用一处陈列，悬停时让右侧包滑开。
+## 同规格的卡包共用一处陈列，悬停时让右侧包滑开。
 signal opening_changed(stack: ShopPackStackView, distance: float)
 const CrtProjection = preload("res://scripts/ui/crt_projection.gd")
 const PACK_STEP: float = 28.0 # 相邻卡包横向错开的距离，决定下层卡包露出宽度
@@ -50,6 +50,7 @@ func remove_offer(offer: ShopOfferView) -> void:
 	if _hover_offer == offer:
 		_set_hover_offer(null)
 	if _pressed_offer == offer:
+		offer.cancel_purchase()
 		_pressed_offer = null
 	_offers.erase(offer)
 	remove_child(offer)
@@ -63,7 +64,7 @@ func _layout_offers() -> void:
 	var width := maxf(ShopOfferView.TILE_SIZE.x, pack_size.x + PACK_STEP * maxi(0, _offers.size() - 1))
 	custom_minimum_size = Vector2(width, pack_size.y + ShopOfferView.TILE_SIZE.y - ShopOfferView.ART_HEIGHT)
 	size = custom_minimum_size
-	var left := (width - pack_size.x - PACK_STEP * maxi(0, _offers.size() - 1)) * 0.5
+	var left := roundf((width - pack_size.x - PACK_STEP * maxi(0, _offers.size() - 1)) * 0.5)
 	_offer_positions.clear()
 	for index: int in _offers.size():
 		_offer_positions.append(left + index * PACK_STEP)
@@ -115,6 +116,9 @@ func _set_hover_offer(offer: ShopOfferView) -> void:
 		return
 	if is_instance_valid(_hover_offer):
 		_hover_offer.set_pointer_hover(false)
+		if _pressed_offer == _hover_offer:
+			_pressed_offer.cancel_purchase()
+			_pressed_offer = null
 	_hover_offer = offer
 	set_process(is_instance_valid(offer))
 	if is_instance_valid(offer):
@@ -130,16 +134,18 @@ func _gui_input(event: InputEvent) -> void:
 		var mouse := event as InputEventMouseButton
 		_set_hover_offer(_pick_offer(mouse.position))
 		if mouse.button_index == MOUSE_BUTTON_RIGHT and mouse.pressed:
+			if is_instance_valid(_pressed_offer): _pressed_offer.cancel_purchase()
+			_pressed_offer = null
 			if is_instance_valid(_hover_offer) and _hover_offer.inspectable:
 				_hover_offer.inspection_requested.emit()
 		elif mouse.button_index == MOUSE_BUTTON_LEFT:
 			if mouse.pressed:
 				_pressed_offer = _hover_offer
+				if is_instance_valid(_pressed_offer): _pressed_offer.begin_purchase()
 			else:
 				var target := _pressed_offer
 				_pressed_offer = null
-				if is_instance_valid(target) and target == _hover_offer and bool(target.get_meta("purchase_enabled", true)):
-					target.purchase_requested.emit()
+				if is_instance_valid(target): target.finish_purchase(target == _hover_offer)
 		accept_event()
 
 

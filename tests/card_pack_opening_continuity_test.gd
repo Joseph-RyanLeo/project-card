@@ -22,7 +22,7 @@ func _run() -> void:
 	# 商店进入动画会调整桌面视角；归位基准应取购买前的商店画布，而非进入商店前。
 	var original_library_parent: Node = main.emblem_library.get_parent()
 	var original_library_transform: Transform2D = main.emblem_library.get_global_transform_with_canvas()
-	await click(_tile(offer_index).get_global_rect().get_center())
+	await hold_shop_pack(_tile(offer_index))
 	await create_timer(0.35).timeout
 	await click(Vector2(640, 340), MOUSE_BUTTON_RIGHT)
 	var sequence = main._card_pack_opening

@@ -8,8 +8,10 @@ var gilded: RefCounted
 const TwistedRuntime = preload("res://scripts/battle/twisted_vein_runtime.gd")
 const SilvermoonContent = preload("res://scripts/battle/silvermoon_runtime.gd")
 const IronwallContent = preload("res://scripts/battle/ironwall_runtime.gd")
+const CrystalDragon = preload("res://scripts/battle/crystal_dragon_runtime.gd")
 var ironwall: IronwallContent
 var silvermoon: SilvermoonContent
+var crystal_dragon: CrystalDragon
 signal formation_changed
 var lethal_response_depth: int = 0
 var fatigue_start_seconds: float = BattleRules.FATIGUE_START_SECONDS # 本场风暴实际起点；黑夜可提前，不改变伤害序列
@@ -61,6 +63,7 @@ signal permanent_growth_recorded(entry: Dictionary)
 signal pending_run_reward_recorded(entry: Dictionary)
 signal pending_owned_card_change_recorded(entry: Dictionary)
 signal battle_initialized
+signal fatigue_storm_started
 signal battle_finished(result: Result)
 signal indicator_transferred(indicator: CelestialIndicator, source: BattleSquadState, target: BattleSquadState)
 signal spell_cast_started(spell: OwnedCard, battle_generation: int, presentation_seconds: float)
@@ -202,6 +205,8 @@ func start_battle(
 	_initialize_battle_state(player_formation, enemy_formation, random_seed)
 	twisted_vein = TwistedRuntime.new()
 	twisted_vein.initialize(self, run_context)
+	crystal_dragon = CrystalDragon.new()
+	crystal_dragon.initialize(self)
 	silvermoon = SilvermoonContent.new()
 	silvermoon.initialize(self)
 	ironwall = IronwallContent.new()
@@ -282,6 +287,8 @@ func _finish_opening_spell_phase(auto_run: bool) -> void:
 				_finalize_batch()
 	_finalize_batch()
 	_opening_resolving = false
+	if current_result != Result.NONE:
+		return
 	_running = true
 	recalculate_logical_layout()
 	set_process(auto_run)
@@ -306,6 +313,8 @@ func _apply_native_opening_rush(side: int = -1) -> void:
 		if _has_slave_shackles(state): state.apply_sleep(&"slave_shackles", 30.0)
 		if state.alive and state.current_health > 0.0 and state.equipped_card_is(&"blood_oath_whip"):
 			_apply_native_rush_with_repeat(state, _apply_blood_oath_rush.bind(state))
+		if crystal_dragon != null and state.equipped_card_is(CrystalDragon.CORE):
+			_apply_native_rush_with_repeat(state, crystal_dragon.grant_core_last_wish.bind(state))
 	if side != BattleSquadState.Side.ENEMY:
 		for entry: Dictionary in _story_opening_damage:
 			var state: BattleSquadState = entry.state
@@ -335,6 +344,7 @@ func _apply_native_rush_with_repeat(state: BattleSquadState, apply: Callable) ->
 func _apply_story_buffs(buffs: Array, floor_number: int) -> void:
 	for index: int in buffs.size():
 		var buff: Dictionary = buffs[index]
+		if buff.stat == "equipment_growth": continue # 神龛已在装备实例上生效
 		if int(buff.get("floor", floor_number)) != floor_number: continue
 		var targets: Array[BattleSquadState] = []
 		for state: BattleSquadState in player_states:
@@ -343,7 +353,6 @@ func _apply_story_buffs(buffs: Array, floor_number: int) -> void:
 			if buff.has("max_rarity") and (top == null or int(top.rarity) > int(buff.max_rarity)): continue
 			if buff.get("target") == "magic" and squad.get_effective_action_type() != CardData.ActionType.MAGIC: continue
 			if buff.has("instance_id") and squad.get_card_data_for_owned_instance(StringName(buff.instance_id)) == null: continue
-			if buff.stat == "equipment_growth" and squad.get_equipped_item() == null: continue
 			targets.append(state)
 		if buff.has("floor") and buff.stat == "max_health": _story_floor_health += int(buff.value)
 		var count := mini(int(buff.get("count", targets.size())), targets.size())
@@ -361,7 +370,7 @@ func _apply_story_buffs(buffs: Array, floor_number: int) -> void:
 				"fragile_protection":
 					if not _story_fragile_charges.has(state): _story_fragile_charges[state] = []
 					_story_fragile_charges[state].append({"index": index, "remaining": int(buff.value)})
-				"growth", "equipment_growth":
+				"growth":
 					if _is_story_base_action_growth(buff):
 						state.runtime_base_action_bonus += float(buff.get("base_value", 0))
 					else:
@@ -604,6 +613,7 @@ func _initialize_battle_state(player_formation: Array[Dictionary], enemy_formati
 	lethal_response_depth = 0
 	hero_runtime = null
 	twisted_vein = null
+	crystal_dragon = null
 	battle_resource_board = null
 	_finalizing_deaths = false
 	_opening_resolving = false
@@ -1142,6 +1152,7 @@ func clear_battle() -> void:
 	silvermoon = null
 	hero_runtime = null
 	twisted_vein = null
+	crystal_dragon = null
 	battle_resource_board = null
 	_battle_generation += 1
 	_opening_spell_active = false
@@ -1163,6 +1174,7 @@ func clear_battle() -> void:
 	_continuous_followups.clear()
 	current_result = Result.NONE
 	elapsed_seconds = 0.0
+	fatigue_start_seconds = BattleRules.FATIGUE_START_SECONDS
 	batch_count = 0
 	_next_group_id = 1
 	_next_projectile_batch_id = 1
@@ -1226,6 +1238,12 @@ func get_living_states(side: int, include_banished: bool = false) -> Array[Battl
 		if state.alive and (include_banished or not state.is_banished):
 			living.append(state)
 	return living
+
+
+func get_primary_target_candidates(side: int) -> Array[BattleSquadState]:
+	return get_living_states(side).filter(func(state: BattleSquadState) -> bool:
+		return state.current_health > 0.0 and not state.blocks_primary_target()
+	)
 
 
 func revive_state_at_original_position(
@@ -1715,7 +1733,7 @@ func choose_weighted_target(candidates: Array[BattleSquadState], forced_roll: in
 	var weights: Array[int] = []
 	var total_weight := 0
 	for candidate: BattleSquadState in candidates:
-		if candidate != null and candidate.alive and candidate.current_health > 0.0 and not candidate.is_banished:
+		if candidate != null and candidate.alive and candidate.current_health > 0.0 and not candidate.is_banished and not candidate.blocks_primary_target():
 			valid.append(candidate)
 			var weight := get_effective_target_weight(candidate)
 			weights.append(weight)
@@ -1748,7 +1766,7 @@ func choose_base_target(
 	var sun_active := _has_active_sun_indicator()
 	var candidates_by_tier: Array[Array] = [[], [], [], [], []]
 	for candidate: BattleSquadState in candidates:
-		if candidate == null or not candidate.alive or candidate.current_health <= 0.0 or candidate.is_banished or candidate.has_effective_shadow():
+		if candidate == null or not candidate.alive or candidate.current_health <= 0.0 or candidate.is_banished or candidate.has_effective_shadow() or candidate.blocks_primary_target():
 			continue
 		var tier := _attack_target_tier(candidate, preference, beast_attack, ignores_dazzling, sun_active)
 		(candidates_by_tier[tier] as Array).append(candidate)
@@ -1773,7 +1791,7 @@ func _choose_attack_target_with_resources(
 	var sun_active := _has_active_sun_indicator()
 	var squad_tiers: Array[Array] = [[], [], [], [], []]
 	for candidate: BattleSquadState in candidates:
-		if candidate == null or not candidate.alive or candidate.current_health <= 0.0 or candidate.is_banished or candidate.has_effective_shadow():
+		if candidate == null or not candidate.alive or candidate.current_health <= 0.0 or candidate.is_banished or candidate.has_effective_shadow() or candidate.blocks_primary_target():
 			continue
 		(squad_tiers[_attack_target_tier(candidate, preference, beast_attack, ignores_dazzling, sun_active)] as Array).append(candidate)
 	if twisted_vein != null and twisted_vein.has_lamp_aura(actor): resources = []
@@ -2013,6 +2031,7 @@ func recalculate_logical_layout() -> void:
 		silvermoon.sync_auras()
 		silvermoon.on_layout_changed()
 	if ironwall != null: ironwall.sync_auras()
+	if crystal_dragon != null: crystal_dragon.on_layout_changed()
 
 
 func get_front_cover_ratio(back_state: BattleSquadState) -> float:
@@ -2449,6 +2468,8 @@ func _resolve_ready_batch() -> void:
 	_resolve_effect_layer(layer_zero)
 	for event: BattleEffectEvent in fatigue_events:
 		direct_damage_resolved.emit(event.target, BattleRules.FATIGUE_BUFF_ID, roundi(event.effective_amount))
+	_finalize_pending_dragon_deaths()
+	if current_result != Result.NONE: return
 
 	var carriers_by_action: Array[Array] = []
 	for action: Dictionary in actions:
@@ -2473,11 +2494,16 @@ func _resolve_ready_batch() -> void:
 			next_carriers[action_index] = action_events
 			layer_events.append_array(action_events)
 		_resolve_effect_layer(layer_events)
+		_finalize_pending_dragon_deaths()
+		if current_result != Result.NONE: return
 		carriers_by_action = next_carriers
 		recalculate_logical_layout()
 
 	if silvermoon != null:
 		for action: Dictionary in actions: silvermoon.on_action_complete(action)
+	if crystal_dragon != null and crystal_dragon.head != null:
+		for action: Dictionary in actions:
+			if (action.base_event as BattleEffectEvent).is_base_action: _finish_dragon_action(action.actor)
 	_finalize_batch()
 	batch_count += 1
 	states_changed.emit()
@@ -2511,6 +2537,8 @@ func _resolve_ready_projectile_batch() -> void:
 	_resolve_effect_layer(immediate_events)
 	for event: BattleEffectEvent in fatigue_events:
 		direct_damage_resolved.emit(event.target, BattleRules.FATIGUE_BUFF_ID, roundi(event.effective_amount))
+	_finalize_pending_dragon_deaths()
+	if current_result != Result.NONE: return
 	if actions.is_empty():
 		_finalize_batch()
 		batch_count += 1
@@ -2540,6 +2568,12 @@ func _resolve_projectile_impact(event: BattleEffectEvent) -> void:
 	_pending_projectile_batch_counts[projectile_batch_id] = int(_pending_projectile_batch_counts[projectile_batch_id]) - 1
 	event.timestamp = elapsed_seconds
 	_resolve_arrived_event(event)
+	_finalize_pending_dragon_deaths()
+	if current_result != Result.NONE:
+		return
+	var action: Dictionary = context.action
+	if action.has("dragon_projectiles_remaining"):
+		action.dragon_projectiles_remaining -= 1
 	var followups := _build_projectile_followups(event, context)
 	for followup: BattleEffectEvent in followups:
 		_register_projectile(
@@ -2550,6 +2584,11 @@ func _resolve_projectile_impact(event: BattleEffectEvent) -> void:
 		)
 	if not followups.is_empty():
 		_launch_registered_projectiles(followups)
+	if action.get("dragon_projectiles_remaining", -1) == 0:
+		action.erase("dragon_projectiles_remaining")
+		_finish_dragon_action(action.actor)
+	if current_result != Result.NONE:
+		return
 	if int(_pending_projectile_batch_counts.get(projectile_batch_id, 0)) <= 0:
 		_complete_projectile_batch(projectile_batch_id)
 
@@ -2593,6 +2632,8 @@ func _register_projectile(event: BattleEffectEvent, action: Dictionary, next_gro
 		"projectile_batch_id": projectile_batch_id,
 	}
 	_pending_projectile_batch_counts[projectile_batch_id] = int(_pending_projectile_batch_counts.get(projectile_batch_id, 0)) + 1
+	if crystal_dragon != null and crystal_dragon.head != null and action.get("actor") == crystal_dragon.head:
+		action["dragon_projectiles_remaining"] = int(action.get("dragon_projectiles_remaining", 0)) + 1
 
 
 func _launch_registered_projectiles(events: Array[BattleEffectEvent]) -> void:
@@ -2818,7 +2859,7 @@ func get_spell_display_states(side: int) -> Array[Dictionary]:
 	var spells := _enemy_prepared_spell_instances if side == BattleSquadState.Side.ENEMY else _prepared_spell_instances
 	for spell: OwnedCard in spells:
 		var remaining := -1.0
-		var spent := _spell_activations_by_instance.has(spell.instance_id)
+		var spent := spell.card_data.id != CrystalDragon.SPELL and _spell_activations_by_instance.has(spell.instance_id)
 		for entry: Dictionary in _prepared_spell_schedule:
 			if entry.spell == spell:
 				remaining = maxf(float(entry.release_time) - elapsed_seconds, 0.0)
@@ -2874,7 +2915,7 @@ func _resolve_elapsed_spell(spell: OwnedCard) -> void:
 	if spell.card_data.content_effect == &"giant_boulder":
 		var targets: Array[BattleSquadState] = []
 		for target: BattleSquadState in get_all_states():
-			if target.alive and target.current_health > 0.0 and not target.has_effective_shadow(): targets.append(target)
+			if target.alive and target.current_health > 0.0 and not target.has_effective_shadow() and not target.blocks_primary_target(): targets.append(target)
 		if not targets.is_empty() and notify_spell_triggered(spell.instance_id, 0):
 			_present_nonpausing_spell(spell)
 			var event := twisted_vein.make_event(null, targets[_random.randi_range(0, targets.size() - 1)], 20.0, CardData.ActionType.MAGIC, true, "巨型落石")
@@ -3211,6 +3252,7 @@ func execute_immediate_action(
 		_resolve_effect_layer(layer_events)
 		carriers.assign(layer_events)
 	if silvermoon != null: silvermoon.on_action_complete(action)
+	_finish_dragon_action(actor)
 	_finalize_batch()
 	batch_count += 1
 	states_changed.emit()
@@ -3279,7 +3321,7 @@ func _build_action(
 			candidates.clear()
 			for value: Variant in living_snapshot:
 				var living_target := value as BattleSquadState
-				if living_target == null or not living_target.alive or living_target.current_health <= 0.0:
+				if living_target == null or not living_target.alive or living_target.current_health <= 0.0 or living_target.blocks_primary_target():
 					continue
 				if (
 					living_target.side != actor.side
@@ -3317,7 +3359,7 @@ func _build_action(
 		target = choose_base_target(actor, candidates, action_type)
 	if action_options.has("locked_target"):
 		var locked := action_options.get("locked_target") as BattleSquadState
-		if locked != null and locked.alive and locked.current_health > 0.0 and not locked.is_banished:
+		if locked != null and locked.alive and locked.current_health > 0.0 and not locked.is_banished and not locked.blocks_primary_target():
 			target = locked
 			resource_target = null
 		elif not bool(action_options.get("reselect_target", false)): return {}
@@ -3434,7 +3476,7 @@ func _is_actor_before(left: BattleSquadState, right: BattleSquadState) -> bool:
 
 
 func _is_base_candidate(actor: BattleSquadState, candidate: BattleSquadState, action_type: CardData.ActionType) -> bool:
-	if candidate == null or not candidate.alive or candidate.is_banished:
+	if candidate == null or not candidate.alive or candidate.is_banished or candidate.blocks_primary_target():
 		return false
 	if action_type in [CardData.ActionType.HEAL, CardData.ActionType.DEFENSE]:
 		return candidate.side == actor.side
@@ -3475,11 +3517,11 @@ func _make_value_event(action: Dictionary, target: BattleSquadState, element_mul
 		var immediate_action_delta := float(action.get("action_value_delta", 0.0))
 		var toy_bonus := actor.get_doorboard_toy_bonus()
 		if not is_zero_approx(action_bonus):
-			additions.append({"name": "效果数值修正", "value": action_bonus})
+			additions.append({"name": "效果攻击力修正", "value": action_bonus})
 		if not is_zero_approx(reinforcement):
 			additions.append({"name": "强化", "value": reinforcement})
 		if not is_zero_approx(immediate_action_delta):
-			additions.append({"name": "即时行动数值修正", "value": immediate_action_delta})
+			additions.append({"name": "即时攻击力修正", "value": immediate_action_delta})
 		if toy_bonus > 0:
 			additions.append({"name": "门板的玩具", "value": toy_bonus})
 		var formula_base := float(actor.get_action_base_value())
@@ -3516,7 +3558,7 @@ func _make_value_event(action: Dictionary, target: BattleSquadState, element_mul
 		event.formula.element_multiplier_sources = _capture_element_sources(actor)
 		if bool(action.get("native_only", false)):
 			event.formula.base_value_sources.assign([{
-				"source_name": "月影原生与永久数值", "source_card_name": actor.get_action_source().display_name, "amount": formula_base, "source_status": "resolved",
+				"source_name": "月影原生与永久攻击力", "source_card_name": actor.get_action_source().display_name, "amount": formula_base, "source_status": "resolved",
 			}])
 			event.formula.action_value_modifier_sources.clear()
 			event.formula.reinforcement_modifier_sources.clear()
@@ -3549,7 +3591,7 @@ func _capture_action_base_sources(state: BattleSquadState) -> Array[Dictionary]:
 				"source_card_id": String(greed_owner.card_data.id) if greed_owner != null and greed_owner.card_data != null else "",
 				"source_card_name": greed_owner.card_data.display_name if greed_owner != null and greed_owner.card_data != null else "未知来源",
 				"source_owned_card_instance_id": String(greed_owner.instance_id) if greed_owner != null else "",
-				"attribute": "锁定行动基础数值",
+				"attribute": "锁定基础攻击力",
 				"amount": 1,
 				"source_status": "resolved",
 			})
@@ -3560,7 +3602,7 @@ func _capture_action_base_sources(state: BattleSquadState) -> Array[Dictionary]:
 			"source_card_id": String(action_card.id),
 			"source_card_name": action_card.display_name,
 			"source_owned_card_instance_id": String(action_owner.instance_id) if action_owner != null else "",
-			"attribute": "基础行动值（本场倍率后）" if not is_equal_approx(base_multiplier, 1.0) else "基础行动值",
+			"attribute": "基础攻击力（本场倍率后）" if not is_equal_approx(base_multiplier, 1.0) else "基础攻击力",
 			"amount": float(action_card.base_value) * base_multiplier,
 			"source_status": "resolved",
 		})
@@ -3572,7 +3614,7 @@ func _capture_action_base_sources(state: BattleSquadState) -> Array[Dictionary]:
 				"source_card_id": String(action_card.id) if action_card != null else "",
 				"source_card_name": action_card.display_name if action_card != null else "未知卡牌",
 				"source_owned_card_instance_id": String(action_owner.instance_id),
-				"attribute": "永久成长：行动值",
+				"attribute": "永久成长：攻击力",
 				"amount": growth * base_multiplier,
 				"source_status": "resolved",
 			})
@@ -3587,7 +3629,7 @@ func _capture_action_base_sources(state: BattleSquadState) -> Array[Dictionary]:
 			"source_status": "resolved",
 		})
 	if not is_zero_approx(state.runtime_base_action_bonus):
-		result.append({"source_name": "苦痛之遇", "attribute": "基础行动值", "amount": state.runtime_base_action_bonus * base_multiplier, "source_status": "resolved"})
+		result.append({"source_name": "苦痛之遇", "attribute": "基础攻击力", "amount": state.runtime_base_action_bonus * base_multiplier, "source_status": "resolved"})
 	for card: CardData in squad.horizontal_cards:
 		var owner := squad.get_owned_card(card)
 		if owner == null:
@@ -3606,7 +3648,7 @@ func _capture_action_base_sources(state: BattleSquadState) -> Array[Dictionary]:
 					"source_card_name": card.display_name,
 					"source_owned_card_instance_id": String(owner.instance_id),
 					"slot_index": slot_index,
-					"attribute": "基础行动值",
+					"attribute": "基础攻击力",
 					"amount": amount,
 					"source_status": "resolved",
 				})
@@ -3630,19 +3672,20 @@ func _capture_action_base_sources(state: BattleSquadState) -> Array[Dictionary]:
 					"source_card_name": card.display_name,
 					"source_owned_card_instance_id": String(owner.instance_id),
 					"slot_index": slot_index,
-					"attribute": "基础行动值",
+					"attribute": "基础攻击力",
 					"amount": amount,
 					"source_status": "resolved",
 				})
-	var equipment := squad.get_equipped_item()
-	if equipment != null and equipment.card_data != null and equipment.card_data.equipment_action_delta != 0:
+	for equipment: OwnedCard in squad.get_equipped_items():
+		var amount := equipment.card_data.equipment_action_delta + equipment.get_equipment_growth(&"base_value")
+		if is_zero_approx(amount): continue
 		result.append({
 			"source_kind": "equipment_static_modifier",
 			"source_card_id": String(equipment.card_data.id),
 			"source_card_name": equipment.card_data.display_name,
 			"source_owned_card_instance_id": String(equipment.instance_id),
-			"attribute": "装备行动值",
-			"amount": equipment.card_data.equipment_action_delta,
+			"attribute": "装备攻击力",
+			"amount": amount,
 			"source_status": "resolved",
 		})
 	for attachment: Dictionary in squad.indicator_attachments:
@@ -3654,7 +3697,7 @@ func _capture_action_base_sources(state: BattleSquadState) -> Array[Dictionary]:
 			"source_kind": "celestial_indicator",
 			"source_name": "太阳" if indicator.kind == CelestialIndicator.Kind.SUN else "星星",
 			"source_indicator_instance_id": String(indicator.instance_id),
-			"attribute": "基础行动值",
+			"attribute": "基础攻击力",
 			"amount": amount,
 			"source_status": "resolved",
 		})
@@ -4338,7 +4381,7 @@ func _apply_effect_event(event: BattleEffectEvent) -> void:
 				if event.is_mining and ironwall != null: ironwall.on_mining(event)
 				_resolve_resource_harvest(event)
 				if event.mining_followup_damage > 0.0:
-					var targets := get_living_states(1 - event.source.side).filter(func(state: BattleSquadState) -> bool: return not state.has_effective_shadow())
+					var targets := get_primary_target_candidates(1 - event.source.side).filter(func(state: BattleSquadState) -> bool: return not state.has_effective_shadow())
 					if not targets.is_empty():
 						var followup := twisted_vein.make_event(event.source, targets[_random.randi_range(0, targets.size() - 1)], event.mining_followup_damage, CardData.ActionType.MAGIC, true, "清障机遗愿")
 						followup.origin_resource = event.resource_target
@@ -4353,7 +4396,7 @@ func _apply_effect_event(event: BattleEffectEvent) -> void:
 		return
 	if event.target == null:
 		return
-	if not event.target.alive or event.target.current_health <= 0.0:
+	if not event.target.alive or event.target.current_health <= 0.0 or (event.is_base_action and event.target.blocks_primary_target()):
 		event.missed = true
 		event.effective_amount = 0.0
 		_ensure_formula_source_snapshots(event)
@@ -4978,11 +5021,14 @@ func _prepare_fatigue_events(living_snapshot: Array) -> Array[BattleEffectEvent]
 		event.exact_amount = reduced_damage
 		event.pierces_armor = true
 		event.is_environment_damage = true
+		event.visual_kind = &"fatigue_storm"
 		event.log_qualifier = "疲劳风暴"
 		event.formula = BattleFormulaData.create("伤害", CardData.ActionType.MELEE, reduced_damage, 1.0, 1.0, null, state)
 		events.append(event)
 	while elapsed_seconds + COOLDOWN_EPSILON >= _next_fatigue_damage_seconds:
 		_next_fatigue_damage_seconds += BattleRules.FATIGUE_DAMAGE_INTERVAL_SECONDS
+	if is_zero_approx(fatigue_elapsed):
+		fatigue_storm_started.emit()
 	return events
 
 
@@ -5002,21 +5048,34 @@ func _apply_blood_oath_glory(actor: BattleSquadState, defeated: BattleSquadState
 
 
 func _finalize_batch() -> void:
-	if _finalizing_deaths: return
+	if _finalizing_deaths or current_result != Result.NONE: return
 	_finalizing_deaths = true
 	while true:
 		var defeated: Array[BattleSquadState] = []
 		for state: BattleSquadState in get_all_states():
 			state.finalize_batch_survival()
-			if state.alive and state.current_health <= 0.0:
-				state.death_neighbors = _get_adjacent_allies(state)
-				state.death_action_value = state.get_display_action_value()
-				var snapshot := {"actor": state, "action_type": state.get_effective_action_type(), "pattern": state.get_rune_pattern_result(), "group_id": _take_group_id()}
-				var captured := _make_value_event(snapshot, null, 1.0, 0, true)
-				state.death_action_snapshot = snapshot
-				state.death_action_snapshot["action_formula_snapshot"] = captured.formula
-				defeated.append(state)
+			if state.alive and state.current_health <= 0.0: defeated.append(state)
 		if defeated.is_empty(): break
+		if crystal_dragon != null and crystal_dragon.resolve_dragon_deaths():
+			for state: BattleSquadState in defeated:
+				_record_owned_stat(_statistics_owner(state.pending_kill_source, state.pending_kill_event), &"kills", 1)
+			for state: BattleSquadState in get_all_states():
+				if state.alive and (state in crystal_dragon.parts or state.current_health <= 0.0):
+					state.current_health = 0.0
+					state.alive = false
+					state.battle_ever_defeated = true
+					state.force_boundary_sync()
+					squad_defeated.emit(state)
+			_finalizing_deaths = false
+			_finish_battle(Result.PLAYER_VICTORY)
+			return
+		for state: BattleSquadState in defeated:
+			state.death_neighbors = _get_adjacent_allies(state)
+			state.death_action_value = state.get_display_action_value()
+			var snapshot := {"actor": state, "action_type": state.get_effective_action_type(), "pattern": state.get_rune_pattern_result(), "group_id": _take_group_id()}
+			var captured := _make_value_event(snapshot, null, 1.0, 0, true)
+			state.death_action_snapshot = snapshot
+			state.death_action_snapshot["action_formula_snapshot"] = captured.formula
 		defeated.sort_custom(_is_actor_before)
 		for state: BattleSquadState in defeated:
 			_record_owned_stat(_statistics_owner(state.pending_kill_source, state.pending_kill_event), &"kills", 1)
@@ -5031,6 +5090,8 @@ func _finalize_batch() -> void:
 		if ironwall != null: ironwall.begin_repairs(defeated)
 		if gilded != null: gilded.fill_vacated_slots(defeated)
 		recalculate_logical_layout()
+		if crystal_dragon != null:
+			for state: BattleSquadState in defeated: crystal_dragon.release_body_spell(state)
 		for state: BattleSquadState in defeated:
 			if ironwall != null: ironwall.on_unit_defeated(state)
 			_death_sequence += 1
@@ -5041,6 +5102,7 @@ func _finalize_batch() -> void:
 			_transfer_defeated_star(state)
 			squad_defeated.emit(state)
 			effect_runtime.emit_trigger(BattleEffectDefinition.Trigger.LAST_WISH, {"actor": state})
+			if crystal_dragon != null: crystal_dragon.resolve_core_last_wish(state)
 			_record_emblem_last_wish_rewards(state)
 			_apply_wound_corpse_effects(state)
 			effect_runtime.notify_source_defeated(state)
@@ -5051,6 +5113,19 @@ func _finalize_batch() -> void:
 		effect_runtime.process_due(elapsed_seconds)
 	_finalizing_deaths = false
 	if hero_runtime != null: hero_runtime.try_lone_star()
+
+
+func _finish_dragon_action(actor: BattleSquadState) -> void:
+	if crystal_dragon == null or actor == null or actor != crystal_dragon.head:
+		return
+	_finalize_batch()
+	if current_result == Result.NONE:
+		crystal_dragon.after_action(actor)
+
+
+func _finalize_pending_dragon_deaths() -> void:
+	if crystal_dragon != null and crystal_dragon.has_pending_death():
+		_finalize_batch()
 
 
 func _apply_first_death_wound(state: BattleSquadState) -> void:
@@ -5382,11 +5457,15 @@ func _check_battle_result() -> void:
 	if player_alive and enemy_alive:
 		return
 	if not player_alive and not enemy_alive:
-		current_result = Result.DRAW
+		_finish_battle(Result.DRAW)
 	elif player_alive:
-		current_result = Result.PLAYER_VICTORY
+		_finish_battle(Result.PLAYER_VICTORY)
 	else:
-		current_result = Result.PLAYER_DEFEAT
+		_finish_battle(Result.PLAYER_DEFEAT)
+
+
+func _finish_battle(result: Result) -> void:
+	current_result = result
 	_resolve_rune_engraver_progress()
 	if current_result == Result.PLAYER_VICTORY:
 		effect_runtime.emit_trigger(
@@ -5661,6 +5740,8 @@ func execute_content_action(actor: BattleSquadState, dead: bool = false) -> void
 
 
 func execute_targeted_healing(actor: BattleSquadState, target: BattleSquadState) -> void:
+	if target.blocks_primary_target():
+		return
 	var pattern := actor.get_rune_pattern_result()
 	var action := {"actor": actor, "target": target, "action_type": CardData.ActionType.HEAL, "pattern": pattern, "group_id": _take_group_id(), "element_groups": BattleElementResolver.get_element_groups(pattern)}
 	var event := _make_value_event(action, target, 1.0, 0, true)

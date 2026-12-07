@@ -3,6 +3,7 @@ extends SceneTree
 ## 正式控制器和主场景回归：疲劳边界、持续效果失效、采矿纹章与诊断体积。
 const MAIN := preload("res://scenes/Main.tscn")
 const Serializer := preload("res://scripts/battle/battle_diagnostic_serializer.gd")
+const TimeBar := preload("res://scripts/ui/battle_time_bar.gd")
 var failures := 0
 var checks := 0
 
@@ -41,6 +42,7 @@ func release(battle: BattleController) -> void:
 
 func _run() -> void:
 	_test_boundaries()
+	_test_countdown_colors()
 	_test_continuous_inputs()
 	_test_npc_emblem()
 	await _test_fatigue_frame_rates()
@@ -52,18 +54,37 @@ func _run() -> void:
 
 func _test_boundaries() -> void:
 	var battle := controller(["shieldwall_private"], ["shieldwall_private"])
-	for tick: int in range(30, 37):
+	var start := int(battle.fatigue_start_seconds)
+	check(start == 60 and battle._next_fatigue_damage_seconds == 60.0, "新战斗把首跳排在第60个战斗秒")
+	for tick: int in range(start, start + 7):
 		battle.elapsed_seconds = float(tick) - 0.000000000001
 		battle._next_fatigue_damage_seconds = float(tick)
 		var events := battle._prepare_fatigue_events(battle.get_all_states())
-		var expected := 1 + (tick - 30) / 2
+		var expected := 1 + (tick - start) / 2
 		check(events.size() == 2 and events[0].exact_amount == expected and events[1].exact_amount == expected, "%d秒前浮点误差仍按计划时刻结算%d点" % [tick, expected])
 		check(battle._next_fatigue_damage_seconds == tick + 1, "每轮只消耗一次风暴时刻")
 	battle.player_states[0].is_banished = true
-	battle.elapsed_seconds = 37.0
-	battle._next_fatigue_damage_seconds = 37.0
+	battle.elapsed_seconds = start + 7.0
 	check(battle._prepare_fatigue_events(battle.get_all_states()).size() == 1, "放逐单位仍免疫风暴")
 	release(battle)
+
+func _test_countdown_colors() -> void:
+	var bar := TimeBar.new()
+	root.add_child(bar)
+	var green := Color("#5bef6c")
+	var yellow := Color("#ffdd43")
+	var red := Color("#ff4548")
+	for sample: Array in [[0.0, green], [15.0, green.lerp(yellow, 0.5)], [30.0, yellow], [45.0, yellow.lerp(red, 0.5)], [60.0, red]]:
+		var elapsed: float = sample[0]
+		bar.update_time(elapsed, BattleRules.FATIGUE_START_SECONDS)
+		check(is_equal_approx(bar.remaining_ratio, 1.0 - elapsed / 60.0) and bar._get_fill_color().is_equal_approx(sample[1]),
+			"%g秒的时间条宽度与渐变颜色使用同一剩余比例" % elapsed)
+	bar.update_time(25.0, 50.0)
+	check(bar.remaining_ratio == 0.5 and bar._get_fill_color() == yellow and bar.tooltip_text.contains("25.0"),
+		"黑夜提前风暴时，时间条与颜色使用调整后的起点")
+	bar.update_time(50.0, 50.0)
+	check(bar.remaining_ratio == 0.0, "提前风暴在实际起点清空时间条")
+	bar.free()
 
 func _test_continuous_inputs() -> void:
 	var battle := controller(["anvil_margaret", "shieldwall_private"], ["shieldwall_private"])
@@ -109,10 +130,18 @@ func _test_fatigue_frame_rates() -> void:
 		var battle := controller(["shieldwall_private"], ["shieldwall_private"])
 		for state: BattleSquadState in battle.get_all_states(): state.current_health = 99.0
 		var ticks: Array[float] = []
+		var hit_times: Array[float] = []
+		var start_times: Array[float] = []
+		battle.fatigue_storm_started.connect(func() -> void: start_times.append(battle.elapsed_seconds))
 		battle.effect_resolved.connect(func(event: BattleEffectEvent):
-			if event.log_qualifier == "疲劳风暴" and event.target == battle.player_states[0]: ticks.append(event.exact_amount))
-		while battle.elapsed_seconds < 36.01 and battle.is_running(): battle.advance_time(delta)
-		check(ticks == [1.0, 1.0, 2.0, 2.0, 3.0, 3.0, 4.0], "不同帧率都得到1、1、2、2、3、3、4的疲劳序列")
+			if event.log_qualifier == "疲劳风暴" and event.target == battle.player_states[0]:
+				ticks.append(event.exact_amount)
+				hit_times.append(event.timestamp))
+		while battle.elapsed_seconds < battle.fatigue_start_seconds + 6.01 and battle.is_running(): battle.advance_time(delta)
+		check(ticks == [1.0, 1.0, 2.0, 2.0, 3.0, 3.0, 4.0] and is_equal_approx(hit_times.front(), 60.0),
+			"不同帧率都在60秒结算第一跳，得到1、1、2、2、3、3、4的伤害序列")
+		check(start_times.size() == 1 and is_equal_approx(start_times.front(), hit_times.front()),
+			"降临信号只发一次，与首跳发生在同一战斗时刻")
 		release(battle)
 		await process_frame
 
@@ -131,9 +160,10 @@ func _test_partner_replay(path: String) -> void:
 		var battle: BattleController = main.battle_controller
 		var began := Time.get_ticks_usec()
 		var samples: Array[float] = []
-		for _index: int in 1500:
+		var frame_limit := ceili((battle.fatigue_start_seconds + 20.0) * 30.0)
+		for _index: int in frame_limit:
 			if not battle.is_running(): break
-			var fatigue := battle.elapsed_seconds >= 29.9
+			var fatigue := battle.elapsed_seconds >= battle.fatigue_start_seconds - 0.1
 			var frame_began := Time.get_ticks_usec()
 			battle.advance_time(1.0 / 30.0)
 			await process_frame
@@ -150,7 +180,9 @@ func _test_partner_replay(path: String) -> void:
 		if not full_trace:
 			check(bytes < 8 * 1024 * 1024, "默认伙伴战斗JSON小于8MiB并保留完整行动公式")
 		samples.sort()
-		print("REPLAY full_trace=%s elapsed=%.3f events=%d traces=%d bytes=%d fatigue_p95_ms=%.3f fatigue_max_ms=%.3f wall_ms=%.3f" % [full_trace, battle.elapsed_seconds, int(record.capture_status.event_count), int(record.capture_status.effect_trace_count), bytes, samples[int(samples.size() * 0.95)], samples.back(), float(Time.get_ticks_usec() - began) / 1000.0])
+		var fatigue_p95: float = samples[int(samples.size() * 0.95)] if not samples.is_empty() else 0.0
+		var fatigue_max: float = samples.back() if not samples.is_empty() else 0.0
+		print("REPLAY full_trace=%s elapsed=%.3f events=%d traces=%d bytes=%d fatigue_p95_ms=%.3f fatigue_max_ms=%.3f wall_ms=%.3f" % [full_trace, battle.elapsed_seconds, int(record.capture_status.event_count), int(record.capture_status.effect_trace_count), bytes, fatigue_p95, fatigue_max, float(Time.get_ticks_usec() - began) / 1000.0])
 		if not full_trace:
 			check(record.capture_status.trace_detail == "changes_and_failures" and not record.capture_status.filtered_trace_counts.is_empty(), "精简追踪明确标注模式和过滤计数")
 		main.queue_free()

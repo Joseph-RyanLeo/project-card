@@ -49,13 +49,36 @@ func required_pack(event: Dictionary) -> String:
 
 func matches_saved_options(definition: Dictionary, saved: Variant) -> bool:
 	if saved == definition.options: return true
+	if not saved is Array: return false
+	# 旧档可能保存了事件文案。只比较统一术语后的说明文字，奖励和选项仍逐项原样验证。
+	var visible_saved := _options_with_current_effect_text(saved)
+	if visible_saved == definition.options: return true
 	var previous: Dictionary = _previous_options.get(definition.path_id, {})
 	if previous.is_empty(): return false
 	# 已发出的事件沿用完整旧快照，包含原奖励、选项顺序和该次掷骰规则。
 	var legacy: Array = definition.options.duplicate()
 	for index: String in previous:
 		legacy[int(index)] = previous[index]
-	return saved == legacy
+	return visible_saved == _options_with_current_effect_text(legacy)
+
+
+static func effect_display_text(text: String) -> String:
+	return text.replace("基础数值+", "基础攻击力+") \
+		.replace("绿字数值+", "绿字攻击力+") \
+		.replace("数值最高的", "攻击力最高的") \
+		.replace("+1数值", "+1攻击力") \
+		.replace("永久+2数值", "永久+2攻击力") \
+		.replace("友方随从数值 +", "友方随从攻击力 +")
+
+
+static func _options_with_current_effect_text(options: Array) -> Array:
+	var copy := options.duplicate(true)
+	for option: Variant in copy:
+		if not option is Dictionary or not option.get("outcomes") is Array: continue
+		for outcome: Variant in option.outcomes:
+			if outcome is Dictionary and outcome.get("effect_text") is String:
+				outcome["effect_text"] = effect_display_text(outcome.effect_text)
+	return copy
 
 
 func runtime_option(event: Dictionary, index: int) -> Dictionary:

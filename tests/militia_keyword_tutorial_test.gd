@@ -5,6 +5,22 @@ const MILITIA_DIR := "/private/tmp/project-card-militia-keywords-test"
 const TextSettings = preload("res://scripts/ui/card_text_display_settings.gd")
 
 
+func read_militia_card_hint() -> void:
+	var hint := await expected_hint(ShortMazeController.MILITIA_CARD_HINT)
+	if not is_instance_valid(hint): return
+	await frames()
+	var boxes: Dictionary = hint._callout_panels
+	var anchors: Dictionary = hint.resolve_callout_anchors.call()
+	var glow := hint._projected_glow.material as ShaderMaterial
+	check(boxes.size() == 4 and not hint.panel.visible and glow.shader.resource_path == "res://shaders/gamepad_focus_glow.gdshader" and glow.get_shader_parameter("use_silhouette") and glow.get_shader_parameter("pulse_weight") == 1.0, "四组说明共用按透明轮廓发光的呼吸光")
+	check(boxes.action.get_rect().end.x < anchors.action.position.x and boxes.vitals.position.x > anchors.vitals.end.x, "攻击与冷却放左边，护甲与生命放右边")
+	check(boxes.race.position.y > anchors.race.end.y and boxes.effect.position.y > anchors.effect.end.y, "种族和特效的提示分别放在对应内容下方")
+	var effects := main._inspection_overlay.get_node("InspectionEffectSideBox") as Control
+	check(effects._visual.modulate.r == 1.0 and boxes.values().all(func(box: Control): return box.visible and Rect2(0, 0, 1280, 720).encloses(box.get_rect())), "四组说明都在画布内，特效正文与其提示保持可读")
+	check(not boxes.vitals.get_rect().intersects(boxes.effect.get_rect()), "右侧的护甲生命和特效提示互不遮挡")
+	await click_control(boxes.effect)
+
+
 func right_click(control: Control) -> void:
 	var at: Vector2 = shell.render_container.get_global_transform_with_canvas() * control.get_global_rect().get_center()
 	var motion := InputEventMouseMotion.new()
@@ -80,7 +96,6 @@ func _run() -> void:
 	Effects.load_saved(MILITIA_DIR.path_join("effects.cfg"))
 	Effects.reset_defaults()
 	TextSettings.load_settings(MILITIA_DIR.path_join("card-text.cfg"))
-	TextSettings.set_mode(self, TextSettings.Mode.CARD, false)
 	root.gui_embed_subwindows = true
 	shell = SHELL.instantiate()
 	shell.run_slots.directory = MILITIA_DIR
@@ -95,7 +110,7 @@ func _run() -> void:
 	while shell.screen_transition.busy: await process_frame
 	if is_instance_valid(maze._initial_pack_drop): await maze._initial_pack_drop.finished
 	check(main.save_profile_action(func():
-		for id: String in ["supplies", "event_reward", "shop_route", "shop_entered"]:
+		for id: String in ["supplies", "event_reward", "shop_entered"]:
 			main.profile_progress.record_hint_read("tutorial:step:" + id, TaskCatalog.tutorial_hint(id), {"story": id != "supplies", "teaching": true})
 		return true), "隔离夹具只略过已测的操作教学，保留开包对白")
 	check(maze.open_task_supply(), "正式打开初始卡包")
@@ -136,15 +151,16 @@ func _run() -> void:
 	await key_escape()
 	var militia_view: CardView = main._find_collection_slot_for_owned_card(militia).get_child(0)
 	await right_click(militia_view)
-	hint = await expected_hint("militia_keywords")
+	hint = await expected_hint(ShortMazeController.MILITIA_CARD_HINT)
 	check(main._inspection_owned_card == militia and main.profile_progress.profile.tutorial.read_hints.has("tutorial:step:militia_inspect"), "真实右键民兵后才保存检视步骤并介绍关键词")
 	var effect_box: PanelContainer = main._inspection_overlay.get_node("InspectionEffectSideBox")
 	var labels := (effect_box.get("_visual") as Control).find_children("*", "RichTextLabel", true, false)
 	var text := labels[0] as RichTextLabel
 	check(text.text.contains("[b][keyword") and (labels[1] as RichTextLabel).get_parsed_text().contains("左右两侧"), "默认卡面模式的检视同样显示粗体动态关键词及规则说明")
 	check(effect_box.position.y >= main.INSPECTION_DISPLAY_BUTTON_POSITION.y + 28 and Rect2(0, 0, 1280, 720).encloses(effect_box.get_rect()), "检视关键词说明避开右上角控件并完整落在画布内")
-	check(hint.instruction_label.text.contains("同排左右两侧") and hint.instruction_label.text.contains("数值各+1"), "教学说明关键词系统与民兵乡邻的实际效果")
+	check(hint.instruction_label.text.contains("同排左右") and hint.instruction_label.text.contains("攻击力各 +1"), "教学说明民兵乡邻的实际效果")
 	await capture_pack("17_militia_keyword_inspection")
+	await read_militia_card_hint()
 	await key_escape()
 	hint = await expected_hint("militia_neighbor")
 	check(not maze._militia_neighbor_active(), "只有单个随从时乡邻尚未触发")

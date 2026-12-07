@@ -39,6 +39,35 @@ func click(point: Vector2, button: int = MOUSE_BUTTON_LEFT) -> void:
 	await process_frame
 
 
+func shop_pack_press_point(offer: Control) -> Vector2:
+	var bounds := offer.get_global_rect()
+	# 叠包先指向露出的左沿，避免从尚被上一层遮住的中心点按到另一包。
+	return bounds.position + Vector2(ShopPackStackView.PACK_STEP * 0.5, bounds.size.y * 0.5)
+
+
+func hold_shop_pack(offer: Control) -> void:
+	var point := shop_pack_press_point(offer)
+	var canvas_point: Vector2 = shell.render_container.get_global_transform_with_canvas() * point
+	if DisplayServer.get_name() != "headless": Input.warp_mouse(canvas_point)
+	await move(point)
+	send_shop_pack_button(canvas_point, true)
+	var timeout := create_timer(4.0)
+	await process_frame
+	while is_instance_valid(offer) and offer._left_pressed and timeout.time_left > 0.0: await process_frame
+	send_shop_pack_button(canvas_point, false)
+	await process_frame
+
+
+func send_shop_pack_button(canvas_point: Vector2, pressed: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = canvas_point
+	event.global_position = canvas_point
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+	event.pressed = pressed
+	root.push_input(event, true)
+
+
 func move(point: Vector2) -> void:
 	var event := InputEventMouseMotion.new()
 	event.position = shell.render_container.get_global_transform_with_canvas() * point
@@ -246,7 +275,6 @@ func _check_drag_and_alpha(definition: CardData) -> void:
 		view.set_owned_card(owned if index == 0 else other)
 		view.position = Vector2(10 + index * 140, 8)
 		view.modulate.a = 0.35
-		view.showing_effect = true
 		viewport.add_child(view)
 		views.append(view)
 	var data := views[0]._build_drag_data(Vector2(40, 40))

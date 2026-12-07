@@ -44,28 +44,43 @@ func _save_selection(index: int, last: int) -> Error:
 
 
 func describe_slot(index: int) -> String:
+	return preview_slot(index).description
+
+
+func preview_slot(index: int) -> Dictionary:
 	var path := get_slot_path(index)
 	if not has_slot(index):
-		return "空存档 · 进入后创建"
+		return {"stage": "empty", "description": "空存档 · 进入后创建"}
+	var invalid := {"stage": "error", "description": "存档无法读取 · 可选择后删除"}
 	var result := SaveService.new().load_checkpoint(path)
 	if not result.get("success", false):
-		return "存档无法读取 · 可选择后删除"
+		return invalid
 	var checkpoint: Dictionary = result.checkpoint
 	var meta: Variant = checkpoint.get("profile_progress", {})
-	var meta_progress := preload("res://scripts/data/profile_progress.gd").new()
-	if checkpoint.has("profile_progress") and (not meta is Dictionary or not meta_progress.restore_state(meta)):
-		return "存档无法读取 · 可选择后删除"
-	var stage: String = meta_progress.run.stage if checkpoint.has("profile_progress") else "active"
+	var progress := preload("res://scripts/data/profile_progress.gd").new()
+	if checkpoint.has("profile_progress") and (not meta is Dictionary or not progress.restore_state(meta)):
+		return invalid
+	var stage: String = progress.run.stage if checkpoint.has("profile_progress") else "active"
+	var cartridges: Dictionary = progress.cartridge_loadout() if checkpoint.has("profile_progress") else {"hero": ProfileProgress.INITIAL_HERO}
 	if stage != "active":
-		return "%s · 积分 %d" % [{"summary": "局后总结", "selection": "待完成选卡", "preview": "待确认收藏", "hub": "局外休整"}.get(stage, "未知阶段"), int((meta.get("profile", {}) as Dictionary).get("points", 0))]
-	var maze: Dictionary = checkpoint.get("short_maze", {})
-	var run: Dictionary = maze.get("run", {})
-	var progress := "第 %d 天" % int(run.get("day", 1)) if not run.is_empty() else "已保存的游戏"
-	var gold := int((checkpoint.get("reward_state", {}) as Dictionary).get("gold", 0))
+		var label: String = {"summary": "局后总结", "selection": "待完成选卡", "preview": "待确认收藏", "hub": "局外休整"}.get(stage, "未知阶段")
+		return {"stage": stage, "cartridges": cartridges, "description": "%s · 积分 %d" % [label, int(progress.profile.points)]}
+	var maze: Variant = checkpoint.get("short_maze", {})
+	var run: Variant = maze.get("run", {}) if maze is Dictionary else {}
+	var day := int(run.get("day", 1)) if run is Dictionary and not run.is_empty() else 0
+	var reward: Variant = checkpoint.get("reward_state", {})
+	var gold := int(reward.get("gold", 0)) if reward is Dictionary else 0
 	var local_offset := int(Time.get_time_zone_from_system().get("bias", 0)) * 60
 	var read_path := path if FileAccess.file_exists(path) else path + ".bak"
 	var saved_at := Time.get_datetime_string_from_unix_time(FileAccess.get_modified_time(read_path) + local_offset).replace("T", " ")
-	return "本局 · %s · 积分 %d\n金币 %d · 保存 %s" % [progress, int(meta_progress.profile.points), gold, saved_at]
+	var chapter := "第 %d 天" % day if day > 0 else "已保存的游戏"
+	return {
+		"stage": stage,
+		"cartridges": cartridges,
+		"day": day,
+		"tutorial": TaskCatalog.selected(progress, "main") == "tutorial",
+		"description": "本局 · %s · 积分 %d\n金币 %d · 保存 %s" % [chapter, int(progress.profile.points), gold, saved_at],
+	}
 
 
 func delete_slot(index: int) -> Error:

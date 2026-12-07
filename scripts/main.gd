@@ -49,6 +49,7 @@ const BattleRules = preload("res://scripts/battle/battle_rules.gd")
 const BattleElementResolver = preload("res://scripts/battle/battle_element_resolver.gd")
 const BattleLogEntry = preload("res://scripts/battle/battle_log_entry.gd")
 const BattleLogPanelScript = preload("res://scripts/ui/battle_log_panel.gd")
+const BattleRewardChest = preload("res://scripts/ui/battle_reward_chest.gd")
 const BattleFormulaPresenter = preload("res://scripts/battle/battle_formula_presenter.gd")
 const BattleAttackEffectProfiles = preload("res://scripts/battle/battle_attack_effect_profiles.gd")
 const BattleAttackTrailRenderer = preload("res://scripts/battle/battle_attack_trail_renderer.gd")
@@ -91,6 +92,7 @@ const BATTLEFIELD_BACKGROUND_TEXTURE: Texture2D = preload("res://assets/stage_6_
 const TABLECLOTH_DECOR_TEXTURE: Texture2D = preload("res://assets/stage_6_5/tablecloth_decor.png")
 const BATTLEFIELD_WOOD_PAD_TEXTURE: Texture2D = preload("res://assets/ui/board_revision_20261019/battle_frame.png")
 const BATTLE_TIME_BAR_SCRIPT = preload("res://scripts/ui/battle_time_bar.gd")
+const FATIGUE_STORM_VISUAL = preload("res://scripts/battle/fatigue_storm_visual.gd")
 const BATTLE_SPEED_BAR_SCRIPT = preload("res://scripts/ui/battle_speed_bar.gd")
 const BATTLE_START_BUTTON_SCRIPT = preload("res://scripts/ui/battle_start_button.gd")
 const BATTLEFIELD_BROCADE_TEXTURE: Texture2D = preload("res://assets/stage_6_5/battlefield_brocade.png")
@@ -104,25 +106,18 @@ const RECENT_CARDS_RIGHT_PAGE_TEXTURE: Texture2D = preload("res://assets/stage_6
 const MENU_BOOKMARK_TEXTURE: Texture2D = preload("res://assets/ui/board_revision_20261019/menu_bookmark.png")
 const CHARACTER_SHEET_TEXTURE: Texture2D = preload("res://assets/stage_6_5/character_front_back.png")
 const PLAYER_AVATAR_TURN_TEXTURE: Texture2D = preload("res://assets/stage_6_5/player_avatar_turn.png")
-const ACTION_TABS_TEXTURE: Texture2D = preload("res://assets/stage_6_5/page_tabs.png")
+const CollectionActionTabStyle = preload("res://scripts/ui/collection_action_tab_style.gd")
 const CARD_TYPE_TABS_TEXTURE: Texture2D = preload("res://assets/stage_6_5/card_type_tabs.png")
 const RARITY_FILTER_TEXTURE: Texture2D = preload("res://assets/stage_6_5/rarity_filter_icons.png")
 const ELEMENT_FILTER_TEXTURE: Texture2D = preload("res://assets/stage_6_5/element_filter_icons.png")
-const ACTION_FILTER_TEXTURES: Array[Texture2D] = [
-	preload("res://assets/actions/action_melee.png"),
-	preload("res://assets/actions/action_ranged.png"),
-	preload("res://assets/actions/action_magic.png"),
-	preload("res://assets/actions/action_heal.png"),
-	preload("res://assets/actions/action_defense.png"),
-] # 五个顶部标签依次代表近战、远程、法术、治疗、防御
-const ACTION_FILTER_NAMES: Array[String] = ["近战", "远程", "法术", "治疗", "防御"] # 行动标签提示文字
+const ACTION_FILTER_TEXTURES := CollectionActionTabStyle.ICONS
 const COLLECTION_FILTER_ICONS_TEXTURE: Texture2D = preload("res://assets/stage_6_5/collection_filter_icons.png")
 const CHARACTER_FRONT_REGION := Rect2(449, 256, 161, 187) # 人物正面在原始透明图中的像素区域
 const CHARACTER_BACK_REGION := Rect2(642, 256, 165, 187) # 人物背面在原始透明图中的像素区域
 const PLAYER_AVATAR_FRAME_SIZE := Vector2(180.0, 180.0) # 我方人物转身图集中单帧的原始像素尺寸
 const PLAYER_AVATAR_FRAME_COUNT: int = 8 # 用户动图前八帧为正面转背面的有效动作帧
 const PLAYER_AVATAR_POSITION := Vector2(886.0, 200.5) # 保持转身原大小，以背面帧可见中心对齐原稿人物中心
-const ACTION_TAB_REGION := Rect2(34, 22, 34, 66) # 高清标签图中第一个完整未选中标签的像素区域
+const ACTION_TAB_REGION := CollectionActionTabStyle.BOARD_REGION
 const CARD_TYPE_FILTER_REGIONS: Array[Rect2] = [
 	Rect2(0, 0, 30, 40),
 	Rect2(39, 0, 30, 40),
@@ -217,19 +212,14 @@ const PLAYER_FRONT_CARD_TOP_Y: float = 377.0 # 我方前排卡牌居中于原稿
 const PLAYER_BACK_CARD_TOP_Y: float = 532.0 # 我方后排卡牌居中于原稿522～677的底板
 const BATTLEFIELD_ROW_CONTENT_INSET_Y: float = 24.0 # BattlefieldRow 会把卡牌内容在 184px 行高中居中产生的内部顶边距离
 const ACTION_TABS_POSITION := Vector2(41, -12) # 新书皮左上角外扩1像素，补偿局部坐标以保持标签世界位置
-const ACTION_TAB_STEP_X: float = 42.0 # 相邻行动标签左边缘的固定水平间距
-const ACTION_TAB_REST_Y: float = 8.0 # 未选中行动标签的静止 Y 位置
+const ACTION_TAB_REST_Y: float = CollectionActionTabStyle.SELECTED_LIFT # 未选中行动标签的静止 Y 位置
 const ACTION_TAB_SELECTED_Y: float = 0.0 # 选中行动标签向上抬起后的 Y 位置
-const ACTION_TAB_ICON_POSITION := Vector2(5, 5) # 行动方式图标相对单个行动书签的位置
-const ACTION_TAB_ICON_FRAME_SIZE := Vector2(25, 28) # 五种行动图标共同对齐的逻辑框，不直接作为纹理拉伸尺寸
 const CARD_TYPE_TABS_POSITION := Vector2(260, -2) # 补偿新书皮外扩，保留种类标签此前确认的世界位置
 const CARD_TYPE_TAB_REST_Y: float = -2.0 # 未选中卡牌种类书签的静止 Y 位置
-const CARD_TYPE_TAB_SELECTED_Y: float = -10.0 # 选中卡牌种类书签向上抽出的 Y 位置
-const TAB_OVERSHOOT_PIXELS: float = 2.0 # 书签抽出或缩回时越过目标位置的像素数
-const TAB_OVERSHOOT_DURATION: float = 0.14 # 书签先越过目标位置所用时间（秒）
-const TAB_SETTLE_DURATION: float = 0.08 # 书签从越位处回弹到目标位置所用时间（秒）
-const ACTION_TAB_TWEEN_DURATION: float = TAB_OVERSHOOT_DURATION + TAB_SETTLE_DURATION # 行动书签完整动画时长
-const CARD_TYPE_TAB_TWEEN_DURATION: float = ACTION_TAB_TWEEN_DURATION # 卡牌种类书签沿用同一回弹节奏
+const CARD_TYPE_TAB_SELECTED_Y: float = CARD_TYPE_TAB_REST_Y - CollectionActionTabStyle.SELECTED_LIFT # 选中种类签的 Y 位置
+const TAB_OVERSHOOT_DURATION: float = CollectionActionTabStyle.OVERSHOOT_SECONDS
+const ACTION_TAB_TWEEN_DURATION: float = CollectionActionTabStyle.MOTION_SECONDS
+const CARD_TYPE_TAB_TWEEN_DURATION: float = CollectionActionTabStyle.MOTION_SECONDS
 const RARITY_FILTER_POSITION := Vector2(663, 6) # 五个品级的可见像素对齐原稿756～774，保留裁切内透明边
 const ELEMENT_FILTER_POSITION := Vector2(786, 6) # 原稿元素组(806,756)相对收藏区的位置
 const SEARCH_FILTER_POSITION := Vector2(908, -3) # 搜索框可见像素从图集内部Y=10起，实际顶边对齐原稿757
@@ -250,10 +240,9 @@ const BOOKMARK_PAGE_Z := 80 # 当前页的书签压在静止纸面前方
 const BOOK_HEADER_OVERHANG := 12.0 # 暗幕给书皮上方露出的筛选标签留出高度
 const RECENT_BOOKMARK_SHAKE_ANGLE: float = 2.5 # 新卡收录时最近使用书签左右抖动的最大角度
 const RECENT_BOOKMARK_SHAKE_STEP_DURATION: float = 0.045 # 最近使用书签每次小幅摆动的时间（秒）
-const PAGE_TURN_DURATION: float = 0.40 # 普通前翻和后翻的卷页动画时长
-const PAGE_TURN_SECTION_DURATION: float = 0.60 # 红签、蓝签与种类切换时三张纸错开的总时长
-const PAGE_TURN_SECTION_LEAVES: int = 3 # 红签、蓝签与种类切换时翻动的物理纸张数
-const PAGE_TURN_MOVING_Z_INDEX: int = 100 # 活动页必须压住底层卡面的绘制层级
+const PAGE_TURN_DURATION: float = CollectionPageCurl.TURN_SECONDS
+const PAGE_TURN_SECTION_DURATION: float = CollectionPageCurl.SECTION_SECONDS
+const PAGE_TURN_SECTION_LEAVES: int = CollectionPageCurl.SECTION_LEAVES
 const START_BATTLE_BUTTON_WORLD_POSITION := Vector2(999, 674) # 原稿开战按钮(1019,674)统一X减20后的世界位置
 const START_BATTLE_BUTTON_SIZE := Vector2(83, 29) # 正式开始战斗按钮的可点击尺寸
 const BATTLE_SPEED_BAR_POSITION := Vector2(558, 14) # 暂停与三档速度共用像素条的左上角位置
@@ -263,7 +252,10 @@ const BATTLE_TIMER_POSITION := Vector2(191, 347) # 原稿中线进度条世界Y=
 const BATTLE_SEED_PANEL_POSITION := Vector2(12, 820) # 种子器位于战斗计时下方，方便按阵容截图复现同一场战斗
 const BATTLE_SEED_PANEL_SIZE := Vector2(202, 62) # 一行标题与一行可编辑种子、随机按钮的固定区域
 const BATTLE_SEED_MAX: int = 999999999 # 与战斗实验室统一使用九位非负种子，便于手工抄录
-const BATTLE_LOG_POSITION := Vector2(630, 39) # 展开的日志浮在战场上方，收起后不遮住法术栏
+const BATTLE_LOG_ICON: Texture2D = preload("res://assets/ui/board_revision_20261019/battle_log_icon.png")
+const BATTLE_LOG_BUTTON_POSITION := Vector2(521, 7) # 日志位于DAY轨道结束处与播放条之间
+const BATTLE_LOG_BUTTON_SIZE := Vector2(36, 30) # 点击范围大于原生23×19图标
+const BATTLE_LOG_POSITION := Vector2(521, 39) # 展开面板与顶栏入口左对齐
 const BATTLE_LOG_SIZE := Vector2(202, 246) # 战斗日志容器的固定显示尺寸
 const BATTLE_LOG_MAX_ENTRIES: int = 100 # 日志最多保留的行动条数，避免长战斗无限增长
 const FORMULA_POPUP_MIN_WIDTH: float = 210.0 # 短公式弹窗的最小阅读宽度
@@ -351,7 +343,6 @@ var recently_returned_cards: Array[CardData] = []
 var recently_returned_owned_cards: Array[OwnedCard] = [] # 最近页与卡面定义并行保存，避免同名卡错绑实例
 var collection_bookmark_active: bool = false
 var _regular_collection_page_before_bookmark: int = 0
-var _collection_effect_display_states: Dictionary = {} # 按卡牌稳定id保存收藏中的效果面状态，翻页重建节点后仍可恢复
 var last_page_turn_method: StringName = &""
 var _view_tween: Tween
 var _drag_view_hold_seconds := 0.0
@@ -407,9 +398,12 @@ var resource_board_state := ResourceBoardState.new()
 var player_resource_tray: Control
 const ENEMY_TRAY_SLIDE_SECONDS: float = 0.32 # 敌方资源和法术托盘向中央收起、向两边展开的秒数
 const ENEMY_SPELL_TRAY_POSITION := Vector2(1079, 38) # 敌方法术托盘展开时的世界坐标
+const ENEMY_RESOURCE_TRAY_STOWED := Vector2(189, ENEMY_RESOURCE_TRAY_POSITION.y) # 资源区收进棋盘左缘，把手也进入棋盘后方
+const ENEMY_SPELL_TRAY_STOWED := Vector2(896, ENEMY_SPELL_TRAY_POSITION.y) # 195像素宽的法术区收至棋盘右缘内
 var _enemy_tray_tweens: Dictionary = {}
 var enemy_resource_tray: Control
 var _last_battle_settlement_result: Dictionary = {}
+var battle_reward_chest: BattleRewardChest
 var _last_run_persistence_result: Dictionary = {}
 var _startup_runtime_snapshot: Dictionary = {}
 
@@ -444,6 +438,7 @@ var formula_popup: PanelContainer
 var formula_popup_text: RichTextLabel
 var _formula_popup_hide_generation: int = 0
 var battle_effect_layer: Control
+var _fatigue_storm_visual: ColorRect
 var player_avatar_button: TextureButton
 var battle_volume_slider: HSlider
 var battle_audio_service: Variant
@@ -501,6 +496,8 @@ var _inspection_effect_layer_was_visible := true
 var _inspection_surface: InspectionCardSurface
 var _inspection_source_view: Control
 var _shop_pack_opening := false
+var _shop_pack_payment: Node2D
+var _shop_pack_pending_gold := 0
 var _card_pack_opening: CardPackOpeningScript
 var _sticker_pack_opening: StickerPackOpeningScript
 var _toolbox_overlay: Control
@@ -513,7 +510,6 @@ const TOOLBOX_BACKDROP_ALPHA := 0.25 # 工具箱展开时背景压暗的不透�
 var _click_carry_layer: Control
 var _inspection_statistics_suppression_snapshot: Array[Dictionary] = []
 var _inspection_dim: ColorRect
-var _inspection_display_mode_button: Button
 var _inspection_library_toggle: Button
 var _inspection_library_expanded := false
 var _last_minion_inspection_library_expanded: bool = false
@@ -548,7 +544,6 @@ const INSPECTION_LIBRARY_TOGGLE_DURATION: float = 0.24 # 工具箱收展和卡�
 const INSPECTION_STAT_RETURN_HOLD := 0.04 # 数字合拢后，单值与原卡交接前的最短停留时间
 const INSPECTION_EFFECT_BOX_WIDTH: float = 260.0 # 长文本说明框的逻辑宽度，高度随正文增长
 const INSPECTION_EFFECT_BOX_TOP: float = 88.0 # 效果与关键词说明避开右上角分辨率栏和检视翻面按钮
-const INSPECTION_DISPLAY_BUTTON_POSITION := Vector2(1030.0, 50.0) # 避开显示模式栏并覆盖卡面区域
 var _last_chaos_reroll_day_token: StringName = &""
 var ordinary_shop_service: Variant
 var ordinary_shop_layer: Control
@@ -721,6 +716,7 @@ func _build_ordinary_shop_interface() -> void:
 
 
 func _toggle_ordinary_shop(discard_confirmed: bool = false) -> void:
+	if is_instance_valid(_shop_pack_payment): return
 	if current_phase != GamePhase.PREPARE or ordinary_shop_service == null: return
 	var before_inventory: Array[Dictionary] = emblem_library.get_inventory_state()
 	if ordinary_shop_open:
@@ -788,7 +784,7 @@ func _play_shop_close_animation() -> void:
 
 func _get_shop_card_definitions() -> Array[CardData]:
 	var result: Array[CardData] = []
-	for value: Variant in _build_card_definition_registry().values():
+	for value: Variant in _build_card_definition_registry(true).values():
 		if value is CardData:
 			result.append(value as CardData)
 	return result
@@ -801,6 +797,7 @@ func task_help_text(tutorial_only: bool) -> String:
 			if profile_progress.profile.tutorial.get("hint_texts", {}).has(key):
 				# 已阅资格仍读存档，正文使用当前目录，避免旧快照继续显示过期称谓。
 				var hint := TaskCatalog.teaching_hint(key)
+				if key.begins_with("tutorial:step:") and hint.is_empty(): continue
 				lines.append(TaskCatalog.teaching_archive(hint) if not hint.is_empty() else profile_progress.profile.tutorial.hint_texts[key])
 		return "\n\n".join(lines) if not lines.is_empty() else "暂无已阅操作教学。"
 	for category: String in ["main", "side"]:
@@ -893,7 +890,7 @@ func _update_rune_teachings() -> void:
 			_discovered_rune_teachings.clear()
 			for key: String in hints:
 				_rune_teaching_announcements.append({"key": key, "title": hints[key].title, "hero_line": hints[key].hero_line})
-	if _rune_teaching_announcements.is_empty() or not _gameplay_teaching_toast.current_key.is_empty() or _hero_speech.visible:
+	if _rune_teaching_announcements.is_empty():
 		return
 	if not player_avatar_button.is_visible_in_tree() or is_instance_valid(_inspection_overlay):
 		return
@@ -902,9 +899,13 @@ func _update_rune_teachings() -> void:
 		var step := String(task_hint.get_meta("hint_key", "")).trim_prefix("tutorial:step:")
 		if not task_hint._hero_done or not task_hint._narrative_done or step == "squad_sources" or step in ShortMazeController.SQUAD_TEACHING_STEPS:
 			return
+	for announcement: Dictionary in _rune_teaching_announcements:
+		if not announcement.get("shown", false):
+			_gameplay_teaching_toast.notify(announcement.key, announcement.title)
+			announcement["shown"] = true
+	if _hero_speech.visible: return
 	var announcement: Dictionary = _rune_teaching_announcements.pop_front()
 	if not String(announcement.hero_line).is_empty(): hero_say(announcement.hero_line)
-	_gameplay_teaching_toast.notify(announcement.key, announcement.title)
 
 
 func gameplay_teaching_entries() -> Array[Dictionary]:
@@ -993,6 +994,7 @@ func apply_run_unlocks() -> void:
 	var allowed: Array = profile_progress.run.enabled_unlocks.packs.duplicate()
 	ordinary_shop_service.config.allowed_pack_ids = allowed
 	ordinary_shop_service.config.exclude_resource_related_cards = is_smith_tutorial()
+	ordinary_shop_service.config.exclude_spell_cards = is_smith_tutorial()
 	ordinary_shop_service.config.scraper.always_available = run_item_enabled("scraper")
 	var unlocks := {}
 	for pair: Array in [["光贴纸", "light"], ["暗贴纸", "dark"], ["水贴纸", "water"], ["火贴纸", "fire"], ["木贴纸", "wood"], ["万能贴纸", "universal"], ["混沌贴纸", "chaos"]]:
@@ -1044,6 +1046,7 @@ func _generate_ordinary_shop(is_refresh: bool) -> bool:
 
 
 func _refresh_ordinary_shop() -> void:
+	if is_instance_valid(_shop_pack_payment): return
 	if not ordinary_shop_open or ordinary_shop_service == null:
 		return
 	var price: int = ordinary_shop_service.refresh_price()
@@ -1205,10 +1208,10 @@ func _refresh_ordinary_shop_panel() -> void:
 		display_row.position = Vector2(78, 79) # 商品顶部对齐原稿绸缎，保留卡图的完整原生高度
 		display_row.size = Vector2(775, 214) # 图片与价格共用绸缎及其下沿空间
 		ordinary_shop_offer_list.add_child(display_row)
-		var grid := HBoxContainer.new()
+		var grid := Control.new()
 		grid.name = "OrdinaryShopOfferGrid"
 		grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		grid.add_theme_constant_override("separation", 8) # 各类商品的基础横向间距
+		grid.size = display_row.size
 		display_row.add_child(grid)
 		var services := VBoxContainer.new()
 		services.name = "ShopServices"
@@ -1220,7 +1223,7 @@ func _refresh_ordinary_shop_panel() -> void:
 	_shop_procurement_button.text = "普通商品" if _shop_procurement_action >= 0 else "定向采购"
 	for action: int in _shop_action_filters.get_child_count():
 		(_shop_action_filters.get_child(action) as Button).set_pressed_no_signal(action == _shop_procurement_action)
-	var offer_grid := display_row.get_node("OrdinaryShopOfferGrid") as HBoxContainer
+	var offer_grid := display_row.get_node("OrdinaryShopOfferGrid") as Control
 	var services := ordinary_shop_offer_list.get_node("ShopServices") as VBoxContainer
 	var retained: Dictionary = {}
 	var old_positions: Dictionary = {}
@@ -1231,7 +1234,7 @@ func _refresh_ordinary_shop_panel() -> void:
 	for stack: ShopPackStackView in offer_grid.get_children().filter(func(node: Node): return node is ShopPackStackView):
 		existing_stacks[String(stack.name)] = stack
 	# 本次刷新共用定义和合法候选；不把持有资格长期缓存，购买时仍重新验证。
-	var definitions := _build_card_definition_registry()
+	var definitions := _build_card_definition_registry(true)
 	var catalog: Array[CardData] = []
 	for definition: CardData in definitions.values():
 		catalog.append(definition)
@@ -1242,7 +1245,7 @@ func _refresh_ordinary_shop_panel() -> void:
 		var offer: Dictionary = ordinary_shop_service.offers[index]
 		if offer.get("kind") == "single_card":
 			var offered_card := definitions.get(StringName(offer.get("card_id", ""))) as CardData
-			if offered_card != null and not offered_card.is_available: continue
+			if offered_card != null and (not offered_card.is_available or (is_smith_tutorial() and offered_card.card_type == CardData.CardType.SPELL)): continue
 		if bool(offer.get("sold", false)) or offer.get("kind") == "tear_service" or (offer.get("kind") != "scraper" and int(offer.get("procurement_action", -1)) != _shop_procurement_action):
 			continue
 		var is_pack: bool = offer.get("kind") in ["card_pack", "sticker_pack"]
@@ -1257,7 +1260,7 @@ func _refresh_ordinary_shop_panel() -> void:
 			tile.tooltip_text = _ordinary_shop_offer_text(offer, definitions)
 		retained.erase(index)
 		if is_pack:
-			var key := "%s:%s" % [String(offer.get("pack_id", "ash_ledger")), String(offer.get("size", "small"))] if offer.get("kind") == "card_pack" else "sticker_pack"
+			var key := String(offer.get("size", "small")) if offer.get("kind") == "card_pack" else "sticker_pack"
 			if offer.has("procurement_action"): key += ":%d" % int(offer.procurement_action)
 			if not pack_stacks.has(key):
 				var stack_name := "ShopPackStack_" + key.replace(":", "_")
@@ -1273,7 +1276,6 @@ func _refresh_ordinary_shop_panel() -> void:
 					stack.set_price(_shop_price([int(offer.get("price", 0))]))
 					stack.set_meta("price", int(offer.get("price", 0)))
 				pack_stacks[key] = stack
-				desired_grid.append(stack)
 			if tile.get_parent() == null:
 				pack_stacks[key].add_offer(tile)
 		elif offer.get("kind") in ["scraper", "tear_service"]:
@@ -1291,16 +1293,18 @@ func _refresh_ordinary_shop_panel() -> void:
 			stack.queue_free()
 	for stack: ShopPackStackView in pack_stacks.values():
 		stack.reorder_offers()
+	# 普通商品按大包、小包、纹章包、单卡陈列；定向采购只有一组卡包。
+	var stacks: Array[Control] = []
+	for size: String in ["large", "small", "sticker_pack"]:
+		var key := "%s:%d" % [size, _shop_procurement_action] if _shop_procurement_action >= 0 else size
+		if pack_stacks.has(key): stacks.append(pack_stacks[key])
+	desired_grid = stacks + desired_grid
 	for index: int in desired_grid.size():
 		offer_grid.move_child(desired_grid[index], index)
-	var product_width := 0.0
-	for product: Control in desired_grid: product_width += product.get_combined_minimum_size().x
-	var gap := minf(8.0, (775.0 - product_width) / maxi(1, desired_grid.size() - 1)) # 商品较多时缩短组间空隙，保持包装原生尺寸
-	offer_grid.add_theme_constant_override("separation", int(gap))
-	# 先同步容器的目标布局，再补偿图片位置；不等待下一帧，避免补位先闪跳一帧。
-	for container: Container in [wallet, offer_grid, services]:
+	# 商品货位同步计算；其余容器先同步布局，再补偿图片位置，避免补位先闪跳一帧。
+	for container: Container in [wallet, services]:
 		container.notification(Container.NOTIFICATION_SORT_CHILDREN)
-	_shop_board_view.layout_offer_groups(offer_grid, desired_grid)
+	_shop_board_view.layout_offer_groups(desired_grid, display_row.position.x)
 	for tile: ShopOfferView in old_positions:
 		if tile.is_inside_tree():
 			tile.animate_reflow_from(old_positions[tile])
@@ -1360,6 +1364,7 @@ func _create_shop_offer_tile(index: int, offer: Dictionary, stacked: bool, defin
 		prices = [int(config_prices.get("1", 0)), int(config_prices.get("2", 0)), int(config_prices.get("3", 0))]
 	tile.configure(art, _shop_price(prices, "刮刀" if offer.get("kind") == "scraper" else ""), offer.get("kind") in ["single_card", "card_pack", "sticker_pack"], enabled, stacked, service_name)
 	tile.purchase_requested.connect(_on_ordinary_shop_offer_pressed.bind(index))
+	if offer.get("kind") == "card_pack": tile.purchase_hold_started.connect(_begin_shop_pack_payment.bind(index, tile))
 	tile.inspection_requested.connect(_preview_shop_offer.bind(index))
 	return tile
 
@@ -1369,6 +1374,7 @@ func _create_shop_sticker_pack_art() -> Control:
 
 
 func _preview_shop_offer(index: int) -> void:
+	if is_instance_valid(_shop_pack_payment): return
 	if not ordinary_shop_open or is_instance_valid(_inspection_overlay) or _escape_pause_menu.is_menu_open() or (_developer_console != null and _developer_console.visible) or index < 0 or index >= ordinary_shop_service.offers.size():
 		return
 	var offer: Dictionary = ordinary_shop_service.offers[index]
@@ -1517,6 +1523,7 @@ func _purchase_inspected_card_pack(index: int) -> void:
 	_shop_pack_opening = true
 	(_inspection_overlay.get_node("InspectionPackPurchase") as Button).hide()
 	_card_pack_opening.move_to_tearing_position()
+	_shop_board_view._header.bump_gold_icon()
 	_refresh_ordinary_shop_panel()
 
 
@@ -1548,10 +1555,9 @@ func _present_opened_pack_card(owned: OwnedCard) -> void:
 		next_surface.set_process(true)
 		next_surface.mouse_filter = Control.MOUSE_FILTER_STOP
 		next_surface.drop_handler = _handle_inspection_emblem_drop
-		next_surface.sticker_help_handler = _inspection_card_view.get_sticker_help
+		next_surface.sticker_help_handler = _inspection_card_view.get_inspection_help
 		_inspection_card_view.set_emblem_drop_handler(_handle_inspection_emblem_drop)
 		_refresh_inspection_markers()
-		_inspection_display_mode_button.text = "显示描述"
 	_shop_pack_opening = true
 	_inspection_overlay.input_handler = _handle_card_pack_opening_input
 	_inspection_surface.gui_input.connect(_on_opened_pack_card_input)
@@ -1660,8 +1666,8 @@ func _ordinary_shop_offer_text(offer: Dictionary, definitions: Dictionary = {}) 
 	var kind := String(offer.get("kind", ""))
 	match kind:
 		"card_pack":
-			if offer.has("procurement_action"): return "%s定向小包：3张 · %d金币" % [CardData.get_action_type_name_for(int(offer.procurement_action) as CardData.ActionType), int(offer.price)]
-			return "%s卡包：%d张 · %d金币%s" % ["大" if offer.get("size") == "large" else "小", int((ordinary_shop_service.config.get("card_pack_sizes", {}) as Dictionary).get(offer.get("size", "small"), 0)), int(offer.get("price", 0)), "（至少一张II级）" if offer.get("size") == "large" else ""]
+			if offer.has("procurement_action"): return "%s定向小包：3张 · %d金币\n长按购买" % [CardData.get_action_type_name_for(int(offer.procurement_action) as CardData.ActionType), int(offer.price)]
+			return "%s卡包：%d张 · %d金币%s\n长按购买" % ["大" if offer.get("size") == "large" else "小", int((ordinary_shop_service.config.get("card_pack_sizes", {}) as Dictionary).get(offer.get("size", "small"), 0)), int(offer.get("price", 0)), "（至少一张II级）" if offer.get("size") == "large" else ""]
 		"sticker_pack": return "贴纸包：5枚 · %d金币" % int(offer.get("price", 0))
 		"single_card":
 			if definitions.is_empty(): definitions = _build_card_definition_registry()
@@ -1680,21 +1686,84 @@ func _ordinary_shop_offer_text(offer: Dictionary, definitions: Dictionary = {}) 
 	return "商品"
 
 
-func _on_ordinary_shop_offer_pressed(index: int) -> void:
-	if not ordinary_shop_open or is_instance_valid(_card_acquisition) or is_instance_valid(_inspection_overlay) or (_developer_console != null and _developer_console.visible) or _escape_pause_menu.is_menu_open() or index < 0 or index >= ordinary_shop_service.offers.size():
+func _begin_shop_pack_payment(index: int, tile: ShopOfferView) -> void:
+	if is_instance_valid(_shop_pack_payment) or is_instance_valid(_card_acquisition) or is_instance_valid(_inspection_overlay) or _escape_pause_menu.blocks_gameplay() or (_developer_console != null and _developer_console.visible):
+		tile.cancel_purchase()
+		return
+	if not _can_purchase_inspected_card_pack(index):
+		if index >= 0 and index < ordinary_shop_service.offers.size() and run_reward_state.gold < int(ordinary_shop_service.offers[index].get("price", 0)):
+			ordinary_shop_status.text = "金币不足"
+		tile.cancel_purchase()
 		return
 	var offer: Dictionary = ordinary_shop_service.offers[index]
+	var price := int(offer.get("price", 0))
+	var header: Control = _shop_board_view._header
+	var flight := preload("res://scripts/ui/event_coin_presentation.gd").new()
+	flight.name = "ShopPackPayment"
+	flight.top_level = true
+	flight.process_mode = Node.PROCESS_MODE_PAUSABLE
+	flight.z_index = 2750 # 付费金币飞过货架商品，Esc菜单仍显示在它上面
+	add_child(flight)
+	_shop_pack_payment = flight
+	header.begin_gold_transfer(run_reward_state.gold)
+	tile.purchase_hold_cancelled.connect(flight.return_payment)
+	flight.coin_emitted.connect(func(_remaining: int):
+		run_reward_state.gold -= 1
+		_shop_pack_pending_gold += 1
+		header.set_gold_delta(-_shop_pack_pending_gold)
+		header.bump_gold_icon())
+	flight.coin_returned.connect(func():
+		_shop_pack_pending_gold -= 1
+		run_reward_state.gold += 1
+		header.set_gold_delta(-_shop_pack_pending_gold)
+		header.land_gold_coin())
+	var target: Array[Vector2] = [tile._visual.get_global_rect().get_center()]
+	flight.payment_ready.connect(func():
+		if not is_instance_valid(tile) or not tile.is_visible_in_tree() or not tile._left_pressed or index >= ordinary_shop_service.offers.size() or not is_same(offer, ordinary_shop_service.offers[index]) or int(offer.get("price", 0)) != _shop_pack_pending_gold:
+			flight.return_payment()
+			return
+		tile.purchase_hold_cancelled.disconnect(flight.return_payment)
+		tile.cancel_purchase()
+		# 提交前清掉暂扣标记，本次存盘才会保留实扣余额。提交失败则继续退币。
+		var paid := _shop_pack_pending_gold
+		_shop_pack_pending_gold = 0
+		if _on_ordinary_shop_offer_pressed(index, paid):
+			header.settle_gold_transfer()
+			flight.confirm_payment()
+		else:
+			_shop_pack_pending_gold = paid
+			flight.return_payment(), CONNECT_ONE_SHOT)
+	flight.finished.connect(func():
+		_shop_pack_payment = null
+		if flight._return_elapsed >= 0.0: header.reset_gold_transfer()
+		if is_instance_valid(tile):
+			if tile.purchase_hold_cancelled.is_connected(flight.return_payment): tile.purchase_hold_cancelled.disconnect(flight.return_payment)
+			tile.cancel_purchase(), CONNECT_ONE_SHOT)
+	# 成交后商品节点先移走，最后一批金币碎光仍从原货位淡出。
+	var tile_ref: WeakRef = weakref(tile)
+	flight.play(price, header.gold_target(), func() -> Vector2:
+		var current_tile := tile_ref.get_ref() as ShopOfferView
+		if current_tile != null and current_tile.is_visible_in_tree(): target[0] = current_tile._visual.get_global_rect().get_center()
+		return target[0], true)
+
+
+func _on_ordinary_shop_offer_pressed(index: int, prepaid: int = 0) -> bool:
+	if is_instance_valid(_shop_pack_payment) and prepaid == 0: return false
+	if not ordinary_shop_open or is_instance_valid(_card_acquisition) or is_instance_valid(_inspection_overlay) or (_developer_console != null and _developer_console.visible) or _escape_pause_menu.blocks_gameplay() or index < 0 or index >= ordinary_shop_service.offers.size():
+		return false
+	var offer: Dictionary = ordinary_shop_service.offers[index]
 	if bool(offer.get("sold", false)):
-		return
+		return false
 	var pack_source := _shop_offer_art(index)
-	var before_gold := run_reward_state.gold
+	var before_scrapers := scraper_count
 	var acquired: Array[OwnedCard] = []
 	var sticker_ids: Array[StringName] = []
 	var additional_awards: Array[Dictionary] = []
 	match String(offer.get("kind", "")):
 		"card_pack":
 			var previous_cards := owned_card_collection.get_cards()
-			acquired = _buy_shop_card_pack(index, offer)
+			acquired = _buy_shop_card_pack(index, offer, prepaid)
+			if acquired.is_empty(): return false
 			additional_awards = _new_card_acquisition_entries(previous_cards, acquired)
 		"sticker_pack": sticker_ids = _buy_shop_sticker_pack(index, offer)
 		"single_card": _buy_shop_single_card(index, offer)
@@ -1702,16 +1771,21 @@ func _on_ordinary_shop_offer_pressed(index: int) -> void:
 		"tear_service": _open_shop_card_services()
 	if bool(offer.get("sold", false)) and offer.get("kind") in ["card_pack", "sticker_pack"]:
 		_open_shop_pack_inspection(offer, pack_source, true, acquired, -1, sticker_ids, additional_awards)
-	if bool(offer.get("sold", false)) or run_reward_state.gold != before_gold:
+	if bool(offer.get("sold", false)) or scraper_count > before_scrapers:
+		_shop_board_view._header.bump_gold_icon()
+		if offer.get("kind") == "scraper":
+			var tile := ordinary_shop_offer_list.find_child("ShopOffer_%d" % index, true, false) as ShopOfferView
+			if is_instance_valid(tile): tile.play_scraper_purchase()
 		_refresh_ordinary_shop_panel()
+	return bool(offer.get("sold", false))
 
 
-func _buy_shop_card_pack(index: int, offer: Dictionary) -> Array[OwnedCard]:
-	var price := int(offer.get("price", 0))
+func _buy_shop_card_pack(index: int, offer: Dictionary, prepaid: int = 0) -> Array[OwnedCard]:
+	var price := int(offer.get("price", 0)) - prepaid
 	if run_reward_state.gold < price:
 		ordinary_shop_status.text = "金币不足"
 		return []
-	var definitions := _build_card_definition_registry()
+	var definitions := _build_card_definition_registry(true)
 	var catalog: Array[CardData] = []
 	catalog.assign(definitions.values())
 	var candidates: Array[CardData] = ordinary_shop_service._eligible_cards(catalog, owned_card_collection.get_cards())
@@ -1766,7 +1840,7 @@ func _buy_shop_card_pack(index: int, offer: Dictionary) -> Array[OwnedCard]:
 
 func _buy_shop_single_card(index: int, offer: Dictionary) -> void:
 	var price := int(offer.get("price", 0))
-	var definition := _build_card_definition_registry().get(StringName(String(offer.get("card_id", "")))) as CardData
+	var definition := _build_card_definition_registry(true).get(StringName(String(offer.get("card_id", "")))) as CardData
 	var eligible_now: Array[CardData] = ordinary_shop_service._eligible_cards(_get_shop_card_definitions(), owned_card_collection.get_cards())
 	if run_reward_state.gold < price or definition == null or not eligible_now.has(definition):
 		ordinary_shop_status.text = "金币不足或卡牌定义已失效"
@@ -1885,7 +1959,7 @@ func _resolve_shop_card_pack(offer: Dictionary, definitions: Dictionary = {}, ca
 	if not cards_value is Array:
 		return {}
 	if definitions.is_empty():
-		definitions = _build_card_definition_registry()
+		definitions = _build_card_definition_registry(true)
 		var catalog: Array[CardData] = []
 		for definition: CardData in definitions.values():
 			catalog.append(definition)
@@ -1961,6 +2035,7 @@ func _execute_shop_tear(instance_id: StringName, selected_states: Array[Dictiona
 		_restore_shop_card_transaction(before)
 		ordinary_shop_status.text = "撕卡存档失败，卡牌、贴纸与金币已恢复"
 		return
+	_shop_board_view._header.bump_gold_icon()
 	_remove_missing_equipment_from_board()
 	_sync_legacy_collection_cards()
 	_remember_shop_card_service(before, instance_id, -price, selected_states)
@@ -2009,6 +2084,7 @@ func _shop_sticker_names(states: Array[Dictionary]) -> PackedStringArray:
 
 
 func _open_shop_card_services() -> void:
+	if is_instance_valid(_shop_pack_payment): return
 	if not ordinary_shop_open or current_phase != GamePhase.PREPARE: return
 	if _shop_card_service_panel.visible: return
 	ordinary_shop_offer_list.visible = false
@@ -2246,6 +2322,7 @@ func _create_action_pack_art(action: int) -> Control:
 
 
 func _toggle_action_procurement() -> void:
+	if is_instance_valid(_shop_pack_payment): return
 	if not ordinary_shop_open or current_phase != GamePhase.PREPARE: return
 	_close_shop_card_services()
 	_shop_procurement_action = 0 if _shop_procurement_action < 0 else -1
@@ -2367,6 +2444,7 @@ func _execute_shop_exchange() -> void:
 		ordinary_shop_status.text = "置换保存失败，三张卡、装备与随机状态已恢复。"
 		return
 	_shop_exchange_ids.fill(&"")
+	_shop_board_view._header.bump_gold_icon()
 	_sync_legacy_collection_cards()
 	_build_collection_cards(null, null, true)
 	_refresh_shop_exchange()
@@ -2712,7 +2790,8 @@ func _build_escape_pause_menu() -> void:
 	_escape_pause_menu.teaching_entries_provider = gameplay_teaching_entries
 	_escape_pause_menu.battle_shortcut_handler = _try_battle_playback_shortcut
 	_escape_pause_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_escape_pause_menu.escape_pressed.connect(_on_escape_pause_menu_requested)
+	if not is_instance_valid(lineup_workspace):
+		_escape_pause_menu.escape_pressed.connect(_on_escape_pause_menu_requested)
 	_escape_pause_menu.teaching_book_closed.connect(_close_inspection_teaching)
 	_escape_pause_menu.tool_requested.connect(_on_escape_menu_tool_requested)
 	_escape_pause_menu.return_requested.connect(_close_escape_pause_menu.bind(true))
@@ -2745,53 +2824,60 @@ func _build_resource_preparation_trays(parent: Control) -> void:
 	parent.add_child(player_resource_tray)
 	enemy_resource_tray = RESOURCE_PREPARATION_TRAY_SCRIPT.new()
 	enemy_resource_tray.configure(resource_board_state, "enemy")
-	enemy_resource_tray.position = Vector2(181, ENEMY_RESOURCE_TRAY_POSITION.y) # 初始向中央收起，只露左侧金色把手
-	enemy_resource_tray.visible = true
+	enemy_resource_tray.position = ENEMY_RESOURCE_TRAY_STOWED
+	enemy_resource_tray.visible = false
 	enemy_resource_tray.z_index = SIDE_TRAY_Z_INDEX
 	enemy_resource_tray.set_drop_enabled(false)
 	enemy_resource_tray.inspection_requested.connect(_on_card_inspection_requested)
 	parent.add_child(enemy_resource_tray)
+	if is_instance_valid(lineup_workspace):
+		enemy_resource_tray.position = ENEMY_RESOURCE_TRAY_POSITION
+		enemy_resource_tray.drop_requested.connect(_on_resource_tray_drop_requested.bind("enemy"))
+		enemy_resource_tray.click_carry_requested.connect(_on_click_carry_requested)
+	else:
+		enemy_resource_tray.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+		enemy_resource_tray.set_process_input(false)
 
 
 func _refresh_enemy_side_trays() -> void:
-	var preparing_encounter := current_phase == GamePhase.PREPARE and run_reward_state.pending_next_level_from_id.is_empty()
-	var showing_battle := current_phase == GamePhase.BATTLE or (current_phase == GamePhase.RESULT and _viewing_result_battlefield)
+	if is_instance_valid(lineup_workspace):
+		lineup_workspace.refresh_tray_visibility()
+		return
+	var showing_battle := current_phase == GamePhase.BATTLE and not ordinary_shop_open and not is_instance_valid(battle_reward_chest)
 	if maze_controller != null:
-		preparing_encounter = preparing_encounter and maze_controller.run.step == ShortMazeRunState.Step.BATTLE_PREPARE and maze_controller.hero.pending_talent_levels.is_empty()
 		showing_battle = showing_battle and maze_controller.hero.pending_talent_levels.is_empty()
-	_slide_enemy_tray(enemy_resource_tray, not ordinary_shop_open and (preparing_encounter or showing_battle), ENEMY_RESOURCE_TRAY_POSITION, Vector2(181, ENEMY_RESOURCE_TRAY_POSITION.y))
-	_slide_enemy_tray(enemy_spell_preparation_tray, not ordinary_shop_open and showing_battle, ENEMY_SPELL_TRAY_POSITION, Vector2(905, ENEMY_SPELL_TRAY_POSITION.y))
+	_slide_enemy_tray(enemy_resource_tray, showing_battle, ENEMY_RESOURCE_TRAY_POSITION, ENEMY_RESOURCE_TRAY_STOWED)
+	_slide_enemy_tray(enemy_spell_preparation_tray, showing_battle, ENEMY_SPELL_TRAY_POSITION, ENEMY_SPELL_TRAY_STOWED)
 
 
 func _slide_enemy_tray(tray: Control, expanded: bool, shown: Vector2, hidden: Vector2) -> void:
-	if tray == enemy_resource_tray and is_smith_tutorial():
-		if _enemy_tray_tweens.has(tray):
-			var previous: Tween = _enemy_tray_tweens[tray]
-			if is_instance_valid(previous): previous.kill()
-			_enemy_tray_tweens.erase(tray)
-		tray.hide()
-		tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tray.set_process_input(false)
+	if not is_instance_valid(tray): return
+	var tutorial_hides_resource := tray == enemy_resource_tray and is_smith_tutorial()
+	expanded = expanded and not tutorial_hides_resource
+	if bool(tray.get_meta("expanded", false)) == expanded and not (tutorial_hides_resource and tray.visible):
 		return
-	if not is_instance_valid(tray) or bool(tray.get_meta("expanded", false)) == expanded: return
 	tray.set_meta("expanded", expanded)
-	if _enemy_tray_tweens.has(tray):
-		var previous: Tween = _enemy_tray_tweens[tray]
-		if is_instance_valid(previous): previous.kill()
-	tray.visible = true
-	# 收起立即关闭命中，滑出时先完成展示；防止收放途中打开敌方资源详情。
-	tray.mouse_filter = Control.MOUSE_FILTER_STOP if expanded else Control.MOUSE_FILTER_IGNORE
+	var previous := _enemy_tray_tweens.get(tray) as Tween
+	if is_instance_valid(previous): previous.kill()
+	_enemy_tray_tweens.erase(tray)
+	# 收起即解除命中，包括法术图标等子节点。
+	tray.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED if expanded else Control.MOUSE_BEHAVIOR_DISABLED
 	tray.set_process_input(expanded)
 	if not expanded and tray.has_method("_clear_hover_card"):
 		tray._clear_hover_card(true)
 		tray._set_hover_instance(&"")
 	elif not expanded and tray.has_method("clear_hover_card"):
 		tray.clear_hover_card()
-	var slide := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	if tutorial_hides_resource:
+		tray.position = hidden
+		tray.hide()
+		return
+	tray.show()
+	var slide := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	_enemy_tray_tweens[tray] = slide
 	slide.tween_property(tray, "position", shown if expanded else hidden, ENEMY_TRAY_SLIDE_SECONDS)
 	slide.tween_callback(func():
-		tray.visible = true # 收进中央底板后仍显示外侧金色把手
+		tray.visible = expanded
 		_enemy_tray_tweens.erase(tray)
 	)
 
@@ -2814,23 +2900,23 @@ func _initialize_resource_level_if_needed() -> void:
 
 
 func _refresh_resource_preparation_trays() -> void:
-	for tray: Control in [player_resource_tray, enemy_resource_tray]:
-		if is_instance_valid(tray): tray.visible = not is_smith_tutorial()
+	if is_instance_valid(player_resource_tray): player_resource_tray.visible = not is_smith_tutorial()
 	var cards := owned_card_collection.get_cards()
 	if current_phase == GamePhase.PREPARE:
 		if is_instance_valid(player_resource_tray): player_resource_tray.clear_battle_health()
 		if is_instance_valid(enemy_resource_tray): enemy_resource_tray.clear_battle_health()
 	if is_instance_valid(player_resource_tray):
-		if is_instance_valid(lineup_workspace): player_resource_tray.visible = not lineup_workspace.tutorial
 		player_resource_tray.configure(resource_board_state, "player")
 		var player_resource_cards := cards.duplicate()
 		player_resource_cards.append_array(resource_board_state.get_level_resource_cards("player"))
 		player_resource_tray.set_owned_cards(player_resource_cards)
-		player_resource_tray.set_drop_enabled(current_phase == GamePhase.PREPARE and not _is_card_service_active())
+		player_resource_tray.set_drop_enabled(current_phase == GamePhase.PREPARE and not _is_card_service_active() and (not is_instance_valid(lineup_workspace) or not lineup_workspace.editing_enemy()))
 	if is_instance_valid(enemy_resource_tray):
 		enemy_resource_tray.configure(resource_board_state, "enemy")
-		enemy_resource_tray.set_owned_cards(resource_board_state.get_level_resource_cards("enemy"))
-		if is_instance_valid(lineup_workspace): enemy_resource_tray.hide()
+		var enemy_resource_cards := resource_board_state.get_level_resource_cards("enemy")
+		if is_instance_valid(lineup_workspace): enemy_resource_cards.append_array(cards)
+		enemy_resource_tray.set_owned_cards(enemy_resource_cards)
+	if is_instance_valid(lineup_workspace): lineup_workspace.refresh_tray_visibility()
 
 
 func _set_resource_trays_carry_active(active: bool) -> void:
@@ -2883,7 +2969,7 @@ func _on_resource_tray_drop_requested(data: Dictionary, resolution: Dictionary, 
 
 
 func _commit_resource_preparation_drop(data: Dictionary, resolution: Dictionary, owner_side: String = "player") -> bool:
-	if current_phase != GamePhase.PREPARE or owner_side != "player":
+	if current_phase != GamePhase.PREPARE or (owner_side != "player" and not is_instance_valid(lineup_workspace)):
 		return false
 	var owned := data.get("owned_card") as OwnedCard
 	if owned == null or owned.card_data == null or owned.card_data.card_type != CardData.CardType.RESOURCE or owned_card_collection.get_by_instance_id(owned.instance_id) != owned:
@@ -2892,7 +2978,7 @@ func _commit_resource_preparation_drop(data: Dictionary, resolution: Dictionary,
 		return lineup_workspace.begin_resource_drop(owned, resolution.editor_cell)
 	if data.get("source_type") == &"collection" and _is_owned_card_deployed(owned):
 		return false
-	var tray := player_resource_tray as ResourcePreparationTray
+	var tray := (enemy_resource_tray if owner_side == "enemy" else player_resource_tray) as ResourcePreparationTray
 	if not tray.commit_drop(data, resolution):
 		return false
 	_build_collection_cards()
@@ -2901,6 +2987,9 @@ func _commit_resource_preparation_drop(data: Dictionary, resolution: Dictionary,
 
 
 func _find_resource_tray_at(pointer_global_position: Vector2) -> ResourcePreparationTray:
+	if is_instance_valid(lineup_workspace):
+		var tray: ResourcePreparationTray = lineup_workspace.active_resource_tray()
+		return tray if tray.is_visible_in_tree() and tray.is_drop_position_global(pointer_global_position) else null
 	for tray_value in [player_resource_tray, enemy_resource_tray]:
 		var tray := tray_value as ResourcePreparationTray
 		if is_instance_valid(tray) and tray.is_drop_position_global(pointer_global_position):
@@ -2926,12 +3015,20 @@ func _build_spell_preparation_tray(parent: Control) -> void:
 	enemy_spell_preparation_tray.enemy_display = true
 	enemy_spell_preparation_tray.header_light_settings = spell_header_light_settings
 	enemy_spell_preparation_tray.name = "EnemySpellPreparationTray"
-	enemy_spell_preparation_tray.position = Vector2(905, ENEMY_SPELL_TRAY_POSITION.y) # 初始向中央收起，只露右侧金色把手
-	enemy_spell_preparation_tray.visible = true
+	enemy_spell_preparation_tray.position = ENEMY_SPELL_TRAY_STOWED
+	enemy_spell_preparation_tray.visible = false
 	enemy_spell_preparation_tray.z_index = SIDE_TRAY_Z_INDEX
 	parent.add_child(enemy_spell_preparation_tray)
 	enemy_spell_preparation_tray.set_drop_enabled(false)
 	enemy_spell_preparation_tray.inspection_requested.connect(_on_card_inspection_requested)
+	if is_instance_valid(lineup_workspace):
+		enemy_spell_preparation_tray.position = ENEMY_SPELL_TRAY_POSITION
+		enemy_spell_preparation_tray.set_meta("expanded", true)
+		enemy_spell_preparation_tray.set_drop_index_resolver(_resolve_prepared_spell_drop_index)
+		enemy_spell_preparation_tray.drop_requested.connect(_on_spell_preparation_drop_requested)
+		enemy_spell_preparation_tray.click_carry_requested.connect(_on_click_carry_requested)
+	else:
+		enemy_spell_preparation_tray.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 
 
 
@@ -3085,7 +3182,15 @@ func _build_battle_hud(parent: Control) -> void:
 	panel_style.content_margin_bottom = 5.0
 	log_panel.add_theme_stylebox_override("panel", panel_style)
 	parent.add_child(log_panel)
-	battle_log_button = _make_button("BattleLogButton", "日志", Vector2(748, 3), Vector2(72, 30), true) # 日志入口放在倍速右侧
+	battle_log_button = _make_button("BattleLogButton", "", BATTLE_LOG_BUTTON_POSITION, BATTLE_LOG_BUTTON_SIZE, true)
+	battle_log_button.icon = BATTLE_LOG_ICON
+	battle_log_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	battle_log_button.expand_icon = false
+	battle_log_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		battle_log_button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	battle_log_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	battle_log_button.accessibility_name = "战斗日志"
 	battle_log_button.toggle_mode = true
 	battle_log_button.z_index = 200
 	battle_log_button.visible = false
@@ -3584,7 +3689,7 @@ func _build_collection_section(parent: Control) -> void:
 	section.add_child(menu_bookmark_button)
 	bookmark.ignore_texture_size = true
 	bookmark.stretch_mode = TextureButton.STRETCH_SCALE
-	bookmark.tooltip_text = "最近使用的卡牌"
+	bookmark.tooltip_text = "最近使用：只显示从战场收回的卡。再次点击可返回全部收藏。"
 	bookmark.pivot_offset = bookmark.size * 0.5
 	bookmark.z_index = BOOKMARK_REST_Z
 	section.add_child(bookmark)
@@ -3780,6 +3885,7 @@ func _ready() -> void:
 	battle_controller.performance_trace_enabled = _battle_performance_trace_enabled
 	add_child(battle_controller)
 	battle_controller.battle_initialized.connect(_on_battle_initialized)
+	battle_controller.fatigue_storm_started.connect(_on_fatigue_storm_started)
 	battle_controller.states_changed.connect(_queue_battle_display_refresh)
 	battle_controller.states_changed.connect(_track_task_battle_progress)
 	battle_controller.formation_changed.connect(_sync_battle_formation_positions)
@@ -3879,7 +3985,6 @@ func _capture_startup_runtime_snapshot() -> void:
 		"card_type_filters": active_card_type_filters.duplicate(),
 		"search_query": search_query,
 		"selected_card": selected_card,
-		"collection_effect_display_states": _collection_effect_display_states.duplicate(true),
 		"toolbox_scroll": emblem_library.get_scroll_position(),
 		"show_battle_target_priority": _show_battle_target_priority,
 		"spell_preparation_capacity": spell_preparation_capacity,
@@ -3928,6 +4033,7 @@ func _restore_startup_runtime_snapshot() -> bool:
 		_player_avatar_turn_tween.kill()
 	if _recent_bookmark_shake_tween != null and _recent_bookmark_shake_tween.is_valid():
 		_recent_bookmark_shake_tween.kill()
+	_close_battle_reward_chest()
 	_clear_spell_cast_presentation()
 	_close_card_inspection(true)
 	if battle_controller != null:
@@ -4004,7 +4110,6 @@ func _restore_startup_runtime_snapshot() -> bool:
 	if _escape_menu_pause_requested: _search_text_before_escape_menu = search_query
 	search_edit.text = "" if _escape_menu_pause_requested else search_query
 	clear_search_button.visible = not search_edit.text.is_empty()
-	_collection_effect_display_states = (snapshot["collection_effect_display_states"] as Dictionary).duplicate(true)
 	_build_filter_buttons()
 	_sync_minion_filter_controls()
 	current_collection_page = int(snapshot["collection_page"])
@@ -4290,7 +4395,7 @@ func _on_battle_pause_button_pressed() -> void:
 
 
 func _try_battle_playback_shortcut(event: InputEventKey) -> bool:
-	if current_phase != GamePhase.BATTLE or is_instance_valid(_inspection_overlay) or is_instance_valid(_toolbox_overlay):
+	if current_phase != GamePhase.BATTLE or is_instance_valid(battle_reward_chest) or is_instance_valid(_inspection_overlay) or is_instance_valid(_toolbox_overlay):
 		return false
 	if (is_instance_valid(_developer_console) and _developer_console.visible) or event.ctrl_pressed or event.alt_pressed or event.meta_pressed or event.shift_pressed:
 		return false
@@ -4386,6 +4491,7 @@ func _toggle_collection_menu() -> void:
 func _show_collection_menu(teaching_key: String = "") -> void:
 	if _escape_pause_menu.blocks_gameplay():
 		return
+	if is_instance_valid(_shop_pack_payment): _shop_pack_payment.return_payment()
 	_clear_page_turn_overlay()
 	_world_view_before_escape_menu = current_world_view
 	_search_text_before_escape_menu = search_edit.text
@@ -4748,13 +4854,13 @@ func _build_filter_buttons() -> void:
 	for action_type: int in CardData.ActionType.size():
 		var tab_root := Control.new()
 		tab_root.name = "ActionTab%d" % action_type
-		tab_root.position = Vector2(action_type * ACTION_TAB_STEP_X, ACTION_TAB_REST_Y)
+		tab_root.position = Vector2(action_type * CollectionActionTabStyle.STEP_X, ACTION_TAB_REST_Y)
 		tab_root.size = ACTION_TAB_REGION.size
 		tab_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		action_filter_tabs.add_child(tab_root)
 		var art := TextureRect.new()
 		art.name = "Art"
-		art.texture = _make_atlas_texture(ACTION_TABS_TEXTURE, ACTION_TAB_REGION)
+		art.texture = _make_atlas_texture(CollectionActionTabStyle.BOARD, ACTION_TAB_REGION)
 		art.size = ACTION_TAB_REGION.size
 		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		art.stretch_mode = TextureRect.STRETCH_SCALE
@@ -4781,17 +4887,14 @@ func _build_filter_buttons() -> void:
 		hotspot.size = Vector2(ACTION_TAB_REGION.size.x, 28)
 		hotspot.flat = true
 		hotspot.toggle_mode = true
-		hotspot.tooltip_text = "行动方式：%s" % ACTION_FILTER_NAMES[action_type]
+		hotspot.tooltip_text = "行动方式：%s" % CollectionActionTabStyle.NAMES[action_type]
 		hotspot.pressed.connect(_on_action_filter_pressed.bind(action_type))
 		tab_root.add_child(hotspot)
 	_update_collection_filter_visuals(false)
 
 
 func get_action_tab_icon_rect(action_type: int) -> Rect2:
-	var icon_size := ACTION_FILTER_TEXTURES[action_type].get_size()
-	# 奇数差值无法真正居中时固定向左、向上取整，保证最终坐标始终落在整数像素。
-	var centered_offset := ((ACTION_TAB_ICON_FRAME_SIZE - icon_size) * 0.5).floor()
-	return Rect2(ACTION_TAB_ICON_POSITION + centered_offset, icon_size)
+	return CollectionActionTabStyle.icon_rect(action_type)
 
 
 func _create_atlas_filter_button(
@@ -4810,97 +4913,21 @@ func _create_atlas_filter_button(
 
 
 func _update_action_tab_positions(animate: bool = true) -> void:
-	if _action_tab_tween != null and _action_tab_tween.is_valid():
-		_action_tab_tween.kill()
-	var selected_flags: Array[bool] = []
+	var selected: Array[bool] = []
 	for action_type: int in action_filter_tabs.get_child_count():
-		var tab_root := action_filter_tabs.get_child(action_type) as Control
-		var selected := not _escape_menu_pause_requested and active_action_filters.has(action_type)
-		selected_flags.append(selected)
-		tab_root.z_index = 0
-		if not animate:
-			tab_root.position.y = ACTION_TAB_SELECTED_Y if selected else ACTION_TAB_REST_Y
-	if animate:
-		_action_tab_tween = _create_tab_overshoot_tween(
-			action_filter_tabs,
-			selected_flags,
-			ACTION_TAB_REST_Y,
-			ACTION_TAB_SELECTED_Y
-		)
+		selected.append(not _escape_menu_pause_requested and active_action_filters.has(action_type))
+	_action_tab_tween = CollectionActionTabStyle.move_tabs(
+		self, action_filter_tabs.get_children(), selected, ACTION_TAB_REST_Y, _action_tab_tween, animate
+	)
 
 
 func _update_card_type_tab_positions(animate: bool = true) -> void:
-	if _card_type_tab_tween != null and _card_type_tab_tween.is_valid():
-		_card_type_tab_tween.kill()
-	var selected_flags: Array[bool] = []
-	for visual_index: int in card_type_filter_tabs.get_child_count():
-		var selected := not _escape_menu_pause_requested and active_card_type_filters.has(CARD_TYPE_FILTER_TYPES[visual_index])
-		selected_flags.append(selected)
-		if not animate:
-			var tab := card_type_filter_tabs.get_child(visual_index) as Control
-			tab.position.y = CARD_TYPE_TAB_SELECTED_Y if selected else CARD_TYPE_TAB_REST_Y
-	if animate:
-		_card_type_tab_tween = _create_tab_overshoot_tween(
-			card_type_filter_tabs,
-			selected_flags,
-			CARD_TYPE_TAB_REST_Y,
-			CARD_TYPE_TAB_SELECTED_Y
-		)
-
-
-func _create_tab_overshoot_tween(
-	container: Control,
-	selected_flags: Array[bool],
-	rest_y: float,
-	selected_y: float
-) -> Tween:
-	var moving_tabs: Array[Control] = []
-	var starts: Array[float] = []
-	var overshoots: Array[float] = []
-	var targets: Array[float] = []
-	for index: int in container.get_child_count():
-		var tab := container.get_child(index) as Control
-		var selected := selected_flags[index]
-		var target_y := selected_y if selected else rest_y
-		var overshoot_direction := -1.0 if selected else 1.0
-		var overshoot_y := target_y + overshoot_direction * TAB_OVERSHOOT_PIXELS
-		tab.set_meta("tab_overshoot_target_y", overshoot_y)
-		# 只补间状态真正发生变化的标签。未选中的兄弟标签若也进入
-		# overshoot，会先下沉再回原位，看起来就像整组无故抖动。
-		if is_equal_approx(tab.position.y, target_y):
-			continue
-		moving_tabs.append(tab)
-		starts.append(tab.position.y)
-		targets.append(target_y)
-		overshoots.append(overshoot_y)
-	var tween := create_tween()
-	tween.tween_method(
-		_apply_tab_overshoot_progress.bind(moving_tabs, starts, overshoots, targets),
-		0.0,
-		1.0,
-		ACTION_TAB_TWEEN_DURATION
+	var selected: Array[bool] = []
+	for type: int in CARD_TYPE_FILTER_TYPES:
+		selected.append(not _escape_menu_pause_requested and active_card_type_filters.has(type))
+	_card_type_tab_tween = CollectionActionTabStyle.move_tabs(
+		self, card_type_filter_tabs.get_children(), selected, CARD_TYPE_TAB_REST_Y, _card_type_tab_tween, animate
 	)
-	return tween
-
-
-func _apply_tab_overshoot_progress(
-	progress: float,
-	moving_tabs: Array[Control],
-	starts: Array[float],
-	overshoots: Array[float],
-	targets: Array[float]
-) -> void:
-	var first_phase_ratio := TAB_OVERSHOOT_DURATION / ACTION_TAB_TWEEN_DURATION
-	for index: int in moving_tabs.size():
-		var tab := moving_tabs[index]
-		if not is_instance_valid(tab):
-			continue
-		if progress <= first_phase_ratio:
-			var outward_progress := smoothstep(0.0, first_phase_ratio, progress)
-			tab.position.y = lerpf(starts[index], overshoots[index], outward_progress)
-		else:
-			var settle_progress := smoothstep(first_phase_ratio, 1.0, progress)
-			tab.position.y = lerpf(overshoots[index], targets[index], settle_progress)
 
 
 func is_action_tab_transitioning() -> bool:
@@ -5057,14 +5084,7 @@ func _card_matches_collection_filters(card_data: CardData, action_type: int) -> 
 	if not active_element_filters.is_empty() and card_data.card_type != CardData.CardType.MINION: return false
 	for element_type: int in active_element_filters:
 		if not card_data.runes.has(element_type): return false
-	if search_query.is_empty(): return true
-	var subtype_name := card_data.get_race_name()
-	if card_data.card_type == CardData.CardType.SPELL:
-		subtype_name = card_data.get_spell_type_name()
-	elif card_data.card_type == CardData.CardType.EQUIPMENT:
-		subtype_name = card_data.get_equipment_type_name()
-	var searchable := "%s %s %s %s" % [card_data.display_name, card_data.get_card_type_name(), subtype_name, card_data.effect_text]
-	return searchable.to_lower().contains(search_query)
+	return card_data.matches_collection_search(search_query)
 
 
 func get_displayed_collection_cards() -> Array[CardData]:
@@ -5168,13 +5188,15 @@ func toggle_recent_bookmark() -> void:
 	_clear_page_turn_overlay()
 	var previous_page := current_collection_page
 	var previous_count := get_collection_physical_page_count()
-	var turning := current_world_view == WorldView.COLLECTION
-	var previous_slots: Array[Node] = _take_collection_turn_slots() if turning else []
+	var turning := current_world_view == WorldView.COLLECTION or is_instance_valid(lineup_workspace)
+	var previous_slots: Array[Node] = []
+	if turning: previous_slots = _take_collection_turn_slots()
 	var previous_mode := BookPage.RECENT if collection_bookmark_active else BookPage.REGULAR
 	_set_recent_bookmark(not collection_bookmark_active)
 	if turning:
 		_play_collection_page_turn(previous_page, current_collection_page, previous_count, previous_slots,
 			collection_bookmark_active, PAGE_TURN_SECTION_LEAVES, previous_mode)
+	if maze_controller != null: maze_controller.show_task_hint.call_deferred()
 
 
 func _set_recent_bookmark(active: bool) -> void:
@@ -5192,12 +5214,12 @@ func _set_recent_bookmark(active: bool) -> void:
 
 
 func _update_collection_book_mode_visuals() -> void:
-	var show_recent := collection_bookmark_active and not _escape_menu_pause_requested
+	var mode := BookPage.MENU if _escape_menu_pause_requested else BookPage.RECENT if collection_bookmark_active else BookPage.REGULAR
+	var show_recent := mode == BookPage.RECENT
 	regular_pages_art.visible = not show_recent
 	recent_left_page_art.visible = show_recent
 	recent_right_page_art.visible = show_recent
-	recent_bookmark_button.z_index = BOOKMARK_PAGE_Z if show_recent else BOOKMARK_REST_Z
-	menu_bookmark_button.z_index = BOOKMARK_PAGE_Z if _escape_menu_pause_requested else BOOKMARK_REST_Z
+	CollectionPageCurl.stack_bookmarks([recent_bookmark_button, menu_bookmark_button], _bookmark_for_page(mode), BOOKMARK_REST_Z, BOOKMARK_PAGE_Z)
 	_update_page_number_labels()
 
 
@@ -5381,13 +5403,8 @@ func _play_collection_page_turn(
 			_add_menu_page_texture(old_fixed, stationary_side, menu_spread)
 			_add_menu_page_texture(front, moving_side, menu_spread)
 
-	var moving_page := CollectionPageCurl.new()
-	moving_page.name = "MovingPage"
-	moving_page.z_index = PAGE_TURN_MOVING_Z_INDEX
-	moving_page.position = COLLECTION_RIGHT_PAGE_POSITION
-	overlay.add_child(moving_page)
-	moving_page.setup(
-		front, back, turns_forward, leaf_count,
+	var moving_page := CollectionPageCurl.mount(
+		overlay, COLLECTION_RIGHT_PAGE_POSITION, front, back, turns_forward, leaf_count,
 		_get_regular_page_texture(moving_side), _get_regular_page_texture(stationary_side), menu_spread
 	)
 	if previous_mode != target_mode:
@@ -5396,15 +5413,14 @@ func _play_collection_page_turn(
 		moving_page.right_bookmark = _bookmark_for_page(previous_mode if turns_forward else target_mode)
 		for bookmark: TextureButton in [recent_bookmark_button, menu_bookmark_button]:
 			_move_bookmark_to(bookmark, overlay)
-			bookmark.z_index = BOOKMARK_PAGE_Z if bookmark == stationary_bookmark else BOOKMARK_REST_Z - overlay.z_index
+		CollectionPageCurl.stack_bookmarks([recent_bookmark_button, menu_bookmark_button], stationary_bookmark,
+			BOOKMARK_REST_Z - overlay.z_index, BOOKMARK_PAGE_Z)
 	collection_card_row.visible = false
 	left_page_number_label.visible = false
 	right_page_number_label.visible = false
 
-	_page_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_page_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	_page_tween.tween_property(moving_page, "progress", 1.0, PAGE_TURN_SECTION_DURATION if leaf_count > 1 else PAGE_TURN_DURATION)
-	_page_tween.tween_callback(_finish_page_turn_overlay)
+	var seconds := PAGE_TURN_SECTION_DURATION if leaf_count > 1 else PAGE_TURN_DURATION
+	_page_tween = moving_page.animate(self, _finish_page_turn_overlay, seconds)
 
 
 func _add_menu_page_texture(page: Control, page_side: int, spread: SubViewport) -> void:
@@ -5697,6 +5713,7 @@ func _task_dialogue_blocks_input() -> bool:
 
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(battle_reward_chest): return
 	if is_instance_valid(lineup_workspace):
 		if not is_visible_in_tree(): return
 		if lineup_workspace.shape_is_open():
@@ -5708,8 +5725,10 @@ func _input(event: InputEvent) -> void:
 			# 在松手坐标提交编辑桌资源，六边格命中不依赖拖拽预览停留的位置。
 			var drag_data: Variant = get_viewport().gui_get_drag_data()
 			if drag_data is Dictionary and drag_data.get("card_data") is CardData and drag_data.card_data.card_type == CardData.CardType.RESOURCE:
-				var resolution: Dictionary = player_resource_tray.resolve_drop(event.position, drag_data)
-				if resolution.get("valid", false) and _commit_resource_preparation_drop(drag_data, resolution):
+				var resource_tray := _find_resource_tray_at(event.position)
+				if resource_tray == null: return
+				var resolution: Dictionary = resource_tray.resolve_drop(event.position, drag_data)
+				if resolution.get("valid", false) and _commit_resource_preparation_drop(drag_data, resolution, resource_tray.side):
 					get_viewport().gui_cancel_drag()
 					get_viewport().set_input_as_handled()
 					return
@@ -5764,6 +5783,7 @@ func _input(event: InputEvent) -> void:
 		and (event as InputEventKey).keycode == KEY_F2
 		and is_instance_valid(_developer_console)
 	):
+		if not _developer_console.visible and is_instance_valid(_shop_pack_payment): _shop_pack_payment.return_payment()
 		_developer_console.set_open(not _developer_console.visible)
 		get_viewport().set_input_as_handled()
 		return
@@ -5778,7 +5798,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB and not event.shift_pressed and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
-		if try_switch_world_view():
+		if (lineup_workspace.toggle_view() if is_instance_valid(lineup_workspace) else try_switch_world_view()):
 			get_viewport().set_input_as_handled()
 			return
 	if event is InputEventMouseMotion and not _native_carry_data.is_empty():
@@ -5867,6 +5887,8 @@ func _update_card_carry_target_impl(
 	pointer_global_position: Vector2,
 	drag_data: Dictionary
 ) -> Dictionary:
+	var spell_tray := _editable_spell_tray()
+	var editable_rows := _editable_battlefield_rows()
 	if is_instance_valid(_click_carry_preview):
 		_click_carry_preview.global_position = pointer_global_position
 	if drag_data.has("drag_visual") and not is_instance_valid(drag_data["drag_visual"]):
@@ -5884,20 +5906,20 @@ func _update_card_carry_target_impl(
 			return _native_carry_last_target
 		_native_carry_update_frame = frame
 		_native_carry_update_pointer = pointer_global_position
-	for row: BattlefieldRow in [front_row, back_row]:
+	for row: BattlefieldRow in editable_rows:
 		row.update_stack_target_feedback_global(pointer_global_position, drag_data)
 
 	if maze_controller != null and maze_controller.is_enhancement_drop_at(pointer_global_position):
-		for row: BattlefieldRow in [front_row, back_row]:
+		for row: BattlefieldRow in editable_rows:
 			row.clear_drop_preview(false)
 		return {"enhancement": true, "accepted": maze_controller.can_select_enhancement_card(drag_data)}
 	for index: int in _shop_exchange_slots.size():
 		var slot := _shop_exchange_slots[index]
 		if slot.is_visible_in_tree() and slot.get_global_rect().has_point(pointer_global_position):
-			for row: BattlefieldRow in [front_row, back_row]: row.clear_drop_preview(false)
+			for row: BattlefieldRow in editable_rows: row.clear_drop_preview(false)
 			return {"exchange_slot": index, "accepted": _can_select_exchange_card(drag_data, index)}
 	if is_instance_valid(_shop_service_slot) and _shop_service_slot.is_visible_in_tree() and _shop_service_slot.get_global_rect().has_point(pointer_global_position):
-		for row: BattlefieldRow in [front_row, back_row]:
+		for row: BattlefieldRow in editable_rows:
 			row.clear_drop_preview(false)
 		return {"shop_service": true, "accepted": _can_select_shop_service_card(drag_data)}
 	if drag_data.get("source_type") == &"card_service" and not drag_data.source_slot.allow_deployment:
@@ -5908,9 +5930,9 @@ func _update_card_carry_target_impl(
 		return {"collection": true, "accepted": collection_drop_zone.get_global_rect().has_point(pointer_global_position)}
 	var resource_tray := _find_resource_tray_at(pointer_global_position)
 	if resource_tray != null:
-		for row: BattlefieldRow in [front_row, back_row]: row.clear_drop_preview(false)
+		for row: BattlefieldRow in editable_rows: row.clear_drop_preview(false)
 		collection_drop_zone.clear_drop_preview()
-		if is_instance_valid(spell_preparation_tray): spell_preparation_tray.call("_clear_insertion_preview")
+		if is_instance_valid(spell_tray): spell_tray.call("_clear_insertion_preview")
 		target["resource_tray"] = resource_tray
 		var resolution: Dictionary = resource_tray.update_preview(pointer_global_position, drag_data)
 		var puzzle_preview := drag_data.get("drag_visual") as CardDragPreview
@@ -5921,30 +5943,32 @@ func _update_card_carry_target_impl(
 		target["accepted"] = bool(resolution.get("valid", false))
 		if is_native_drag: _native_carry_last_target = target
 		return target
-	if is_instance_valid(player_resource_tray): player_resource_tray.clear_preview()
+	var editable_resource_tray := player_resource_tray as ResourcePreparationTray
+	if is_instance_valid(lineup_workspace): editable_resource_tray = lineup_workspace.active_resource_tray()
+	if is_instance_valid(editable_resource_tray): editable_resource_tray.clear_preview()
 	var departing_preview: Variant = drag_data.get("drag_visual")
 	if is_instance_valid(departing_preview) and departing_preview.has_method("set_resource_puzzle_mode"):
 		departing_preview.set_resource_puzzle_mode(false)
 	if (
-		is_instance_valid(spell_preparation_tray)
-		and spell_preparation_tray.is_drop_position_global(pointer_global_position, drag_data)
+		is_instance_valid(spell_tray)
+		and spell_tray.is_drop_position_global(pointer_global_position, drag_data)
 	):
-		for row: BattlefieldRow in [front_row, back_row]:
+		for row: BattlefieldRow in editable_rows:
 			row.clear_drop_preview(false)
 		collection_drop_zone.clear_drop_preview()
 		target["spell_preparation"] = true
-		var tray_local := spell_preparation_tray.get_global_transform_with_canvas().affine_inverse() * pointer_global_position
-		target["accepted"] = spell_preparation_tray.call("_can_drop_data", tray_local, drag_data)
+		var tray_local := spell_tray.get_global_transform_with_canvas().affine_inverse() * pointer_global_position
+		target["accepted"] = spell_tray.call("_can_drop_data", tray_local, drag_data)
 		_set_spell_preparation_drag_visual_mode(drag_data, bool(target["accepted"]))
 		if is_native_drag:
 			_native_carry_last_target = target
 		return target
-	if is_instance_valid(spell_preparation_tray):
-		spell_preparation_tray.call("_clear_insertion_preview")
-	var drop_point: Vector2 = spell_preparation_tray.drop_global_position(pointer_global_position, drag_data)
+	if is_instance_valid(spell_tray):
+		spell_tray.call("_clear_insertion_preview")
+	var drop_point: Vector2 = spell_tray.drop_global_position(pointer_global_position, drag_data)
 	var target_row := _find_board_row_at(drop_point)
 	if target_row != null:
-		for row: BattlefieldRow in [front_row, back_row]:
+		for row: BattlefieldRow in editable_rows:
 			if row != target_row:
 				row.clear_drop_preview(false)
 		collection_drop_zone.clear_drop_preview()
@@ -5954,8 +5978,7 @@ func _update_card_carry_target_impl(
 			drag_data
 		)
 	elif collection_drop_zone.get_global_rect().has_point(drop_point):
-		front_row.clear_drop_preview(false)
-		back_row.clear_drop_preview(false)
+		for row: BattlefieldRow in editable_rows: row.clear_drop_preview(false)
 		target["collection"] = true
 		target["accepted"] = collection_drop_zone.preview_card_drop(
 			pointer_global_position,
@@ -5997,22 +6020,24 @@ func _on_start_battle_button_pressed() -> void:
 
 
 func _can_drop_data(at_position: Vector2, data: Variant) -> bool:
-	if not data is Dictionary or not spell_preparation_tray._is_spell_drag_data(data):
+	var tray := _editable_spell_tray()
+	if not data is Dictionary or not tray._is_spell_drag_data(data):
 		return false
 	var pointer := get_global_transform_with_canvas() * at_position
-	if spell_preparation_tray.is_drop_position_global(pointer, data):
-		return spell_preparation_tray._can_drop_data(spell_preparation_tray.get_global_transform_with_canvas().affine_inverse() * pointer, data)
-	var center: Vector2 = spell_preparation_tray.drop_global_position(pointer, data)
+	if tray.is_drop_position_global(pointer, data):
+		return tray._can_drop_data(tray.get_global_transform_with_canvas().affine_inverse() * pointer, data)
+	var center: Vector2 = tray.drop_global_position(pointer, data)
 	return collection_drop_zone.get_global_rect().has_point(center) and collection_drop_zone.preview_card_drop(center, data)
 
 
 func _drop_data(at_position: Vector2, data: Variant) -> void:
 	if not _can_drop_data(at_position, data): return
+	var tray := _editable_spell_tray()
 	var pointer := get_global_transform_with_canvas() * at_position
-	if spell_preparation_tray.is_drop_position_global(pointer, data):
-		spell_preparation_tray._drop_data(spell_preparation_tray.get_global_transform_with_canvas().affine_inverse() * pointer, data)
+	if tray.is_drop_position_global(pointer, data):
+		tray._drop_data(tray.get_global_transform_with_canvas().affine_inverse() * pointer, data)
 	else:
-		collection_drop_zone.commit_card_drop(spell_preparation_tray.drop_global_position(pointer, data), data)
+		collection_drop_zone.commit_card_drop(tray.drop_global_position(pointer, data), data)
 
 
 func start_battle(random_seed: int = -1, auto_run: bool = true) -> bool:
@@ -6038,7 +6063,7 @@ func start_battle(random_seed: int = -1, auto_run: bool = true) -> bool:
 	if maze_controller != null:
 		resolved_seed = int(maze_controller.run.battle_path().battle_seed)
 	var battle_instance_id := _take_next_battle_instance_id()
-	_collect_progress_discoveries(profile_progress, owned_card_collection.capture_state())
+	if not is_instance_valid(lineup_workspace): _collect_progress_discoveries(profile_progress, owned_card_collection.capture_state())
 	_profile_before_battle = profile_progress.capture_state()
 	_battle_snapshot = _capture_battle_snapshot(battle_instance_id, resolved_seed)
 	if maze_controller != null and not maze_controller.begin_battle():
@@ -6069,6 +6094,17 @@ func start_battle(random_seed: int = -1, auto_run: bool = true) -> bool:
 	var enemy_prepared_spells: Array[OwnedCard] = []
 	if maze_controller != null:
 		enemy_prepared_spells.assign(maze_controller.get_enemy_prepared_spells())
+	elif is_instance_valid(lineup_workspace):
+		enemy_prepared_spells = _prepared_spell_instances(lineup_workspace.enemy_spell_ids)
+	var battle_context := maze_controller.battle_context() if maze_controller != null else {}
+	var battle_resource_layout := resource_board_state.capture_state()
+	var enemy_resources := _get_deployed_resource_cards("enemy")
+	var player_owned_cards := owned_card_collection.get_cards()
+	if is_instance_valid(lineup_workspace):
+		battle_context = lineup_workspace.trial_context
+		enemy_resources = lineup_workspace.trial_enemy_resources
+		player_owned_cards = lineup_workspace.get_trial_player_cards()
+		battle_resource_layout = lineup_workspace.merge_trial_resource_layout(battle_resource_layout)
 	current_phase = GamePhase.BATTLE
 	battle_result_panel.visible = false
 	_update_phase_label()
@@ -6100,11 +6136,11 @@ func start_battle(random_seed: int = -1, auto_run: bool = true) -> bool:
 		_get_prepared_spell_instances(),
 		enemy_prepared_spells,
 		_get_deployed_resource_cards("player"),
-		_get_deployed_resource_cards("enemy"),
+		enemy_resources,
 		reward_catalog,
-		owned_card_collection.get_cards(),
-		maze_controller.battle_context() if maze_controller != null else {},
-		{"ally_deaths": profile_progress.run.get("ally_deaths", 0), "gallery_equipment_count": gallery_equipment_count, "player_enabled_packs": profile_progress.run.get("enabled_unlocks", {}).get("packs", []), "player_sticker_unlocks": ordinary_shop_service.config.get("sticker_unlocks", {}), "held_stickers": _get_all_held_stickers(), "player_gold": run_reward_state.gold, "mining_totals": run_reward_state.mining_totals.duplicate(), "resource_board": resource_board_state.capture_state(), "card_registry": card_registry}
+		player_owned_cards,
+		battle_context,
+		{"ally_deaths": profile_progress.run.get("ally_deaths", 0), "gallery_equipment_count": gallery_equipment_count, "player_enabled_packs": profile_progress.run.get("enabled_unlocks", {}).get("packs", []), "player_sticker_unlocks": ordinary_shop_service.config.get("sticker_unlocks", {}), "held_stickers": _get_all_held_stickers(), "player_gold": run_reward_state.gold, "mining_totals": run_reward_state.mining_totals.duplicate(), "resource_board": battle_resource_layout, "card_registry": card_registry}
 	)
 	_update_battle_timer()
 	_on_battle_states_changed()
@@ -6122,7 +6158,7 @@ func _get_deployed_resource_cards(side: String) -> Array[OwnedCard]:
 	for instance_id_value: Variant in deployments.keys():
 		var instance_id := String(instance_id_value)
 		var card := resource_board_state.get_level_resource(side, instance_id)
-		if card == null and side == "player":
+		if card == null and (side == "player" or is_instance_valid(lineup_workspace)):
 			card = owned_card_collection.get_by_instance_id(StringName(instance_id))
 		if card != null and card.card_data != null and card.card_data.card_type == CardData.CardType.RESOURCE:
 			result.append(card)
@@ -6130,6 +6166,7 @@ func _get_deployed_resource_cards(side: String) -> Array[OwnedCard]:
 
 
 func _clear_battle_presentation_for_preparation() -> void:
+	_close_battle_reward_chest()
 	_clear_fire_burn_visuals()
 	# 结算统计保留到离开结算页；跨入准备或新战斗时，四排一起清除战斗临时卡面状态。
 	for row: BattlefieldRow in [enemy_back_row, enemy_front_row, front_row, back_row]:
@@ -6172,6 +6209,7 @@ func restart_battle() -> bool:
 	_active_battle_departures = 0
 	_pending_battle_result = BattleController.Result.NONE
 	_last_battle_settlement_result.clear()
+	_clear_battle_presentation_for_preparation()
 	_restore_battle_snapshot(
 		not settlement_journal.is_committed(_battle_snapshot.battle_instance_id)
 	)
@@ -6226,14 +6264,19 @@ func _update_phase_label() -> void:
 	match current_phase:
 		GamePhase.PREPARE:
 			phase_label.text = "准备阶段"
+			_clear_fatigue_storm_visual()
 		GamePhase.BATTLE:
 			phase_label.text = "战斗阶段"
 		GamePhase.RESULT:
 			phase_label.text = "结算阶段"
 	# 迷宫准备阶段返回路径桌面；独立开发场景仍默认显示收藏。
-	set_world_view(WorldView.COLLECTION if current_phase == GamePhase.PREPARE and maze_controller == null else WorldView.BATTLEFIELDS)
-	start_battle_button.visible = current_phase == GamePhase.PREPARE
-	ordinary_shop_entry_button.visible = current_phase == GamePhase.PREPARE
+	var lineup_mode := is_instance_valid(lineup_workspace)
+	if lineup_mode:
+		lineup_workspace.refresh_view(false)
+	else:
+		set_world_view(WorldView.COLLECTION if current_phase == GamePhase.PREPARE and maze_controller == null else WorldView.BATTLEFIELDS)
+	start_battle_button.visible = current_phase == GamePhase.PREPARE and not lineup_mode
+	ordinary_shop_entry_button.visible = current_phase == GamePhase.PREPARE and not lineup_mode
 	ordinary_shop_entry_button.disabled = ordinary_shop_service == null
 	if current_phase != GamePhase.PREPARE and ordinary_shop_open:
 		ordinary_shop_open = false
@@ -6241,7 +6284,7 @@ func _update_phase_label() -> void:
 	_update_battle_playback_controls()
 	battle_speed_bar.visible = current_phase == GamePhase.BATTLE
 	_update_battle_timer()
-	battle_seed_panel.visible = true
+	battle_seed_panel.visible = not lineup_mode
 	battle_seed_spin.get_line_edit().editable = current_phase == GamePhase.PREPARE
 	battle_seed_random_button.disabled = current_phase != GamePhase.PREPARE
 	# 结算页继续复用本场同一份结构化日志，直到玩家点击重新开始。
@@ -6265,8 +6308,8 @@ func _update_phase_label() -> void:
 	if is_instance_valid(restart_battle_button):
 		restart_battle_button.visible = current_phase == GamePhase.RESULT and not bool(_last_battle_settlement_result.get("success", false))
 	_refresh_battle_diagnostic_export_button()
-	_refresh_drag_availability()
 	_refresh_spell_preparation_tray()
+	_refresh_drag_availability()
 	if maze_controller != null:
 		maze_controller.refresh()
 
@@ -6295,8 +6338,12 @@ func _capture_battle_snapshot(
 
 
 func _get_prepared_spell_instances() -> Array[OwnedCard]:
+	return _prepared_spell_instances(prepared_spell_instance_ids)
+
+
+func _prepared_spell_instances(ids: Array[StringName]) -> Array[OwnedCard]:
 	var result: Array[OwnedCard] = []
-	for instance_id: StringName in prepared_spell_instance_ids:
+	for instance_id: StringName in ids:
 		var owned := owned_card_collection.get_by_instance_id(instance_id)
 		if owned != null:
 			result.append(owned)
@@ -6308,21 +6355,39 @@ func _refresh_spell_preparation_tray() -> void:
 	if not is_instance_valid(spell_preparation_tray):
 		return
 	spell_preparation_tray.set_capacity(spell_preparation_capacity)
-	spell_preparation_tray.set_drop_enabled(current_phase == GamePhase.PREPARE and not _is_card_service_active())
+	var editable := current_phase == GamePhase.PREPARE and not _is_card_service_active()
+	var editing_enemy: bool = is_instance_valid(lineup_workspace) and lineup_workspace.editing_enemy()
+	spell_preparation_tray.set_drop_enabled(editable and not editing_enemy)
+	enemy_spell_preparation_tray.set_drop_enabled(editable and editing_enemy)
 	if current_phase == GamePhase.PREPARE:
 		spell_preparation_tray.set_prepared_cards(_get_prepared_spell_instances())
 		var hidden_enemy_spells: Array[OwnedCard] = []
+		if is_instance_valid(lineup_workspace):
+			enemy_spell_preparation_tray.set_capacity(spell_preparation_capacity)
+			hidden_enemy_spells = _prepared_spell_instances(lineup_workspace.enemy_spell_ids)
 		enemy_spell_preparation_tray.set_prepared_cards(hidden_enemy_spells)
 	else:
 		_update_battle_timer()
 
 
+func _editable_spell_tray() -> Control:
+	if is_instance_valid(lineup_workspace) and lineup_workspace.editing_enemy():
+		return enemy_spell_preparation_tray
+	return spell_preparation_tray
+
+
+func _editable_spell_ids() -> Array[StringName]:
+	if is_instance_valid(lineup_workspace) and lineup_workspace.editing_enemy():
+		return lineup_workspace.enemy_spell_ids
+	return prepared_spell_instance_ids
+
+
 func _is_spell_prepared(owned_card: OwnedCard) -> bool:
-	return owned_card != null and prepared_spell_instance_ids.has(owned_card.instance_id)
+	return owned_card != null and (prepared_spell_instance_ids.has(owned_card.instance_id) or (is_instance_valid(lineup_workspace) and lineup_workspace.enemy_spell_ids.has(owned_card.instance_id)))
 
 
 func _prepared_spell_candidate_order(owned: OwnedCard, insertion_index: int) -> Array[StringName]:
-	var candidate_order: Array[StringName] = prepared_spell_instance_ids.duplicate()
+	var candidate_order: Array[StringName] = _editable_spell_ids().duplicate()
 	var previous_index := candidate_order.find(owned.instance_id)
 	if previous_index >= 0:
 		candidate_order.remove_at(previous_index)
@@ -6363,7 +6428,7 @@ func _on_spell_preparation_drop_requested(data: Dictionary, insertion_index: int
 	if owned == null or owned.card_data == null:
 		return false
 	if (
-		not prepared_spell_instance_ids.has(owned.instance_id)
+		not _editable_spell_ids().has(owned.instance_id)
 		and _prepared_spell_candidate_order(owned, insertion_index).size() > spell_preparation_capacity
 	):
 		play_area_label.text = "法术准备栏已达到%d张上限" % spell_preparation_capacity
@@ -6373,15 +6438,15 @@ func _on_spell_preparation_drop_requested(data: Dictionary, insertion_index: int
 		play_area_label.text = "此法术当前不能放入准备栏"
 		return false
 	var candidate_order := _prepared_spell_candidate_order(owned, resolved_index)
-	if is_instance_valid(spell_preparation_tray):
-		spell_preparation_tray.clear_hover_card()
-	prepared_spell_instance_ids.assign(candidate_order)
+	if is_instance_valid(_editable_spell_tray()):
+		_editable_spell_tray().clear_hover_card()
+	_editable_spell_ids().assign(candidate_order)
 	_normalize_prepared_spell_order()
 	_refresh_spell_preparation_tray()
 	_build_collection_cards()
-	spell_preparation_tray.animate_drop_transition(data, owned.instance_id)
+	_editable_spell_tray().animate_drop_transition(data, owned.instance_id)
 	play_area_label.text = "已按触发类别调整法术准备顺序（%d/%d）" % [
-		prepared_spell_instance_ids.size(), spell_preparation_capacity
+		_editable_spell_ids().size(), spell_preparation_capacity
 	]
 	return true
 
@@ -6389,12 +6454,12 @@ func _on_spell_preparation_drop_requested(data: Dictionary, insertion_index: int
 func _normalize_prepared_spell_order() -> void:
 	var ordered: Array[StringName] = []
 	var last_prophecy_effect: StringName = &""
-	for instance_id: StringName in prepared_spell_instance_ids:
+	for instance_id: StringName in _editable_spell_ids():
 		var owned := owned_card_collection.get_by_instance_id(instance_id)
 		if owned != null and owned.card_data.content_effect in PROPHECY_EFFECTS:
 			last_prophecy_effect = owned.card_data.content_effect
 	for column_index: int in 3:
-		for instance_id: StringName in prepared_spell_instance_ids:
+		for instance_id: StringName in _editable_spell_ids():
 			var owned := owned_card_collection.get_by_instance_id(instance_id)
 			if (
 				owned != null
@@ -6403,7 +6468,7 @@ func _normalize_prepared_spell_order() -> void:
 				and (owned.card_data.content_effect not in PROPHECY_EFFECTS or owned.card_data.content_effect == last_prophecy_effect)
 			):
 				ordered.append(instance_id)
-	prepared_spell_instance_ids.assign(ordered)
+	_editable_spell_ids().assign(ordered)
 
 
 func _duplicate_row_squads(row: BattlefieldRow) -> Array[SquadData]:
@@ -6423,7 +6488,8 @@ func _restore_battle_snapshot(restore_collection_state: bool = true) -> void:
 	if restore_collection_state:
 		prepared_spell_instance_ids = _battle_snapshot.get_prepared_spell_instance_ids()
 		_refresh_spell_preparation_tray()
-	if not resource_board_state.restore_state(_battle_snapshot.get_resource_board_state(), _build_card_definition_registry()):
+	# 试打的正式资源盘只存在于战斗控制器，编辑盘仍保有可拖动的收藏实例。
+	if not is_instance_valid(lineup_workspace) and not resource_board_state.restore_state(_battle_snapshot.get_resource_board_state(), _build_card_definition_registry()):
 		_record_run_diagnostic("battle_restore_failed", {"reason": "resource_board_restore_failed"}, true)
 		push_error("战斗快照中的资源板无法恢复")
 		return
@@ -6530,6 +6596,8 @@ func save_run_to_path(path: String, commit_discoveries: bool = false) -> Error:
 		"next_instance": _next_developer_emblem_instance,
 	}
 	checkpoint["ordinary_shop_state"] = ordinary_shop_service.capture_state() if ordinary_shop_service != null else {}
+	# 中途保存只记录已成交的余额。飞行与退款中的金币仍属于玩家。
+	checkpoint["reward_state"]["gold"] += _shop_pack_pending_gold
 	checkpoint["scraper_count"] = scraper_count
 	checkpoint["chaos_reroll_day_token"] = _last_chaos_reroll_day_token
 	if maze_controller != null:
@@ -6586,6 +6654,11 @@ func reroll_chaos_stickers_for_new_day(day_token: StringName, source_rng: Random
 
 
 func load_run_from_path(path: String) -> bool:
+	if is_instance_valid(_shop_pack_payment):
+		run_reward_state.gold += _shop_pack_pending_gold
+		_shop_pack_pending_gold = 0
+		_shop_pack_payment.free()
+	_shop_board_view._header.reset_gold_transfer()
 	_hero_speech.dismiss(true)
 	_close_toolbox_inspection(false)
 	_record_run_diagnostic("load_checkpoint_begin", {}, true)
@@ -6623,8 +6696,9 @@ func load_run_from_path(path: String) -> bool:
 	if not saved_shop_value is Dictionary:
 		return false
 	var saved_shop_state := saved_shop_value as Dictionary
+	var saved_definitions := _build_card_definition_registry(true)
 	var known_card_ids: Array[String] = []
-	for card_id: Variant in _build_card_definition_registry():
+	for card_id: Variant in saved_definitions:
 		known_card_ids.append(String(card_id))
 	var known_sticker_ids: Array[String] = []
 	for definition: Dictionary in _get_shop_sticker_definitions():
@@ -6636,7 +6710,9 @@ func load_run_from_path(path: String) -> bool:
 			var saved_run: Dictionary = maze_state.run
 			if int(saved_run.step) == ShortMazeRunState.Step.EVENT and saved_run.selected_path.get("kind") == "shop":
 				active_shop_discount = maze_state.get("story_shop_discount", false)
-		var prepared_shop: Variant = ordinary_shop_service.prepare_saved_state(saved_shop_state, known_card_ids, known_sticker_ids, _get_shop_card_definitions(), active_shop_discount)
+		var shop_definitions: Array[CardData] = []
+		shop_definitions.assign(saved_definitions.values())
+		var prepared_shop: Variant = ordinary_shop_service.prepare_saved_state(saved_shop_state, known_card_ids, known_sticker_ids, shop_definitions, active_shop_discount)
 		if prepared_shop == null:
 			_last_run_persistence_result = {"success": false, "reason": "save_shop_state_invalid", "path": path}
 			_record_run_diagnostic("load_checkpoint_failed", {"reason": "save_shop_state_invalid"}, true)
@@ -6678,7 +6754,7 @@ func load_run_from_path(path: String) -> bool:
 		owned_card_collection,
 		run_reward_state,
 		settlement_journal,
-		_build_card_definition_registry(),
+		saved_definitions,
 		# 当前主场景是开发测试模式，旧卡牌状态布局按兼容规则迁移。
 		true
 	)
@@ -6730,6 +6806,7 @@ func load_run_from_path(path: String) -> bool:
 	)
 	_initialize_resource_level_if_needed()
 	_cancel_click_carry()
+	_close_battle_reward_chest()
 	_clear_spell_cast_presentation()
 	if is_instance_valid(_card_acquisition):
 		_card_acquisition.free()
@@ -6787,6 +6864,7 @@ func load_run_from_path(path: String) -> bool:
 	profile_progress = loaded_progress
 	_discovered_rune_teachings.clear()
 	_rune_teaching_announcements.clear()
+	_gameplay_teaching_toast.clear()
 	_rune_teaching_retry_at = 0
 	apply_run_unlocks()
 	_profile_before_battle.clear()
@@ -6834,12 +6912,13 @@ func _snapshot_rows_for_save() -> Dictionary:
 	}
 
 
-func _build_card_definition_registry() -> Dictionary:
+func _build_card_definition_registry(prefer_project_definitions: bool = false) -> Dictionary:
 	var registry := preload("res://scripts/flow/enemy_encounter_builder.gd").load_card_definitions()
 	# 保留资源引用让 Godot 原生缓存继续有效；每次仍扫描目录并重新叠加当前持有实例。
+	# 商店和读档优先使用资源原定义，另一局的阵容变体不会覆盖同编号的正式卡牌。
 	_card_definition_resources.assign(registry.values())
 	for owned_card: OwnedCard in owned_card_collection.get_cards():
-		if owned_card.card_data != null:
+		if owned_card.card_data != null and (not prefer_project_definitions or not registry.has(owned_card.card_data.id)):
 			registry[owned_card.card_data.id] = owned_card.card_data
 	for row: BattlefieldRow in [front_row, back_row, enemy_front_row, enemy_back_row]:
 		for slot: BoardSlot in row.get_squads():
@@ -6847,7 +6926,7 @@ func _build_card_definition_registry() -> Dictionary:
 			if squad == null:
 				continue
 			for card_data: CardData in squad.horizontal_cards:
-				if card_data != null:
+				if card_data != null and (not prefer_project_definitions or not registry.has(card_data.id)):
 					var owner := squad.get_owned_card(card_data)
 					registry[card_data.id] = owner.card_data if owner != null else card_data
 	return registry
@@ -6874,7 +6953,21 @@ func _map_battle_states_to_slots(
 	formation: Array[Dictionary]
 ) -> void:
 	for index: int in mini(states.size(), formation.size()):
-		_battle_state_slots[states[index]] = formation[index].get("slot")
+		var state := states[index]
+		var slot := formation[index].get("slot") as BoardSlot
+		_battle_state_slots[state] = slot
+		_sync_dragon_card_art(state, slot)
+
+
+func _sync_dragon_card_art(state: BattleSquadState, slot: BoardSlot) -> void:
+	var dragon := battle_controller.crystal_dragon
+	if dragon == null or not dragon.facing_right.has(state) or not is_instance_valid(slot):
+		return
+	slot.set_crystal_movement_enabled(true)
+	var card_view := slot.get_primary_card_view()
+	if card_view != null:
+		# 共用地龙原图朝左，向右时镜像该部位的立绘。
+		card_view.set_art_mirrored(dragon.facing_right[state])
 
 
 func _on_battle_initialized() -> void:
@@ -6913,8 +7006,12 @@ func _on_battle_states_changed() -> void:
 			var pattern := state.get_rune_pattern_result()
 			if state.side == BattleSquadState.Side.PLAYER and state.alive and state.current_health > 0.0 and not state.is_banished and not slot.has_service_ghosts():
 				_observe_rune_teaching(pattern)
-			if current_phase == GamePhase.BATTLE and slot.get_squad_data() != state.squad_data: slot.set_squad_data(state.squad_data)
-			elif slot.get_squad_data().get_equipped_item() != state.squad_data.get_equipped_item(): slot.set_squad_data(state.squad_data)
+			if current_phase == GamePhase.BATTLE and slot.get_squad_data() != state.squad_data:
+				slot.set_squad_data(state.squad_data)
+				_sync_dragon_card_art(state, slot)
+			elif slot.get_squad_data().get_equipped_item() != state.squad_data.get_equipped_item():
+				slot.set_squad_data(state.squad_data)
+				_sync_dragon_card_art(state, slot)
 			if current_phase == GamePhase.BATTLE and state.alive: slot.modulate.a = 0.35 if state.is_banished else 1.0 # 放逐卡面透明度；保留占位并提示暂时离场
 			slot.set_target_priority_display_enabled(_show_battle_target_priority)
 			if current_phase == GamePhase.BATTLE:
@@ -7055,10 +7152,38 @@ func _refresh_preparation_effect_preview() -> void:
 		)
 
 
+func _on_fatigue_storm_started() -> void:
+	if current_phase != GamePhase.BATTLE: return
+	_update_battle_timer()
+	_ensure_fatigue_storm_visual(battle_controller.elapsed_seconds)
+	_fatigue_storm_visual.start_damage()
+
+
+func _ensure_fatigue_storm_visual(started_at: float) -> void:
+	if is_instance_valid(_fatigue_storm_visual): return
+	_fatigue_storm_visual = FATIGUE_STORM_VISUAL.new()
+	_fatigue_storm_visual.name = "FatigueStormVisual"
+	battle_effect_layer.add_child(_fatigue_storm_visual)
+	_fatigue_storm_visual.play(battle_effect_layer.size, battle_controller, battle_time_bar, started_at)
+
+
+func _clear_fatigue_storm_visual() -> void:
+	if is_instance_valid(_fatigue_storm_visual):
+		_fatigue_storm_visual.hide()
+		_fatigue_storm_visual.set_process(false)
+		_fatigue_storm_visual.queue_free()
+		_fatigue_storm_visual = null
+	battle_time_bar.set_storm_flash(0.0)
+
+
 func _update_battle_timer() -> void:
 	if is_instance_valid(battle_time_bar) and battle_controller != null:
 		var elapsed := 0.0 if current_phase == GamePhase.PREPARE else battle_controller.elapsed_seconds
-		battle_time_bar.update_time(elapsed, battle_controller.fatigue_start_seconds)
+		var fatigue_at := battle_controller.fatigue_start_seconds
+		battle_time_bar.update_time(elapsed, fatigue_at)
+		var wind_at := fatigue_at - FATIGUE_STORM_VISUAL.LEAD_SECONDS
+		if current_phase == GamePhase.BATTLE and elapsed >= wind_at and elapsed < fatigue_at:
+			_ensure_fatigue_storm_visual(wind_at)
 	if is_instance_valid(enemy_spell_preparation_tray) and battle_controller != null and current_phase in [GamePhase.BATTLE, GamePhase.RESULT]:
 		enemy_spell_preparation_tray.sync_battle_spells(battle_controller.get_spell_display_states(BattleSquadState.Side.ENEMY))
 		spell_preparation_tray.sync_battle_spells(battle_controller.get_spell_display_states(BattleSquadState.Side.PLAYER))
@@ -7629,7 +7754,7 @@ func _animate_battle_squad_departure(
 			_active_battle_departures == 0
 			and _pending_battle_result != BattleController.Result.NONE
 		):
-			_show_battle_result(_pending_battle_result)
+			_present_battle_result(_pending_battle_result)
 		return
 	_completed_battle_departures.append({
 		"state": state,
@@ -7675,7 +7800,7 @@ func _flush_completed_battle_departures() -> void:
 		_active_battle_departures == 0
 		and _pending_battle_result != BattleController.Result.NONE
 	):
-		_show_battle_result(_pending_battle_result)
+		_present_battle_result(_pending_battle_result)
 
 
 func _row_for_battle_key(row_key: StringName) -> BattlefieldRow:
@@ -7693,6 +7818,7 @@ func _row_for_battle_key(row_key: StringName) -> BattlefieldRow:
 
 
 func _on_battle_finished(result: BattleController.Result) -> void:
+	if is_instance_valid(_fatigue_storm_visual): _fatigue_storm_visual.finish()
 	# Controller 信号连接早于采集器；先在结算改写 OwnedCard 前冻结战斗最终状态。
 	if _battle_diagnostic_recorder != null:
 		_battle_diagnostic_recorder.finish(result)
@@ -7701,7 +7827,7 @@ func _on_battle_finished(result: BattleController.Result) -> void:
 	_record_run_diagnostic("battle_finished", {"result": int(result)}, true)
 	_pending_battle_result = result
 	if _active_battle_departures == 0:
-		_show_battle_result(result)
+		_present_battle_result(result)
 
 
 func change_screen(action: Callable, show_loading: bool = false) -> void:
@@ -7712,7 +7838,33 @@ func change_screen(action: Callable, show_loading: bool = false) -> void:
 		action.call()
 
 
+func _present_battle_result(result: BattleController.Result) -> void:
+	_pending_battle_result = BattleController.Result.NONE
+	if is_instance_valid(lineup_workspace) or maze_controller == null:
+		_show_battle_result(result)
+		return
+	if current_phase != GamePhase.BATTLE or is_instance_valid(battle_reward_chest): return
+	# 仍处在未提交的战斗阶段。点击开箱并播完后才执行正式战后结算。
+	battle_speed_bar.hide()
+	battle_reward_chest = BattleRewardChest.new()
+	battle_reward_chest.opened.connect(_show_battle_result.bind(result), CONNECT_ONE_SHOT)
+	add_child(battle_reward_chest)
+	_refresh_enemy_side_trays()
+
+
+func _close_battle_reward_chest() -> void:
+	if not is_instance_valid(battle_reward_chest): return
+	battle_reward_chest.hide()
+	battle_reward_chest.queue_free()
+	battle_reward_chest = null
+
+
 func _show_battle_result(result: BattleController.Result) -> void:
+	_close_battle_reward_chest()
+	if is_instance_valid(lineup_workspace):
+		_pending_battle_result = BattleController.Result.NONE
+		lineup_workspace.trial_finished.emit(result)
+		return
 	var previous_cards := owned_card_collection.get_cards()
 	_viewing_result_battlefield = false
 	var profile_started_usec := Time.get_ticks_usec() if _battle_performance_trace_enabled else 0
@@ -7831,7 +7983,7 @@ func _format_battle_result_summary(
 		for key: String in growth_order:
 			var total := growth_totals[key] as Dictionary
 			var stat_name := (
-				"行动"
+				"攻击力"
 				if total.get("stat") == BattlePermanentGrowthLedger.STAT_BASE_VALUE
 				else ("生命" if total.get("stat") == BattlePermanentGrowthLedger.STAT_MAX_HEALTH else "基础护甲")
 			)
@@ -8429,19 +8581,26 @@ func _show_other_battle_statistics() -> void:
 
 
 func _connect_board_rows() -> void:
-	for row: BattlefieldRow in [front_row, back_row]:
+	for row: BattlefieldRow in _preparation_rows():
+		row.squads_changed.connect(_on_battlefield_squads_changed)
+		row.card_inspection_requested.connect(_on_card_inspection_requested)
+		if row in [enemy_back_row, enemy_front_row] and not is_instance_valid(lineup_workspace):
+			row.set_drag_enabled(false)
+			continue
 		row.stacking_allowed = _can_stack_cards
 		row.board_slot_clicked.connect(_on_board_slot_clicked)
 		row.card_dropped.connect(_on_board_card_dropped)
-		row.squads_changed.connect(_on_battlefield_squads_changed)
-		row.card_inspection_requested.connect(_on_card_inspection_requested)
-		row.card_click_carry_requested.connect(
-			_on_click_carry_requested
-		)
-	for enemy_row: BattlefieldRow in [enemy_back_row, enemy_front_row]:
-		enemy_row.set_drag_enabled(false)
-		enemy_row.squads_changed.connect(_on_battlefield_squads_changed)
-		enemy_row.card_inspection_requested.connect(_on_card_inspection_requested)
+		row.card_click_carry_requested.connect(_on_click_carry_requested)
+
+
+func _preparation_rows() -> Array[BattlefieldRow]:
+	return [front_row, back_row, enemy_front_row, enemy_back_row]
+
+
+func _editable_battlefield_rows() -> Array[BattlefieldRow]:
+	if is_instance_valid(lineup_workspace) and lineup_workspace.editing_enemy():
+		return [enemy_front_row, enemy_back_row]
+	return [front_row, back_row]
 
 
 func record_secret_mission_progress(goal: int, eligible: Array[OwnedCard]) -> void:
@@ -8656,12 +8815,6 @@ func _create_collection_card_slot(
 	card_view.scale = Vector2(collection_card_scale, collection_card_scale)
 	card_view.set_card_data(card_data)
 	card_view.set_owned_card(owned_card)
-	card_view.showing_effect = bool(
-		_collection_effect_display_states.get(
-			_get_collection_effect_state_key(card_data, owned_card),
-			false
-		)
-	)
 	card_view.collection_return_requested.connect(
 		_animate_collection_card_entry
 	)
@@ -8672,9 +8825,6 @@ func _create_collection_card_slot(
 	elif interactive:
 		card_view.card_clicked.connect(_on_collection_card_clicked)
 		card_view.inspection_requested.connect(_on_card_inspection_requested)
-		card_view.effect_display_changed.connect(
-			_on_collection_effect_display_changed.bind(owned_card)
-		)
 		card_view.click_carry_requested.connect(
 			_on_click_carry_requested
 		)
@@ -8690,30 +8840,6 @@ func _create_collection_card_slot(
 
 	slot.add_child(card_view)
 	return slot
-
-
-func _on_collection_effect_display_changed(
-	card_data: CardData,
-	is_showing_effect: bool,
-	owned_card: OwnedCard = null
-) -> void:
-	if card_data == null or card_data.card_type != CardData.CardType.MINION:
-		return
-	var state_key: Variant = _get_collection_effect_state_key(card_data, owned_card)
-	if is_showing_effect:
-		_collection_effect_display_states[state_key] = true
-	else:
-		_collection_effect_display_states.erase(state_key)
-
-
-func _get_collection_effect_state_key(card_data: CardData, owned_card: OwnedCard = null) -> Variant:
-	# 已拥有卡优先使用实例ID，避免相同定义的多张卡共享翻页／描述状态。
-	if owned_card != null and not owned_card.instance_id.is_empty():
-		return owned_card.instance_id
-	# 正式卡使用稳定id；测试或临时卡没有id时退回资源对象本身，避免空id互相串状态。
-	if card_data != null and not card_data.id.is_empty():
-		return card_data.id
-	return card_data
 
 
 func _get_owned_card_for_collection_index(
@@ -8832,6 +8958,7 @@ func can_hover_paused_battle() -> bool:
 		and current_phase == GamePhase.BATTLE
 		and is_visible_in_tree()
 		and not _escape_pause_menu.blocks_gameplay()
+		and not is_instance_valid(battle_reward_chest)
 		and not is_instance_valid(_inspection_overlay)
 		and not is_instance_valid(_toolbox_overlay)
 	)
@@ -9044,13 +9171,13 @@ func _open_card_inspection(card_data: CardData, owned_card: OwnedCard, source_vi
 		_inspection_surface = preload("res://scripts/ui/inspection_card_surface.gd").new() as InspectionCardSurface
 		_inspection_overlay.add_child(_inspection_surface)
 		var padding := InspectionCardSurface.STAT_BREAKDOWN_PADDING if show_stat_breakdown else InspectionCardSurface.PADDING
-		_inspection_surface.setup(_inspection_card_view, _handle_inspection_emblem_drop, _inspection_card_view.get_sticker_help, padding)
+		_inspection_surface.setup(_inspection_card_view, _handle_inspection_emblem_drop, _inspection_card_view.get_inspection_help, padding)
 	else:
 		_inspection_surface = prepared_surface
 		_inspection_surface.reparent(_inspection_overlay)
 		_inspection_surface.set_process(true)
 		_inspection_surface.drop_handler = _handle_inspection_emblem_drop
-		_inspection_surface.sticker_help_handler = _inspection_card_view.get_sticker_help
+		_inspection_surface.sticker_help_handler = _inspection_card_view.get_inspection_help
 		_inspection_surface.mouse_filter = Control.MOUSE_FILTER_STOP
 	if show_stat_breakdown:
 		_inspection_card_view.inspection_stat_progress = 0.0
@@ -9143,21 +9270,6 @@ func _open_card_inspection(card_data: CardData, owned_card: OwnedCard, source_vi
 	_inspection_carry_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_inspection_carry_layer.z_index = 40
 	_inspection_overlay.add_child(_inspection_carry_layer)
-	_inspection_display_mode_button = _make_button(
-		"InspectionDisplayModeButton",
-		"显示描述",
-		INSPECTION_DISPLAY_BUTTON_POSITION,
-		Vector2(140, 28),
-		false
-	)
-	_inspection_display_mode_button.z_index = 80
-	_inspection_display_mode_button.pressed.connect(_toggle_inspection_display_mode)
-	_inspection_display_mode_button.visible = not CardView.TextDisplaySettings.is_popup_mode()
-	_inspection_overlay.add_child(_inspection_display_mode_button)
-	_inspection_overlay.move_child(
-		_inspection_display_mode_button,
-		_inspection_overlay.get_child_count() - 1
-	)
 	_set_inspection_pattern_labels_suppressed(true)
 	if current_phase == GamePhase.BATTLE and is_instance_valid(battle_effect_layer):
 		battle_effect_layer.visible = false
@@ -9178,10 +9290,7 @@ func _update_inspection_effect_box(target_position: Vector2, target_scale: Vecto
 		previous.queue_free()
 	var effect_box: PanelContainer = null
 	var inspection_effect_text := _inspection_card_view._get_instance_effect_text()
-	var popup_mode := CardView.TextDisplaySettings.is_popup_mode()
-	var keyword_text := preload("res://scripts/ui/keyword_text_effect.gd")
-	var keywords := keyword_text.Help.in_text(inspection_effect_text)
-	if _inspection_card_data != null and _inspection_card_view.can_show_effect_popup() and (popup_mode or not keywords.is_empty() or inspection_effect_text.length() > 36):
+	if _inspection_card_data != null and _inspection_card_view.can_show_effect_popup():
 		var popup_style := preload("res://scripts/ui/card_effect_popup.gd")
 		var inspection_panel := popup_style.InspectionPanel.new()
 		inspection_panel.card_title = _inspection_card_data.display_name
@@ -9202,16 +9311,6 @@ func _inspection_effect_box_position(card_position: Vector2, card_scale: Vector2
 	const SIDE_GAP := 24.0 # 正常说明和检视卡之间的空隙，也用于滑出右边界后的停靠距离
 	var right := card_position.x + _inspection_surface.size.x * card_scale.x + SIDE_GAP
 	return Vector2(_inspection_overlay.size.x + SIDE_GAP if _inspection_library_expanded else right, INSPECTION_EFFECT_BOX_TOP)
-
-
-func _toggle_inspection_display_mode() -> void:
-	if not is_instance_valid(_inspection_card_view):
-		return
-	_inspection_card_view.toggle_effect_display()
-	if is_instance_valid(_inspection_display_mode_button):
-		_inspection_display_mode_button.text = (
-			"显示符文" if _inspection_card_view.showing_effect else "显示描述"
-		)
 
 
 func _finish_inspection_library_open() -> void:
@@ -9492,7 +9591,6 @@ func _finish_card_inspection_close(preserve_pack_sequence: bool = false) -> void
 	_inspection_owned_card = null
 	_inspection_card_data = null
 	_inspection_dim = null
-	_inspection_display_mode_button = null
 	_inspection_library_toggle = null
 	_inspection_library_expanded = false
 	_inspection_has_library_toolbox = false
@@ -9506,7 +9604,7 @@ func _finish_card_inspection_close(preserve_pack_sequence: bool = false) -> void
 	_inspection_closing = false
 	_refresh_drag_availability()
 	if maze_controller != null:
-		maze_controller.on_intro_inspection_closed()
+		maze_controller.on_card_inspection_closed()
 		maze_controller.show_task_hint.call_deferred()
 
 
@@ -10443,7 +10541,7 @@ func _on_click_carry_requested(
 		card_view.clear_pointer_hover_feedback()
 	# 点击携带不会触发 Godot 的原生 DRAG_BEGIN；在这里主动完成与
 	# 原生拖拽相同的战场悬停清理，避免上一张卡保持鼠标指向状态。
-	for row: BattlefieldRow in [front_row, back_row]:
+	for row: BattlefieldRow in _editable_battlefield_rows():
 		row.reset_all_hover_feedback()
 	_click_carry_data = drag_data.duplicate()
 	_set_resource_trays_carry_active(true)
@@ -10712,12 +10810,12 @@ func _commit_click_carry(pointer_global_position: Vector2) -> void:
 		return
 	var resource_tray := target.get("resource_tray") as ResourcePreparationTray
 	if resource_tray != null and bool(target.get("accepted", false)):
-		committed = _commit_resource_preparation_drop(_click_carry_data, target.get("resource_resolution", {}) as Dictionary)
+		committed = _commit_resource_preparation_drop(_click_carry_data, target.get("resource_resolution", {}) as Dictionary, resource_tray.side)
 	elif bool(target.get("spell_preparation", false)):
 		if bool(target.get("accepted", false)):
 			committed = _on_spell_preparation_drop_requested(
 				_click_carry_data,
-				int(spell_preparation_tray.call(
+				int(_editable_spell_tray().call(
 					"insertion_index_for_global_position",
 					pointer_global_position,
 					_click_carry_data
@@ -10753,8 +10851,8 @@ func _finish_click_carry(committed: bool) -> void:
 	_end_rune_scrape_stroke()
 	_click_carry_data = {}
 	_set_resource_trays_carry_active(false)
-	if drag_data.get("source_type") == &"spell_preparation" and is_instance_valid(spell_preparation_tray):
-		spell_preparation_tray.end_card_carry()
+	if drag_data.get("source_type") == &"spell_preparation" and is_instance_valid(_editable_spell_tray()):
+		_editable_spell_tray().end_card_carry()
 	var is_inspection_item := _is_inspection_item_drag(drag_data)
 	var should_return_failed_indicator: bool = (
 		not committed
@@ -10776,7 +10874,7 @@ func _finish_click_carry(committed: bool) -> void:
 		_update_inspection_fusion_feedback({})
 	if is_instance_valid(_inspection_surface):
 		_inspection_surface.clear_drop_preview()
-	for row: BattlefieldRow in [front_row, back_row]:
+	for row: BattlefieldRow in _editable_battlefield_rows():
 		row.stop_stack_target_feedback()
 
 	var inspection_return_center := Vector2.INF
@@ -10849,18 +10947,18 @@ func _finish_click_carry(committed: bool) -> void:
 
 
 func _clear_click_drop_feedback(clear_stack_feedback: bool = true) -> void:
-	for row: BattlefieldRow in [front_row, back_row]:
+	for row: BattlefieldRow in _editable_battlefield_rows():
 		row.clear_drop_preview(clear_stack_feedback)
 	collection_drop_zone.clear_drop_preview()
-	if is_instance_valid(spell_preparation_tray):
-		spell_preparation_tray.call("_clear_insertion_preview")
+	if is_instance_valid(_editable_spell_tray()):
+		_editable_spell_tray().call("_clear_insertion_preview")
 
 
 func _find_board_row_at(
 	pointer_global_position: Vector2
 ) -> BattlefieldRow:
 	if _is_card_service_active(): return null
-	for row: BattlefieldRow in [front_row, back_row]:
+	for row: BattlefieldRow in _editable_battlefield_rows():
 		var local_position := _to_row_drop_position(
 			row,
 			pointer_global_position
@@ -10927,8 +11025,9 @@ func _on_collection_card_dropped(
 		return
 	if drag_data.get("source_type") == &"resource_preparation":
 		var owned_resource := drag_data.get("owned_card") as OwnedCard
-		if owned_resource != null and not resource_board_state.is_level_resource("player", String(owned_resource.instance_id)):
-			resource_board_state.deployments["player"].erase(String(owned_resource.instance_id))
+		var side: String = drag_data.source_tray.side if is_instance_valid(drag_data.get("source_tray")) else "player"
+		if owned_resource != null and not resource_board_state.is_level_resource(side, String(owned_resource.instance_id)):
+			resource_board_state.deployments[side].erase(String(owned_resource.instance_id))
 			_build_collection_cards()
 			_refresh_resource_preparation_trays()
 			play_area_label.text = "已移除资源" if is_instance_valid(lineup_workspace) else "资源已从资源板收回收藏"
@@ -10936,8 +11035,8 @@ func _on_collection_card_dropped(
 	if drag_data.get("source_type") == &"spell_preparation":
 		var prepared_spell := drag_data.get("owned_card") as OwnedCard
 		if prepared_spell != null:
-			spell_preparation_tray.clear_hover_card()
-			prepared_spell_instance_ids.erase(prepared_spell.instance_id)
+			_editable_spell_tray().clear_hover_card()
+			_editable_spell_ids().erase(prepared_spell.instance_id)
 			_refresh_spell_preparation_tray()
 			_build_collection_cards()
 			play_area_label.text = "已移除法术" if is_instance_valid(lineup_workspace) else "法术已从准备栏取回收藏"
@@ -11053,6 +11152,7 @@ func _equip_item_on_squad(
 	_record_equipment_drop_profile_section(&"refresh_drag_availability")
 	_on_battlefield_squads_changed()
 	_record_equipment_drop_profile_section(&"battlefield_changed_callback")
+	if maze_controller != null and source_slot == null: maze_controller.on_equipment_attached()
 	return true
 
 
@@ -11238,7 +11338,7 @@ func _unequip_indicator_to_collection(
 	if (
 		not is_instance_valid(source_row)
 		or not is_instance_valid(source_slot)
-		or source_row not in [front_row, back_row]
+		or source_row not in _editable_battlefield_rows()
 		or source_row.get_slot_index(source_slot) < 0
 		or owned_item == null
 	):
@@ -11779,10 +11879,17 @@ func _refresh_drag_availability() -> void:
 		player_resource_tray.set_drop_enabled(deployment_enabled)
 	if emblem_library != null:
 		emblem_library.set_drag_enabled(_inspection_tools_enabled() or (is_instance_valid(_toolbox_overlay) and not _toolbox_closing and not is_instance_valid(_toolbox_tween)))
-	for row: BattlefieldRow in [front_row, back_row]:
+	if is_instance_valid(lineup_workspace):
+		enemy_spell_preparation_tray.set_drop_enabled(deployment_enabled and lineup_workspace.editing_enemy())
+		spell_preparation_tray.set_drop_enabled(deployment_enabled and not lineup_workspace.editing_enemy())
+		enemy_resource_tray.set_drop_enabled(deployment_enabled and lineup_workspace.editing_enemy())
+		player_resource_tray.set_drop_enabled(deployment_enabled and not lineup_workspace.editing_enemy())
+	var editable_rows := _editable_battlefield_rows()
+	var rows := _preparation_rows() if is_instance_valid(lineup_workspace) else editable_rows
+	for row: BattlefieldRow in rows:
 		for slot: BoardSlot in row.get_squads(): slot.set_service_ghosts(service_ids)
-		row.set_drag_enabled(drag_enabled)
-		row.set_drop_enabled(deployment_enabled)
+		row.set_drag_enabled(drag_enabled and row in editable_rows)
+		row.set_drop_enabled(deployment_enabled and row in editable_rows)
 
 	for collection_slot: Control in _get_collection_card_slots():
 		var is_deployed_ghost := bool(
@@ -11902,12 +12009,19 @@ func _sync_battle_formation_positions() -> void:
 	ordered.sort_custom(func(a: BattleSquadState, b: BattleSquadState) -> bool: return a.formation_index < b.formation_index)
 	var rows: Array[BattlefieldRow] = [front_row, back_row, enemy_front_row, enemy_back_row]
 	var changed_rows: Dictionary = {}
+	var destination_indices: Dictionary[BattleSquadState, int] = {}
+	var row_counts: Dictionary[BattlefieldRow, int] = {}
 	for state: BattleSquadState in ordered:
-		if not state.alive: continue
+		if not state.alive and not state.is_repairing: continue
 		var slot := _battle_state_slots.get(state) as BoardSlot
 		var row := _row_for_battle_key(state.row_key)
 		if not is_instance_valid(slot) or row == null: continue
-		if slot.get_parent() != row.squad_row or row.get_slot_index(slot) != state.formation_index:
+		_sync_dragon_card_art(state, slot)
+		# 逻辑编号可能来自带空位的地龙槽，卡面树始终采用当前可见顺序。
+		var index: int = row_counts.get(row, 0)
+		row_counts[row] = index + 1
+		destination_indices[state] = index
+		if slot.get_parent() != row.squad_row or row.get_slot_index(slot) != index:
 			changed_rows[row] = true
 			for previous_row: BattlefieldRow in rows:
 				if slot.get_parent() == previous_row.squad_row: changed_rows[previous_row] = true
@@ -11916,13 +12030,13 @@ func _sync_battle_formation_positions() -> void:
 	var previous_positions: Dictionary = {}
 	for row: BattlefieldRow in changed_rows:
 		previous_positions.merge(row._capture_visible_slot_positions())
-	for state: BattleSquadState in ordered:
-		if not state.alive: continue
+	for state: BattleSquadState in destination_indices:
 		var slot := _battle_state_slots.get(state) as BoardSlot
 		var row := _row_for_battle_key(state.row_key)
-		if not is_instance_valid(slot) or row == null: continue
 		if slot.get_parent() != row.squad_row: slot.reparent(row.squad_row)
-		row.move_squad_slot(slot, state.formation_index, false)
+	for state: BattleSquadState in destination_indices:
+		var slot := _battle_state_slots.get(state) as BoardSlot
+		_row_for_battle_key(state.row_key).move_squad_slot(slot, destination_indices[state], false)
 	# 复用排节点已有的动画事务，同帧多次换位保留最早的视觉起点。
 	for row: BattlefieldRow in changed_rows:
 		row._animate_layout_next_frame(previous_positions)
@@ -11937,6 +12051,7 @@ func _bind_profile_collection() -> void:
 		owned_card_collection.card_removing.connect(_on_profile_card_removing)
 	owned_card_collection.recruiting_hero = profile_progress.run.hero
 	owned_card_collection.exclude_resource_related_cards = is_smith_tutorial()
+	owned_card_collection.exclude_spell_cards = is_smith_tutorial()
 	owned_card_collection.enabled_acquisition_packs = profile_progress.run.get("enabled_unlocks", {}).get("packs", []).duplicate() if short_maze_enabled else []
 	if maze_controller != null:
 		var event: Dictionary = maze_controller.run.selected_path
@@ -12018,6 +12133,7 @@ func finish_maze_run(outcome: String = "") -> bool:
 		run.step = previous_step
 		play_area_label.text = "局后结算保存失败，已回退；请重试结束本局。"
 		return false
+	_close_battle_reward_chest()
 	_close_escape_pause_menu()
 	profile_stage_changed.emit()
 	return true

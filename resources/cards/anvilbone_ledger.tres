@@ -21,4 +21,4 @@ background_overframe_offsets = Dictionary[int, Vector2i]({
 })
 art_texture = ExtResource("2_art")
 art_offset = Vector2i(1, 3)
-effect_text = "获胜且存活后永久数值+1、生命+2。遗愿：击杀者受到的下3次行动伤害翻倍。"
+effect_text = "获胜且存活后永久攻击力+1、生命+2。遗愿：击杀者受到的下3次行动伤害翻倍。"

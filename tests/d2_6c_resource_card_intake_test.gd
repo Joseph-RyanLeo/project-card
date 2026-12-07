@@ -3,7 +3,7 @@ extends SceneTree
 ## D2-6C 提前接入的资源卡资料检查；只验证 CardData 字段与原文，不执行开采结算。
 
 const EXPECTED_RESOURCES := {
-	&"fire_element_shard": {"name": "火元素碎晶", "rarity": CardData.Rarity.II, "health": 2, "type": CardData.ResourceType.MINERAL, "text": "收获：数值永久+1。"},
+	&"fire_element_shard": {"name": "火元素碎晶", "rarity": CardData.Rarity.II, "health": 2, "type": CardData.ResourceType.MINERAL, "text": "收获：永久攻击力+1。"},
 	&"light_element_shard": {"name": "光元素碎晶", "rarity": CardData.Rarity.II, "health": 2, "type": CardData.ResourceType.MINERAL, "text": "收获：2金币。"},
 	&"dark_element_shard": {"name": "暗元素碎晶", "rarity": CardData.Rarity.II, "health": 2, "type": CardData.ResourceType.MINERAL, "text": "收获：永久治疗一处伤势。"},
 	&"water_element_shard": {"name": "水元素碎晶", "rarity": CardData.Rarity.II, "health": 2, "type": CardData.ResourceType.MINERAL, "text": "收获：生命永久+2。"},

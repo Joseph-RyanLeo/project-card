@@ -16,7 +16,7 @@ const RUNE_TEACHING_IDS := {
 	RunePatternResult.PatternType.FIVE_OF_A_KIND: "five_of_a_kind",
 	RunePatternResult.PatternType.STRAIGHT: "straight",
 }
-const RETIRED_TEACHING_KEYS := ["tutorial:step:event_choice", "tutorial:step:squad_patterns"]
+const RETIRED_TEACHING_KEYS := ["tutorial:step:event_choice", "tutorial:step:squad_patterns", "tutorial:step:formation"]
 static var _tasks: Dictionary = {}
 static var _tutorial_hints: Dictionary = {}
 static var _rune_teaching: Dictionary = {}
@@ -24,7 +24,14 @@ static var _rune_teaching: Dictionary = {}
 static func tutorial_hint(id: String) -> Dictionary:
 	if _tutorial_hints.is_empty():
 		_tutorial_hints = JSON.parse_string(FileAccess.get_file_as_string("res://data/tasks/tutorial_hints.json"))
-	return _tutorial_hints.get(id, {}).duplicate(true)
+	var hint: Dictionary = _tutorial_hints.get(id, {}).duplicate(true)
+	if hint.has("callouts"):
+		# 教学回看使用同一份分组正文，操作提示只在对局里显示。
+		var sections := PackedStringArray()
+		for item: Dictionary in hint.callouts:
+			sections.append("%s\n%s" % [item.title, item.instruction])
+		hint["instruction"] = "\n\n".join(sections)
+	return hint
 
 
 static func teaching_archive(hint: Dictionary) -> String:
@@ -61,6 +68,7 @@ static func story_key(task: String, day: int, chapter: String) -> String:
 
 static func teaching_hint(key: String) -> Dictionary:
 	if key.begins_with("tutorial:step:"): return tutorial_hint(key.trim_prefix("tutorial:step:"))
+	if key.begins_with("supply_first:spell_"): return tutorial_hint(key.trim_prefix("supply_first:"))
 	if key.begins_with(RUNE_TEACHING_PREFIX):
 		if _rune_teaching.is_empty():
 			_rune_teaching = JSON.parse_string(FileAccess.get_file_as_string(RUNE_TEACHING_PATH))
@@ -89,7 +97,7 @@ static func legacy_teaching_keys(key: String) -> Array:
 	if parts[0] == "supply_first" and parts[3] == "day": return ["supply_first:emblems"]
 	if parts[0] != "tutorial": return []
 	if parts[3] == "supplies": return ["tutorial:step:supplies"]
-	var days := {"1": ["event_revealed", "event_reward", "shop_route", "shop_entered", "deploy", "battle_ready", "first_victory"], "2": ["smith", "scraper_inspection", "formation"], "3": ["squad_intro", "squad_formed"], "4": ["attack_intro", "attack_observed"]}
+	var days := {"1": ["event_revealed", "event_reward", "shop_entered", "deploy", "battle_ready", "first_victory"], "2": ["smith", "scraper_inspection"], "3": ["squad_intro", "squad_formed"], "4": ["attack_intro", "attack_observed"]}
 	return days.get(parts[1], []).map(func(id: String): return "tutorial:step:" + id)
 
 

@@ -1,5 +1,8 @@
 shader_type canvas_item;
 render_mode unshaded;
+
+#include "res://shaders/card_projection.gdshaderinc"
+
 uniform vec4 canvas_region = vec4(0.0, 0.0, 1280.0, 720.0);
 uniform vec4 spotlight = vec4(1120.0, 590.0, 120.0, 140.0); // 亮圈中心与横纵半径，覆盖英雄和气泡
 uniform float soft_inner = 0.70; // 中央保持原亮度的范围
@@ -15,6 +18,8 @@ uniform int focus_region_count = 0;
 uniform float focus_breath = 0.0;
 uniform float focus_glow_gain = 1.0; // 单独高亮目标时补足原本由暗幕提供的对比
 uniform bool use_silhouette = false;
+uniform bool projected_focus = false;
+uniform vec2 projection_force = vec2(0.0);
 uniform sampler2D focus_texture : filter_linear, repeat_disable;
 uniform vec4 focus_region = vec4(0.0, 0.0, 1.0, 1.0); // 英雄当前帧在图集中的归一化区域
 uniform vec2 focus_texture_pixel = vec2(1.0);
@@ -50,7 +55,15 @@ void fragment() {
 	if (focus_enabled) {
 		vec2 half_size = focus_rect.zw * 0.5;
 		vec2 center_delta = abs(point - focus_rect.xy - half_size) - half_size;
-		if (use_silhouette) {
+		if (projected_focus) {
+			vec2 local = (focus_local_vector(point) + canvas_to_focus_origin) / focus_sprite_size;
+			vec2 uv = card_projected_sample(local, card_inverse_rotation(projection_force, 10.0));
+			float keep = texture(focus_texture, uv).a * inside_focus_sprite(uv);
+			for (int index = 0; index < focus_region_count; index++) {
+				keep = max(keep, 1.0 - smoothstep(0.0, 3.0, focus_edge(point, focus_regions[index])));
+			}
+			dim *= 1.0 - keep;
+		} else if (use_silhouette) {
 			if (max(center_delta.x, center_delta.y) < GLOW_RADIUS) {
 				vec2 local = (focus_local_vector(point) + canvas_to_focus_origin) / focus_sprite_size;
 				vec2 sprite_uv = focus_region.xy + local * focus_region.zw;

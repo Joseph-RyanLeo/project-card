@@ -12,6 +12,7 @@ signal click_carry_requested(data: Dictionary, pointer_global_position: Vector2)
 signal card_inspection_requested(card_view: CardView, card_data: CardData, owned_card: OwnedCard)
 
 const StatusIndicatorStyle = preload("res://scripts/ui/status_indicator_style.gd")
+const CrystalDragonMovementVisual = preload("res://scripts/battle/crystal_dragon_movement_visual.gd")
 const CardSlotLayout = preload("res://scripts/data/card_slot_layout.gd")
 const CARD_VIEW_SCENE: PackedScene = preload("res://scenes/ui/CardView.tscn")
 const OwnedCard = preload("res://scripts/data/owned_card.gd")
@@ -50,6 +51,9 @@ const STACK_TARGET_ROTATION_CYCLE_DURATION: float = 0.2 # 合法叠卡目标完�
 const SQUAD_SHADOW_OFFSET := Vector2(5.0, 7.0) # 小队整体阴影相对小队的偏移
 const SQUAD_SHADOW_COLOR := Color(0.0, 0.0, 0.0, 0.34) # 小队整体反馈阴影的颜色与透明度
 const LAYOUT_TWEEN_DURATION: float = 0.15 # 小队随行布局让位、恢复和飞入的动画时长（秒）
+const CRYSTAL_TRAIL_HEIGHT := 103.0 # 晶屑从立绘下沿散开
+const CRYSTAL_TRAIL_DURATION := 0.32 # 卡面到位后晶屑仍短暂可见的总时长（秒）
+const CRYSTAL_MINIMUM_MOVEMENT := 2.0 # 小于此距离的排版微调不出现晶屑
 const PATTERN_LABEL_SIZE := Vector2(64.0, 14.0) # 小队牌型名称标签的固定显示尺寸
 const PATTERN_LABEL_TOP: float = 136.0 # 牌型标签顶边相对卡牌顶边的像素位置
 const REAL_PATTERN_COLOR := Color(1.0, 0.91, 0.58, 1.0) # 真实牌型名称使用的文字颜色
@@ -131,6 +135,8 @@ var _battle_result_defeated: bool = false
 var _battle_result_action_type: CardData.ActionType = CardData.ActionType.MELEE
 var _equipment_indicators: Dictionary = {}
 var _celestial_views: Dictionary = {}
+var _crystal_movement_enabled := false
+var _crystal_movement_visual: Node2D
 
 @onready var stack_feedback_layer: Control = %StackFeedbackLayer
 @onready var squad_lift_layer: Control = %SquadLiftLayer
@@ -248,8 +254,6 @@ func set_battle_status(
 	_target_priority_weight = target_weight
 	for card_view: CardView in get_card_views():
 		card_view.set_battle_stat_baselines(stat_baselines)
-		if not card_view.card_data.front_effect_text.is_empty() or not card_view.card_data.back_effect_text.is_empty():
-			card_view.refresh_effect_text()
 		card_view.set_battle_target_weight_display_enabled(_show_target_priority)
 		var masked_indices: Array[int] = []
 		masked_indices.assign(masked_runes_by_card.get(card_view.card_data, []))
@@ -320,6 +324,7 @@ func _refresh_target_priority_badge() -> void:
 func clear_battle_status(clear_result_statistics: bool = false) -> void:
 	if not is_node_ready():
 		return
+	set_crystal_movement_enabled(false)
 	if clear_result_statistics:
 		clear_battle_result_statistics(false)
 	battle_status_label.visible = false
@@ -329,6 +334,7 @@ func clear_battle_status(clear_result_statistics: bool = false) -> void:
 	_target_priority_weight = -1
 	target_priority_badge.visible = false
 	for card_view: CardView in get_card_views():
+		card_view.set_art_mirrored(false)
 		card_view.clear_battle_masked_runes()
 		card_view.set_battle_stat_baselines(CardView.NO_STAT_BASELINES)
 		card_view.clear_battle_rune_element_overrides()
@@ -709,7 +715,7 @@ func get_card_views() -> Array[CardView]:
 
 
 func can_show_card_effect_on_hover(card_view: CardView) -> bool:
-	# 只有当前 SquadData 中实际显示、可接收鼠标的实体 CardView 才可自动翻到效果面。
+	# 只有当前 SquadData 中实际显示、可接收鼠标的实体 CardView 才能弹出说明。
 	# 鼠标进入事件由 Control 的最终命中测试产生，因此堆叠中被遮挡的卡不会抢悬停。
 	if (
 		card_view == null
@@ -851,6 +857,16 @@ func animate_from_global_position(
 		.affine_inverse()
 		* previous_global_position
 	)
+	if _crystal_movement_enabled and card_visual_layer.position.length() >= CRYSTAL_MINIMUM_MOVEMENT:
+		if is_instance_valid(_crystal_movement_visual):
+			_crystal_movement_visual.queue_free()
+		var crystal_trail := CrystalDragonMovementVisual.new()
+		crystal_trail.name = "CrystalDragonMovement"
+		crystal_trail.position = Vector2(custom_minimum_size.x * 0.5, CRYSTAL_TRAIL_HEIGHT)
+		crystal_trail.z_index = 24 # 掠光在卡面上方可见
+		card_visual_layer.add_child(crystal_trail)
+		crystal_trail.play(-card_visual_layer.position, CRYSTAL_TRAIL_DURATION)
+		_crystal_movement_visual = crystal_trail
 	_layout_tween = create_tween()
 	_layout_tween.set_trans(Tween.TRANS_QUAD)
 	_layout_tween.set_ease(Tween.EASE_OUT)
@@ -863,6 +879,13 @@ func animate_from_global_position(
 	if keep_origin_ghost:
 		_layout_tween.finished.connect(func():
 			for view: CardView in get_card_views(): view.clear_return_ghost())
+
+
+func set_crystal_movement_enabled(enabled: bool) -> void:
+	_crystal_movement_enabled = enabled
+	if not enabled and is_instance_valid(_crystal_movement_visual):
+		_crystal_movement_visual.queue_free()
+		_crystal_movement_visual = null
 
 
 func is_layout_animating() -> bool:
@@ -971,7 +994,6 @@ func _refresh() -> void:
 		card_view.set_attribute_source_state(
 			card_data == display_data.get_action_source(),
 			card_data == display_data.get_vitals_source(),
-			card_data == display_data.get_effect_source(),
 			INACTIVE_ATTRIBUTE_ALPHA
 		)
 		card_view.configure_drag_source(_drag_enabled and not _is_service_ghost(card_data), &"board", _source_row, self)
@@ -1380,7 +1402,6 @@ func _ensure_stack_target_snapshots() -> void:
 		snapshot_card.set_card_data(card_data)
 		snapshot_card.set_owned_card(data.get_owned_card(card_data))
 		if live_card != null:
-			snapshot_card.showing_effect = live_card.showing_effect
 			snapshot_card.copy_runtime_display_state_from(live_card)
 		snapshot_card.set_rune_pattern_highlights(
 			_get_card_highlight_indices(highlighted_runes_by_card, card_data),
@@ -1401,7 +1422,6 @@ func _ensure_stack_target_snapshots() -> void:
 		snapshot_card.set_attribute_source_state(
 			card_data == data.get_action_source(),
 			card_data == data.get_vitals_source(),
-			card_data == data.get_effect_source(),
 			INACTIVE_ATTRIBUTE_ALPHA
 		)
 		snapshot_card.modulate.a = _get_card_preview_alpha(card_data)

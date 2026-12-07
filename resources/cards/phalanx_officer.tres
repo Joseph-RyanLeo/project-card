@@ -25,4 +25,4 @@ art_offset = Vector2i(9, 17)
 art_finish_offsets = Dictionary[StringName, Vector2i]({
 &"overframe": Vector2i(9, 8)
 })
-effect_text = "组成小队时：相邻小队每次行动的数值+1d4。"
+effect_text = "组成小队时：相邻小队每次行动的攻击力+1d4。"

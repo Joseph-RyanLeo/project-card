@@ -155,7 +155,7 @@ func _test_element_and_amulet() -> void:
 	c.twisted_vein.fatigue_next[element] = {"next_time": 1.0, "paused_at": -1.0}
 	c.advance_time(1.0)
 	check(fatigue == 1 and is_equal_approx(element.current_health, hp - 0.5), "后排元素疲劳减益精确扣0.5生命")
-	c.elapsed_seconds = 30.0
+	c.elapsed_seconds = c.fatigue_start_seconds
 	var storms := c._prepare_fatigue_events(c.get_all_states())
 	for event: BattleEffectEvent in storms:
 		if event.target == element: check(is_equal_approx(event.exact_amount, 0.5), "后排元素疲劳风暴也减半")
@@ -287,7 +287,7 @@ func _test_ui() -> void:
 	await process_frame
 	await process_frame
 	var live := carrier_slot.get_card_views()[0]
-	check(live._get_instance_effect_text() == live.card_data.back_effect_text and live.effect_text_label.text == live.card_data.back_effect_text, "战斗换排立即更新卡面文本")
+	check(live.get_effect_popup_text() == live.card_data.back_effect_text, "战斗换排立即更新弹窗文本")
 	indicator._clear_hover_card(true)
 	indicator._on_mouse_entered()
 	check(indicator._hover_card._get_instance_effect_text() == item.card_data.back_effect_text, "战斗换排装备弹窗使用新排而非旧拖拽配置")

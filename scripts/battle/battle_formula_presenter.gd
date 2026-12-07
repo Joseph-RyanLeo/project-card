@@ -10,16 +10,18 @@ static func format_popup(formula: BattleFormulaData, event: BattleEffectEvent = 
 	var lines: Array[String] = ["实际生效 %s 点%s" % [BattleLogEntry.format_number(actual_integer), effect_name]]
 	var displayed_base := formula.base_value
 	for term: Dictionary in formula.additive_terms:
-		if String(term.get("name", "")) == "效果数值修正":
+		if String(term.get("name", "")) == "效果攻击力修正":
 			displayed_base += float(term.get("value", 0.0))
-	lines.append("基础数值  %s" % BattleLogEntry.format_number(displayed_base))
+	# 有牌型来源的是以卡牌攻击力为起点的公式。固定伤害和其他独立效果使用自身基数。
+	var base_label := "效果基数" if formula.pattern_multiplier_sources.is_empty() else "基础攻击力"
+	lines.append("%s  %s" % [base_label, BattleLogEntry.format_number(displayed_base)])
 	_append_brief_sources(lines, formula.base_value_sources)
 	_append_brief_sources(lines, formula.action_value_modifier_sources)
 	var reinforcement := _term_value(formula, "强化")
 	if not is_zero_approx(reinforcement):
 		lines.append("强化  %s" % _signed_number(reinforcement))
 		_append_brief_sources(lines, formula.reinforcement_modifier_sources)
-	var immediate_delta := _term_value(formula, "即时行动数值修正")
+	var immediate_delta := _term_value(formula, "即时攻击力修正")
 	if not is_zero_approx(immediate_delta):
 		var source_name := String(formula.immediate_action_source.get("source_card_name", "本次行动"))
 		lines.append("%s  %s" % [source_name, _signed_number(immediate_delta)])

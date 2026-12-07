@@ -67,7 +67,7 @@ func _hint(key: String, seconds: float = 2.5) -> Control:
 
 
 func _run() -> void:
-	create_timer(45).timeout.connect(func(): push_error("第四批教程回归超时"); quit(1))
+	create_timer(75).timeout.connect(func(): push_error("第四批教程回归超时"); quit(1))
 	shell = DISPLAY.instantiate()
 	viewport = shell.get_node("RenderContainer/InternalViewport")
 	main = viewport.get_node("DesignCanvas/Main")
@@ -78,14 +78,24 @@ func _run() -> void:
 	maze.new_run(501)
 	check(maze.choose_talent("sentry_guard"), "建立测试前的原对局")
 	main.run_reward_state.gold = 76
+	var shop_offer := {"offer_id": "restore_example", "kind": "single_card", "price": 4, "card_id": "militia", "hidden": false, "instance_seed": "501"}
+	main.ordinary_shop_service.offers.append(shop_offer)
 	check(main.save_run_to_path(SAVE_PATH) == OK and main.save_run_to_path(SAVE_PATH) == OK, "保存原对局及其备份")
 	var original := FileAccess.get_file_as_string(SAVE_PATH)
 	var backup := FileAccess.get_file_as_string(SAVE_PATH + ".bak")
 	var original_id: String = main.profile_progress.run.id
 	await _test_trial()
+	await _test_trial_spell()
 	var session: RefCounted = main._developer_event_test
+	if session.is_active():
+		var temporary := load("res://resources/cards/militia.tres").duplicate() as CardData
+		temporary.rarity = CardData.Rarity.IV
+		main.owned_card_collection.create_card(temporary)
+		var runtime_card: CardData = main._build_card_definition_registry()[&"militia"]
+		check(runtime_card.rarity == CardData.Rarity.IV, "测试局能产生与原商店同编号的临时卡牌定义")
 	if session.is_active(): check(session.stop().is_empty(), "退出测试并恢复原局")
 	check(main.profile_progress.run.id == original_id and main.run_reward_state.gold == 76 and main.run_save_path == SAVE_PATH, "退出后恢复原本任务、金币与保存位置")
+	check(main.ordinary_shop_service.offers.any(func(offer: Dictionary): return offer.get("offer_id") == "restore_example" and int(offer.price) == 4), "退出时按正式资源校验并完整恢复原商店报价")
 	check(FileAccess.get_file_as_string(SAVE_PATH) == original and FileAccess.get_file_as_string(SAVE_PATH + ".bak") == backup, "测试过程未改写原存档或备份")
 	await _test_squad_teaching()
 	if session.is_active(): check(session.stop().is_empty(), "结束教程重玩并恢复对局")
@@ -196,6 +206,46 @@ func _test_trial() -> void:
 	check(await _until(func(): return main.profile_progress.profile.tutorial.read_hints.has("supply_first:emblems")), "完成进度以试用纹章真实附着为准")
 
 
+func _test_trial_spell() -> void:
+	main._close_card_inspection(true)
+	# 用第一场战斗已结算的状态测试第二天，保留正式的开日、存档、事件与开包入口。
+	maze.run.step = maze.RunState.Step.BATTLE_ACTIVE
+	maze.run.round_index = 3
+	maze.run.paths.clear()
+	if not check(maze.run.settle_battle(true) and maze.run.continue_after_battle(), "首战结算后进入第二天"): return
+	maze._begin_day()
+	maze.refresh()
+	if not check(maze.run.paths.size() == 3 and maze.run.paths.all(func(path: Dictionary): return path.path_id.begins_with("supply_first_fortuna_")), "补给先行第二天首轮固定福尔图纳的馈赠"): return
+	if not check(maze.select_path(maze.run.paths[0].path_id) and maze.choose_story_option(0), "正式事件能选择固定奖励"): return
+	if not check(maze.complete_event() and main.profile_progress.run.supplies.size() == 1, "完成事件只发一个补给包"): return
+	if not check(main.load_run_from_path(main.run_save_path), "领取卡包后可读回带固定牌序的奖励存档"): return
+	if not check(maze.open_task_supply(), "走任务补给入口打开固定卡包"): return
+	var opening: CardPackOpening = main._card_pack_opening
+	if not check(is_instance_valid(opening) and opening.cards.size() == 3 and opening.cards.back().card_data.id == &"return_to_battlefield", "最后一张为重返战场"): return
+	var lesson_id: StringName = opening.cards.back().instance_id
+	if not check(await _until(func(): return opening.phase == opening.Phase.SEALED), "包装进入待撕状态"): return
+	opening.auto_tear()
+	for index: int in 3:
+		if not check(await _until(func(): return opening.phase == opening.Phase.INSPECTING and opening.current_index == index, 4.0), "按原顺序看第%d张牌" % (index + 1)): return
+		check(main.get_node_or_null("TaskHint") == null, "开包中的检视不提前播放法术教学")
+		opening.collect_current()
+	check(is_instance_valid(main._card_acquisition), "最后一张接入正式入藏动画")
+	var inspect_key := "supply_first:spell_inspect"
+	var inspection := await _hint(inspect_key, 6.0)
+	if not check(inspection != null and not is_instance_valid(main._card_acquisition), "法术真正入藏后才提示右键检视"): return
+	var owned: OwnedCard = main.owned_card_collection.get_by_instance_id(lesson_id)
+	var slot: Control = main._find_collection_slot_for_owned_card(owned)
+	if not check(slot != null, "高亮和检视都引用获赠的法术实例"): return
+	await _click(slot, MOUSE_BUTTON_RIGHT)
+	if not check(await _hint("supply_first:spell_card", 4.0) != null, "右键目标牌后才介绍卡面和法术类别"): return
+	await _input_at(Vector2(630, 350), MOUSE_BUTTON_RIGHT)
+	if not check(await _hint("supply_first:spell_prepare", 4.0) != null, "退出检视后显示拖动准备提示"): return
+	check(main._on_spell_preparation_drop_requested({"owned_card": owned, "source_type": &"collection"}, 0), "通过正式落槽入口准备教学法术")
+	var finished_key := "supply_first:spell_prepare"
+	check(await _until(func(): return main.profile_progress.run.read_story_nodes.has(finished_key)), "仅实际准备后标记教学完成")
+	check(main.load_run_from_path(main.run_save_path) and main.prepared_spell_instance_ids.has(lesson_id) and main.profile_progress.run.read_story_nodes.has(finished_key), "读档保留法术槽和教学完成状态")
+
+
 func _test_squad_teaching() -> void:
 	var session: RefCounted = main._developer_event_test
 	if not check(session.start_task("tutorial").is_empty() and main.is_smith_tutorial(), "在已完成过任务的环境也能进入隔离教程"): return
@@ -216,6 +266,21 @@ func _test_squad_teaching() -> void:
 	if not check(is_instance_valid(main._card_pack_opening), "能实际点开悬空的初始卡包"): return
 	main._close_card_inspection(true)
 	await process_frame
+	var draw_hint := await _hint("tutorial:step:event_draw", 5.0)
+	if not check(draw_hint != null and draw_hint.focus_rect.has_area() and not draw_hint.blocks_gameplay(), "教程一首次抽牌前高亮中央牌堆，并允许正常操作"): return
+	if not check(await _until(func(): return draw_hint.action_rect.has_area()), "牌堆在提示中可实际点击"): return
+	await _click(maze._event_table._deck)
+	if not check(await _until(func(): return main.profile_progress.profile.tutorial.read_hints.has("tutorial:step:event_draw")), "实际翻出事件牌后完成抽牌提示"): return
+	if not check(await _until(func(): return not maze._event_table.busy), "翻开的事件牌可选择"): return
+	if not check(maze.select_path(maze.run.paths[0].path_id), "选完事件再查看收藏"): return
+	main.set_world_view(main.WorldView.COLLECTION, false)
+	main.toggle_recent_bookmark()
+	var bookmark := await _hint("tutorial:step:recent_bookmark")
+	if not check(bookmark != null and bookmark.instruction_label.text.contains("全部收藏"), "蓝签打开时说明最近使用范围与返回方式"): return
+	main.toggle_recent_bookmark()
+	check(await _until(func(): return main.profile_progress.profile.tutorial.read_hints.has("tutorial:step:recent_bookmark")), "返回普通收藏后完成蓝签引导")
+	var excluded_spell: CardData = load("res://resources/cards/return_to_battlefield.tres")
+	check(main.owned_card_collection.create_card(excluded_spell) == null and not main.ordinary_shop_service._eligible_cards(main._get_shop_card_definitions(), main.owned_card_collection.get_cards()).has(excluded_spell), "教程一排除普通入藏和商店法术")
 	for id: String in ["supplies", "first_victory"]:
 		main.profile_progress.record_hint_read("tutorial:step:" + id, TaskCatalog.tutorial_hint(id), {"story": true, "teaching": true})
 	# 直接定位到第二战的备战轮，仅跳过前置路线，叠卡走真实拖放事务。

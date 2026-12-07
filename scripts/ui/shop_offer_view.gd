@@ -3,6 +3,8 @@ extends Control
 
 ## 商品图面独立倾斜，价格与原始点击区域保持固定。
 signal purchase_requested
+signal purchase_hold_started
+signal purchase_hold_cancelled
 signal inspection_requested
 
 const CrtProjection = preload("res://scripts/ui/crt_projection.gd")
@@ -17,7 +19,12 @@ const PACK_RENDER_SCALE: float = 2.0 # 商店卡包凹凸和贴纸封皮按2倍�
 const SCRAPER_HOP_HEIGHT := 10.0 # 刮刀指向时图面弹起的像素数
 const SCRAPER_HOP_UP := 0.11 # 刮刀弹起的秒数
 const SCRAPER_HOP_DOWN := 0.17 # 刮刀落回原货位的秒数
+const PACK_PURCHASE_HOLD_SECONDS := 0.8 # 免费卡包的确认时长，也是颤抖达到最大幅度的时间
+const PACK_PURCHASE_SHAKE_PIXELS := 4.0 # 长按完成前包装颤抖的最大逻辑像素幅度
+const SCRAPER_PURCHASE_HOP_HEIGHT := 18.0 # 购买后刀身弹起的像素数
+const SCRAPER_PURCHASE_FLASH := Color(1.55, 1.35, 1.0) # 购买后刀身短暂提亮的色调
 const PackArt = preload("res://scripts/ui/pack_tear_art.gd")
+const BattleStartButton = preload("res://scripts/ui/battle_start_button.gd")
 
 var _reflow_tween: Tween
 var _scraper_hop: Tween
@@ -26,6 +33,8 @@ var _visual: Control
 var _hovered := false
 var _gamepad_look := Vector2.INF
 var _left_pressed := false
+var _purchase_elapsed := 0.0
+var _purchase_shake := Vector2.ZERO
 var _hover_surface: InspectionCardSurface
 var _idle_rng := RandomNumberGenerator.new()
 var _idle_from := Vector2.ZERO
@@ -92,7 +101,7 @@ func _ready() -> void:
 		# 单卡留边容纳数值角标；向外扩展画布，不改变原商品占位和价格。
 		_hover_surface.card = art as CardView
 		var texture_scale := PACK_RENDER_SCALE if art.has_method("configure_inspection") else 1.0
-		if art is CardView and CardView.TextDisplaySettings.is_popup_mode(): texture_scale = 4.0 # 黑体卡名保留高分辨率采样
+		if art is CardView: texture_scale = 4.0 # 卡名保留高分辨率采样
 		_hover_surface.setup_art(art, padding, texture_scale)
 		_hover_surface.position = art_position - padding
 		_hover_surface.effect.set_shader_parameter("use_flash", false)
@@ -104,6 +113,35 @@ func _ready() -> void:
 		_idle_rng.randomize()
 		_next_idle_tilt()
 	set_process(_hover_surface != null)
+	visibility_changed.connect(func():
+		if not is_visible_in_tree(): cancel_purchase())
+	if requires_purchase_hold(): get_window().focus_exited.connect(cancel_purchase)
+
+
+func requires_purchase_hold() -> bool:
+	return get_meta("offer", {}).get("kind") == "card_pack"
+
+
+func begin_purchase() -> void:
+	if _left_pressed or not get_meta("purchase_enabled", true): return
+	_left_pressed = true
+	if requires_purchase_hold() and int(get_meta("offer").get("price", 0)) > 0:
+		purchase_hold_started.emit()
+
+
+func finish_purchase(inside: bool) -> void:
+	var clicked := _left_pressed and inside and not requires_purchase_hold()
+	cancel_purchase()
+	if clicked and get_meta("purchase_enabled", true): purchase_requested.emit()
+
+
+func cancel_purchase() -> void:
+	var was_pressed := _left_pressed
+	_left_pressed = false
+	_purchase_elapsed = 0.0
+	if was_pressed and requires_purchase_hold(): purchase_hold_cancelled.emit()
+	_visual.position -= _purchase_shake
+	_purchase_shake = Vector2.ZERO
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -115,16 +153,13 @@ func _gui_input(event: InputEvent) -> void:
 	if mouse.pressed and _hover_surface != null and is_instance_valid(_hover_surface.card):
 		_hover_surface.card.hide_effect_popup()
 	if mouse.button_index == MOUSE_BUTTON_RIGHT and mouse.pressed:
+		cancel_purchase()
 		if inspectable:
 			inspection_requested.emit()
 		accept_event()
 	elif mouse.button_index == MOUSE_BUTTON_LEFT:
-		if mouse.pressed:
-			_left_pressed = true
-		elif _left_pressed:
-			_left_pressed = false
-			if Rect2(Vector2.ZERO, size).has_point(mouse.position) and bool(get_meta("purchase_enabled", true)):
-				purchase_requested.emit()
+		if mouse.pressed: begin_purchase()
+		else: finish_purchase(Rect2(Vector2.ZERO, size).has_point(mouse.position))
 		accept_event()
 
 
@@ -148,17 +183,28 @@ func _set_hovered(entered: bool) -> void:
 	if _hovered == entered:
 		return
 	_hovered = entered
-	_left_pressed = false
+	if not entered: cancel_purchase()
 	if entered and get_meta("offer", {}).get("kind") == "scraper":
-		if is_instance_valid(_scraper_hop): _scraper_hop.kill()
-		_scraper_hop = create_tween().set_trans(Tween.TRANS_QUAD)
-		_scraper_hop.tween_property(_visual, "position:y", -SCRAPER_HOP_HEIGHT, SCRAPER_HOP_UP).set_ease(Tween.EASE_OUT)
-		_scraper_hop.tween_property(_visual, "position:y", 0.0, SCRAPER_HOP_DOWN).set_ease(Tween.EASE_IN)
+		_hop_scraper(SCRAPER_HOP_HEIGHT)
 	if _hover_surface != null and is_instance_valid(_hover_surface.card):
 		if entered and not _gamepad_look.is_finite(): _hover_surface.card.show_effect_popup(self)
 		else: _hover_surface.card.hide_effect_popup()
 	if not entered and _hover_surface != null:
 		_next_idle_tilt()
+
+
+func play_scraper_purchase() -> void:
+	_hop_scraper(SCRAPER_PURCHASE_HOP_HEIGHT)
+	_visual.modulate = SCRAPER_PURCHASE_FLASH
+	_scraper_hop.parallel().tween_property(_visual, "modulate", Color.WHITE, SCRAPER_HOP_DOWN)
+
+
+func _hop_scraper(height: float) -> void:
+	if is_instance_valid(_scraper_hop): _scraper_hop.kill()
+	_visual.modulate = Color.WHITE
+	_scraper_hop = create_tween().set_trans(Tween.TRANS_QUAD)
+	_scraper_hop.tween_property(_visual, "position:y", -height, SCRAPER_HOP_UP).set_ease(Tween.EASE_OUT)
+	_scraper_hop.tween_property(_visual, "position:y", 0.0, SCRAPER_HOP_DOWN).set_ease(Tween.EASE_IN)
 
 
 func _next_idle_tilt() -> void:
@@ -183,6 +229,15 @@ func _process(delta: float) -> void:
 		var art_size := _hover_surface.size - _hover_surface.content_padding * 2.0
 		target = ((pointer / art_size - Vector2.ONE * 0.5) * 2.0).clamp(-Vector2.ONE, Vector2.ONE)
 	_hover_surface.update_pointer_force(target, delta)
+	if not _left_pressed or not requires_purchase_hold(): return
+	_purchase_elapsed += delta
+	var progress := clampf(_purchase_elapsed / PACK_PURCHASE_HOLD_SECONDS, 0.0, 1.0)
+	var offset := BattleStartButton.shake_offset(_purchase_elapsed, PACK_PURCHASE_SHAKE_PIXELS * progress)
+	_visual.position += offset - _purchase_shake
+	_purchase_shake = offset
+	if progress >= 1.0 and int(get_meta("offer").get("price", 0)) <= 0:
+		cancel_purchase()
+		purchase_requested.emit()
 
 
 func _set_mouse_ignore_recursive(node: Node) -> void:
@@ -193,6 +248,7 @@ func _set_mouse_ignore_recursive(node: Node) -> void:
 
 
 func set_purchase_enabled(enabled: bool) -> void:
+	if not enabled: cancel_purchase()
 	set_meta("purchase_enabled", enabled)
 	modulate.a = 1.0 if enabled else 0.5
 

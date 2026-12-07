@@ -30,11 +30,7 @@ float rectangle_glow(vec2 point, float radius) {
 float silhouette_alpha(vec2 uv, mat3 rotation) {
 	if (projected_shape) {
 		// 和检视卡面相同的反投影，商品倾斜时采样实际已经移动的边缘。
-		float perspective = tan(radians(72.0) * 0.5);
-		float distance = 0.5 / perspective + 0.5;
-		vec3 projected = rotation * vec3((uv - 0.5) / (1.0 + perspective), 0.5 / perspective);
-		uv = projected.xy * (distance * rotation[2].z / max(projected.z, 0.001))
-			- distance * rotation[2].xy + 0.5;
+		uv = card_projected_sample(uv, rotation);
 	}
 	vec2 inside = step(vec2(0.0), uv) * step(uv, vec2(1.0));
 	return texture(silhouette_texture, uv).a * inside.x * inside.y;

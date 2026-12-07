@@ -133,20 +133,29 @@ func _test_deck_and_dice() -> void:
 		check(flight._elapsed < 0.0 and flight._landed == 0 and maze.displayed_event_gold() == before, "结果文字先单独展示，半秒内金币尚未飞出")
 		var header: Control = maze._event_table._tabletop_header
 		var bumps: Array[bool] = []
-		flight.coin_landed.connect(func(_remaining: int):
+		flight.coin_landed.connect(func(remaining: int):
 			var scale: Vector2 = header._gold_icon.scale
 			var bump: bool = header._gold_icon.visible and header._gold_icon.position.y < header.GOLD_ICON_POSITION.y and scale.is_equal_approx(Vector2.ONE * header.GOLD_BUMP_SCALE)
 			var flash: float = header._gold_flash.get_shader_parameter("white_amount")
-			bumps.append(bump and is_equal_approx(flash, 1.0) and int(header._gold.text) == maze.displayed_event_gold()))
+			bumps.append(bump and is_equal_approx(flash, 1.0) and int(header._gold.text) == before
+				and header._gold_delta == coins - remaining and header._pending_gold.visible
+				and not header._gold_impacts.is_empty() and header._gold_impacts.size() <= header.GOLD_PULSE_LIMIT))
 		var icon_center: Vector2 = header._gold_icon.get_global_transform_with_canvas() * (header._gold_icon.size * 0.5)
 		check(maze._event_table.gold_target().is_equal_approx(icon_center), "飞行落点与右上角实际金币中心对齐")
 		await flight.coin_landed
-		check(maze.displayed_event_gold() >= before + 1, "第一枚抵达后可见余额增加")
+		check(int(header._gold.text) == before and header._gold_delta == 1, "第一枚抵达后余额固定，绿色待入账显示加一")
 		await _capture("coin-hud-bump")
 		if maze._event_gold_flight == flight: await flight.finished
-		check(maze.displayed_event_gold() == main.run_reward_state.gold, "金币全落袋后实际余额和显示余额一致")
-		check(bumps.size() == coins and not bumps.has(false), "每枚实际落袋都同步更新余额并触发金币图标放大闪白")
-		await create_timer(header.GOLD_BUMP_TIME + 0.04).timeout
+		check(int(header._gold.text) == before and header._gold_delta == coins, "最后一枚抵达时保留完整待入账金额")
+		check(bumps.size() == coins and not bumps.has(false), "每枚实际落袋都更新待入账并触发放大、闪白和像素脉冲")
+		await create_timer(header.GOLD_SETTLE_DELAY - 0.12).timeout
+		check(int(header._gold.text) == before and header._gold_delta == coins, "最后一枚抵达后等满两秒才开始滚动余额")
+		check(header._gold_impacts.is_empty(), "金币脉冲和白色碎光在结算前完整消退")
+		await create_timer(0.12 + header.GOLD_SETTLE_SECONDS * 0.5).timeout
+		check(header._gold_delta > 0 and header._gold_delta < coins and int(header._gold.text) + header._gold_delta == before + coins,
+			"绿色金额滚动减少时余额同步滚动增加")
+		await create_timer(header.GOLD_SETTLE_SECONDS * 0.5 + 0.05).timeout
+		check(int(header._gold.text) == main.run_reward_state.gold and not header._pending_gold.visible, "尾数清零后余额显示已入账金额")
 		check(not header._gold_icon.visible and header._gold_icon.position == header.GOLD_ICON_POSITION and header._gold_icon.scale == Vector2.ONE and is_zero_approx(header._gold_flash.get_shader_parameter("white_amount")), "最后一枚落袋后图标的位置、大小和颜色复位")
 	check(main.load_run_from_path(PRESENTATION_SAVE) and maze._event_table.has_node("SettledEventDice"), "读档直接还原停好的骰子")
 	var restored := maze._event_table.get_node_or_null("SettledEventDice") as Control
@@ -192,10 +201,20 @@ func _test_random_gold_receipt() -> void:
 	for point: Vector2 in flight._positions:
 		near_amount = near_amount and point.x >= flight._origin.x + 44.0 and point.x <= flight._origin.x + 134.0
 	check(near_amount and flight.SPREAD.x > 34.0 and flight.SPREAD.y > 13.0, "散落范围加宽，金币仍留在金额旁边")
-	check(flight.COIN.get_size() == Vector2(25, 27) and flight.COIN == maze._event_table._tabletop_header.GOLD_ICON, "爆出的金币与余额金币共用原始像素素材")
-	var edge_time: float = 0.25 / flight.TURN_SPEEDS.x
-	check(flight.COIN_EDGE.get_size() == Vector2(5, 27) and edge_time < flight.SCATTER_TIME and flight._coin_face_width(0, edge_time) <= flight.COIN_EDGE.get_width(), "从金额飞出时已开始旋转，并在散落阶段显示原始厚度侧图")
-	check(is_equal_approx(flight._shadow_width_scale(flight._coin_face_width(0, 0.0)), 1.0) and is_equal_approx(flight._shadow_width_scale(flight._coin_face_width(0, edge_time)), 0.2), "侧面金币的投影宽度缩到正面的五分之一")
+	var atlas: Image = flight.COIN_SPIN.get_image()
+	var frame_size: Vector2i = flight.COIN_FRAME_SIZE
+	check(frame_size == Vector2i(25, 27) and atlas.get_size() == Vector2i(625, 27), "金币图集保留GIF全部25张原尺寸帧")
+	var edge_time := 0.125
+	check(is_equal_approx(flight.COIN_FRAME_SECONDS, 0.01) and flight._turn_frame_index(0.0) == 0
+		and flight._turn_frame_index(edge_time) == 12 and flight._turn_frame_index(0.255) == 0,
+		"金币飞出即以原始帧间隔播放，翻至侧面后继续循环")
+	var shadows_match := true
+	for index: int in 25:
+		var frame := atlas.get_region(Rect2i(Vector2i(frame_size.x * index, 0), frame_size))
+		var width := frame.get_used_rect().size.x
+		var sample_time := (index + 0.5) * 0.01
+		shadows_match = shadows_match and is_equal_approx(flight._shadow_width_scale(sample_time), float(width) / frame_size.x)
+	check(shadows_match, "金币投影的宽度与每张原帧的轮廓同步")
 	var airborne: Vector2 = flight._hover_position(0, flight.HOVER_END)
 	var destination: Vector2 = maze._event_table.gold_target()
 	var apex: Vector2 = flight._flight_position(airborne, destination, 0.5)

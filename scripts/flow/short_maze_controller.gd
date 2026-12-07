@@ -3,6 +3,7 @@ extends Node
 
 ## 一局迷宫的协调器：复用Main的收藏、商店、资源板与战斗，不复制这些系统。
 const CrtProjection = preload("res://scripts/ui/crt_projection.gd")
+const FocusOutline = preload("res://scripts/ui/focus_outline.gd")
 const EncounterBuilder = preload("res://scripts/flow/enemy_encounter_builder.gd")
 const LineupCatalog = preload("res://scripts/flow/enemy_lineup_catalog.gd")
 var _named_lineup_levels: Dictionary = {}
@@ -36,8 +37,11 @@ const EVENT_NAMED_MINIONS := {
 	"high_risk_mining": [&"doorboard"],
 }
 static var _gold_reward_line := RegEx.create_from_string("(?:随机)?获得\\s*[0-9]+(?:\\s*[-–—~～至]\\s*[0-9]+)?\\s*枚?金币")
-const BATTLE_INTRO_STEPS := ["battle_intro", "battle_retreat", "battle_wounds", "battle_protection", "battle_playback"]
+const BATTLE_INTRO_STEPS := ["battle_intro", "battle_retreat", "battle_wounds", "battle_playback"]
 const SQUAD_TEACHING_STEPS := ["squad_action", "squad_effect", "squad_vitals", "squad_runes"]
+const SPELL_TEACHING_STEPS := ["supply_first:spell_inspect", "supply_first:spell_card", "supply_first:spell_prepare"]
+const MILITIA_CARD_HINT := "militia_keywords"
+var _equipment_lesson_pending := false
 const CardServiceSlot = preload("res://scripts/ui/card_service_slot.gd")
 const CardLanding = preload("res://scripts/ui/card_landing.gd")
 static var TEXT_FONT: Font = preload("res://scripts/ui/ui_typography.gd").font()
@@ -153,6 +157,14 @@ func _process(delta: float) -> void:
 	if is_instance_valid(hint):
 		var key := String(hint.get_meta("hint_key", ""))
 		var step := key.trim_prefix("tutorial:step:")
+		if step == "recent_bookmark" and _main.collection_bookmark_active and _main.current_world_view != _main.WorldView.COLLECTION:
+			hint.tree_exited.connect(show_task_hint, CONNECT_ONE_SHOT)
+			hint.dismiss()
+			return
+		if key in SPELL_TEACHING_STEPS and (_main.current_phase != _main.GamePhase.PREPARE or _spell_lesson_target() == null):
+			if not hint.tree_exited.is_connected(show_task_hint): hint.tree_exited.connect(show_task_hint, CONNECT_ONE_SHOT)
+			hint.dismiss()
+			return
 		if (step == "squad_sources" or step in SQUAD_TEACHING_STEPS) and run.step != RunState.Step.BATTLE_PREPARE:
 			if not hint.tree_exited.is_connected(show_task_hint): hint.tree_exited.connect(show_task_hint, CONNECT_ONE_SHOT)
 			hint.dismiss()
@@ -217,6 +229,8 @@ func initialize(main: Control) -> bool:
 
 
 func new_run(seed_value: int) -> void:
+	_equipment_lesson_pending = false
+	_main._gameplay_teaching_toast.clear()
 	if _main.profile_progress.run.stage in ["selection", "preview"]: return
 	_clear_event_food_selection()
 	_cancel_event_presentations()
@@ -343,14 +357,16 @@ func _generate_paths() -> void:
 		"shop": candidates.assign(content.shops.duplicate(true))
 		"battle":
 			var tutorial := TaskCatalog.selected(_main.profile_progress, "main") == "tutorial"
-			candidates = _named_battle_choices(run.day, tutorial)
+			if tutorial or run.day != RunState.DAYS:
+				candidates = _named_battle_choices(run.day, tutorial)
 			if candidates.is_empty(): candidates = LineupCatalog.base_paths(content, run.day, tutorial)
 		_:
 			var pool: Array = content.free_events if run.get_round_kind() == "free_event" else content.paid_events
-			if _main.is_smith_tutorial():
-				if run.round_index == 0:
-					candidates.assign(pool.filter(func(event: Dictionary): return event.get("tutorial", false) and int(event.first_day) == run.day))
-			else:
+			if run.round_index == 0:
+				var task := TaskCatalog.selected(_main.profile_progress, "main")
+				candidates.assign(pool.filter(func(event: Dictionary):
+					return event.get("tutorial", false) and event.get("task", "tutorial") == task and int(event.first_day) == run.day))
+			if candidates.is_empty() and not _main.is_smith_tutorial():
 				pool = content.free_events + content.paid_events
 				var fixed := _fixed_story_path(pool)
 				if not fixed.is_empty():
@@ -471,7 +487,7 @@ func developer_event_catalog() -> Array[Dictionary]:
 	var options: Array[Dictionary] = []
 	for definition: Dictionary in content.free_events + content.paid_events:
 		if definition.get("tutorial", false):
-			if not _main.is_smith_tutorial() or int(definition.first_day) != run.day or run.round_index != 0: continue
+			if TaskCatalog.selected(_main.profile_progress, "main") != definition.get("task", "tutorial") or int(definition.first_day) != run.day or run.round_index != 0: continue
 			if not String(definition.path_id).ends_with("_0"): continue
 		options.append(definition)
 	return options
@@ -707,6 +723,7 @@ func open_task_supply() -> bool:
 		return false
 	var previous := _capture_transaction()
 	var supply: Dictionary = _main.profile_progress.run.supplies[0]
+	var spell_lesson: bool = supply.kind == "card_pack" and supply.get("lesson", "") == "spell" and TaskCatalog.selected(_main.profile_progress, "main") == "supply_first"
 	var mission_owners: Array[OwnedCard] = _main.owned_card_collection.get_cards()
 	var cards: Array[OwnedCard] = []
 	var sticker_ids: Array[StringName] = []
@@ -732,9 +749,11 @@ func open_task_supply() -> bool:
 			_rollback_transaction(previous)
 			return false
 	if supply.kind == "card_pack": _main.record_secret_mission_progress(OwnedCard.MissionGoal.PACKS, mission_owners)
+	if spell_lesson:
+		_main.profile_progress.run.tasks.main.progress["spell_lesson_card"] = String(cards.back().instance_id)
 	var initial: bool = TaskCatalog.selected(_main.profile_progress, "main") == "tutorial"
 	_main.profile_progress.run.supplies.pop_front()
-	_initial_pack_presenting = initial or trial
+	_initial_pack_presenting = initial or trial or spell_lesson
 	if not _commit_transaction(previous, true):
 		_initial_pack_presenting = false
 		return false
@@ -928,7 +947,20 @@ func show_task_hint() -> void:
 	if _trial_robot_landing or (_initial_pack_presenting and not _main.is_smith_tutorial()): return
 	if is_instance_valid(_scraper_handoff) or _smith_handoff_pending(): return
 	if not is_instance_valid(_main) or not _main.is_inside_tree(): return
-	if _main.profile_progress.run.stage != "active" or is_instance_valid(_main.get_node_or_null("TaskHint")) or _main._escape_pause_menu.blocks_gameplay() or _main._rune_scraper_mode or _main._inspection_closing: return
+	if _main.profile_progress.run.stage != "active" or _main._escape_pause_menu.blocks_gameplay() or _main._rune_scraper_mode or _main._inspection_closing: return
+	# 装备落槽和已阅状态分开记录，装备完成后才启动原有教学。
+	var equipment_lesson: bool = (
+		_equipment_lesson_pending
+		and _main.current_phase == _main.GamePhase.PREPARE
+		and not is_instance_valid(_main._inspection_overlay)
+		and _tutorial_node_pending("equipment_equipped")
+	)
+	var active_hint := _main.get_node_or_null("TaskHint")
+	if is_instance_valid(active_hint):
+		if equipment_lesson and not _battle_intro_pending() and active_hint.get_meta("hint_key", "") != "tutorial:step:equipment_equipped" and not active_hint.blocks_gameplay():
+			if not active_hint.tree_exited.is_connected(show_task_hint): active_hint.tree_exited.connect(show_task_hint, CONNECT_ONE_SHOT)
+			active_hint.dismiss()
+		return
 	if is_instance_valid(_event_table) and is_instance_valid(_event_table._deck_arrival):
 		if not _event_table._deck_arrival.finished.is_connected(show_task_hint):
 			_event_table._deck_arrival.finished.connect(show_task_hint, CONNECT_ONE_SHOT)
@@ -948,6 +980,12 @@ func show_task_hint() -> void:
 		key = "tutorial:step:" + battle_intro_step
 		presentation = TaskCatalog.tutorial_hint(battle_intro_step)
 		title = presentation.title
+	elif run.step == RunState.Step.BATTLE_RESULT and _main.is_smith_tutorial() and not run.battle_results.is_empty() and not run.battle_results.back().won and _tutorial_node_pending("battle_protection"):
+		key = "tutorial:step:battle_protection"
+		presentation = TaskCatalog.tutorial_hint("battle_protection")
+	elif equipment_lesson:
+		key = "tutorial:step:equipment_equipped"
+		presentation = TaskCatalog.tutorial_hint("equipment_equipped")
 	while presentation.is_empty() and not _queued_tutorial_stories.is_empty() and TaskCatalog.selected(_main.profile_progress, "main") == "tutorial":
 		var id := _queued_tutorial_stories[0]
 		if is_instance_valid(_main._inspection_overlay) and id not in ["supplies", "scraper_inspection", "rune_basics", "smith_tools", "militia_inspect", "militia_keywords"]: return
@@ -969,12 +1007,25 @@ func show_task_hint() -> void:
 			if hint_id == "supplies":
 				hint.anchor = "inspection"
 			if hint.is_empty() or not _tutorial_node_pending(hint_id): continue
-			if is_instance_valid(_main._inspection_overlay) and hint_id not in ["supplies", "scraper_inspection", "rune_basics", "smith_tools", "militia_inspect", "militia_keywords"]: continue
+			if is_instance_valid(_main._inspection_overlay) and hint_id not in ["supplies", "scraper_inspection", "rune_basics", "smith_tools", "militia_inspect", MILITIA_CARD_HINT]: continue
 			key = "tutorial:step:" + hint_id
 			presentation = hint
 			title = hint.title
 			break
 		if selected == "supply_first":
+			var spell := _spell_lesson_target()
+			if spell != null and _main.current_phase == _main.GamePhase.PREPARE and not _main.profile_progress.run.read_story_nodes.has(SPELL_TEACHING_STEPS[2]):
+				var inspecting := is_instance_valid(_main._inspection_overlay)
+				if inspecting and _main._inspection_owned_card != spell: continue
+				if not _main.profile_progress.run.read_story_nodes.has(SPELL_TEACHING_STEPS[1]):
+					key = SPELL_TEACHING_STEPS[1] if inspecting else SPELL_TEACHING_STEPS[0]
+				elif not inspecting:
+					key = SPELL_TEACHING_STEPS[2]
+				else:
+					continue
+				presentation = TaskCatalog.teaching_hint(key)
+				title = String(presentation.title)
+				break
 			if run.day != 1 or run.round_index != 0 or not hero.pending_talent_levels.is_empty(): continue
 			key = "supply_first:emblems"
 			if _trial_sticker_pack_pending():
@@ -1005,8 +1056,15 @@ func show_task_hint() -> void:
 		break
 	if presentation.is_empty(): return
 	var parts: Dictionary = _main.profile_progress.hint_pending(key, presentation)
+	if key in SPELL_TEACHING_STEPS: parts.teaching = true
 	if not parts.story and not parts.teaching: return
 	var shown := presentation.duplicate(true)
+	if key == "tutorial:step:battle_protection":
+		var ending: String = run.battle_results.back().ending
+		var consequence := "这场战斗消耗了一枚失败保护。"
+		if ending == "boss_loss": consequence = "这场 Boss 战的失败结束了本局。"
+		elif ending == "ordinary_loss": consequence = "失败保护已经耗尽，这场战斗的失败结束了本局。"
+		shown.instruction = consequence + "\n\n" + shown.instruction
 	var waiting_for_inspection := battle_intro_step == "battle_wounds" and not is_instance_valid(_main._inspection_overlay)
 	if waiting_for_inspection: shown = TaskCatalog.tutorial_hint("battle_retreat")
 	if battle_intro_step in ["battle_retreat", "battle_wounds"] and shown.anchor == "battle_card":
@@ -1026,12 +1084,33 @@ func show_task_hint() -> void:
 	dialog.speaker_resolver = _tutorial_speaker
 	dialog.portrait_resolver = _main.character_portrait
 	var tutorial_step := key.trim_prefix("tutorial:step:")
-	dialog.complete_on_click = battle_intro_step in ["battle_intro", "battle_protection"] or tutorial_step in SQUAD_TEACHING_STEPS
+	dialog.complete_on_click = tutorial_step in ["battle_intro", "battle_protection", "equipment_equipped"] or tutorial_step in SQUAD_TEACHING_STEPS
+	if tutorial_step == MILITIA_CARD_HINT:
+		dialog.complete_on_click = true
+		var view: CardView = _main._inspection_card_view
+		var surface: InspectionCardSurface = _main._inspection_surface
+		var race_icon := view.race_icon
+		if not race_icon.visible:
+			race_icon.show()
+			dialog.tree_exited.connect(func():
+				if is_instance_valid(race_icon): race_icon.hide())
+		var effects := _main._inspection_overlay.get_node_or_null("InspectionEffectSideBox") as Control
+		var icons: Array[TextureRect] = [view.action_icon, view.cooldown_icon, race_icon, view.armor_icon, view.health_icon]
+		dialog.projected_focus_surface = surface
+		dialog.projected_focus_mask = FocusOutline.texture_layers_mask(view, icons, Rect2i(Vector2i(-surface.content_padding), Vector2i(surface.size)))
+		dialog.resolve_callout_anchors = _militia_callout_anchors.bind(effects)
+		dialog.resolve_focus = _militia_readable_regions.bind(effects)
+	if tutorial_step == "event_board_park":
+		dialog.follow_target = _main._tabletop_park_button
+		dialog.activate_follow_target = true
+		dialog.target_activated.connect(func(_event: InputEventMouseButton): _main._park_tabletop_panels())
 	if tutorial_step in SQUAD_TEACHING_STEPS:
 		dialog.resolve_focus = _squad_teaching_focus.bind(tutorial_step)
 		if tutorial_step == "squad_effect":
 			dialog.resolve_silhouette = _squad_effect_frame
 	if presentation.get("anchor", "") == "militia": dialog.follow_target = _find_tutorial_card_view(&"militia")
+	if key in [SPELL_TEACHING_STEPS[0], SPELL_TEACHING_STEPS[2]]:
+		dialog.resolve_focus = _spell_lesson_focus.bind(key == SPELL_TEACHING_STEPS[2])
 	if shown.get("anchor", "") in ["hero", "collection"] and dialog.focus_rect == _hint_control_rect(_main.player_avatar_button):
 		dialog.follow_target = _main.player_avatar_button
 		dialog.silhouette_target = _main.player_avatar_button
@@ -1045,6 +1124,12 @@ func show_task_hint() -> void:
 		dialog.silhouette_target = _initial_pack_button
 		dialog.activate_follow_target = true
 		dialog.target_activated.connect(func(_event: InputEventMouseButton): open_task_supply())
+	elif key == "tutorial:step:event_draw":
+		var deck: Button = _event_table._deck
+		dialog.follow_target = deck
+		dialog.activate_follow_target = true
+		dialog.target_activated.connect(func(_event: InputEventMouseButton):
+			if is_instance_valid(deck) and not deck.disabled: deck.pressed.emit())
 	elif key == "supply_first:emblems":
 		dialog.target_activated.connect(func(_event: InputEventMouseButton): _main.set_inspection_library_expanded(true))
 	_main._hero_speech.dismiss()
@@ -1074,6 +1159,8 @@ func show_task_hint() -> void:
 		var previous_battle_profile: Dictionary = _main._profile_before_battle.duplicate(true)
 		var saved: bool = _main.save_profile_action(func():
 			_main.profile_progress.record_hint_read(key, presentation, read_parts)
+			if key in SPELL_TEACHING_STEPS and read_parts.teaching and not _main.profile_progress.run.read_story_nodes.has(key):
+				_main.profile_progress.run.read_story_nodes.append(key)
 			# 教学已阅属于界面记录；战中存盘仍保存战前阵容和任务挑战进度。
 			if not _main._profile_before_battle.is_empty():
 				_main._profile_before_battle.profile.tutorial = _main.profile_progress.profile.tutorial.duplicate(true)
@@ -1138,10 +1225,20 @@ func open_intro_card_at(point: Vector2) -> bool:
 	return true
 
 
-func on_intro_inspection_closed() -> void:
-	if _battle_intro_step() != "battle_wounds": return
+func on_equipment_attached() -> void:
+	if not _tutorial_node_pending("equipment_equipped"): return
+	_equipment_lesson_pending = true
+	show_task_hint.call_deferred()
+
+
+func on_card_inspection_closed() -> void:
 	var hint := _main.get_node_or_null("TaskHint")
-	if is_instance_valid(hint) and hint.get_meta("hint_key", "") == "tutorial:step:battle_wounds" and hint.content.anchor == "none":
+	if not is_instance_valid(hint): return
+	var key := String(hint.get_meta("hint_key", ""))
+	if key == "tutorial:step:" + MILITIA_CARD_HINT:
+		if not hint.tree_exited.is_connected(show_task_hint): hint.tree_exited.connect(show_task_hint, CONNECT_ONE_SHOT)
+		hint.dismiss()
+	elif key == "tutorial:step:battle_wounds" and _battle_intro_step() == "battle_wounds" and hint.content.anchor == "none":
 		hint.complete_teaching()
 
 
@@ -1179,6 +1276,21 @@ func _inspecting_militia() -> bool:
 	return is_instance_valid(_main._inspection_overlay) and not _main._inspection_closing and _main._inspection_owned_card != null and _main._inspection_owned_card.card_data.id == &"militia"
 
 
+func _spell_lesson_target() -> OwnedCard:
+	if TaskCatalog.selected(_main.profile_progress, "main") != "supply_first": return null
+	var id := StringName(_main.profile_progress.run.tasks.main.progress.get("spell_lesson_card", ""))
+	var owned: OwnedCard = _main.owned_card_collection.get_by_instance_id(id)
+	return owned if owned != null and owned.card_data.card_type == CardData.CardType.SPELL else null
+
+
+func _spell_lesson_focus(show_tray: bool) -> Array[Rect2]:
+	var result: Array[Rect2] = []
+	var card: Control = _main._find_collection_slot_for_owned_card(_spell_lesson_target())
+	if is_instance_valid(card) and card.is_visible_in_tree(): result.append(_hint_control_rect(card))
+	if show_tray: result.append(_hint_control_rect(_main.spell_preparation_tray))
+	return result
+
+
 func _militia_neighbor_active() -> bool:
 	# 备战预览复用正式效果系统；检查实际生效实例，不另写一套乡邻种族／位置条件。
 	for instance: BattleEffectInstance in _main.battle_controller.effect_runtime.active_instances:
@@ -1202,25 +1314,30 @@ func _teaching_action_completed(key: String, hint: Control) -> bool:
 	if key == "supply_first:open_pack": return not _trial_sticker_pack_pending()
 	if key == "supply_first:emblems":
 		return not _main._inspection_placement_in_progress and _trial_emblem_applied()
+	if key in SPELL_TEACHING_STEPS:
+		var spell := _spell_lesson_target()
+		if spell == null: return false
+		match key:
+			SPELL_TEACHING_STEPS[0]: return is_instance_valid(_main._inspection_overlay) and _main._inspection_owned_card == spell
+			SPELL_TEACHING_STEPS[1]: return not is_instance_valid(_main._inspection_overlay)
+			SPELL_TEACHING_STEPS[2]: return _main.prepared_spell_instance_ids.has(spell.instance_id)
 	var previous_inspection: OwnedCard = hint.get_meta("inspection") if hint.has_meta("inspection") else null
 	var id := key.trim_prefix("tutorial:step:")
 	var advanced: bool = run.day != hint.get_meta("start_day") or run.round_index != hint.get_meta("start_round")
 	match id:
-		"shop_route": return advanced or run.step != RunState.Step.CHOOSING or (is_instance_valid(_event_table) and not _event_table.cards.is_empty())
+		"event_board_park": return _main._tabletop_panels_parked
+		"event_draw": return advanced or run.step != RunState.Step.CHOOSING or (is_instance_valid(_event_table) and not _event_table.cards.is_empty())
+		"recent_bookmark": return not _main.collection_bookmark_active
 		"shop_entered": return not _main.ordinary_shop_open or _main.ordinary_shop_service.offers.any(func(offer: Dictionary): return offer.get("sold", false))
 		"deploy_view": return _main.current_world_view == _main.WorldView.COLLECTION
 		"deploy": return _main.front_row.get_squad_count() + _main.back_row.get_squad_count() > 0
 		"militia_inspect": return _inspecting_militia()
-		"militia_keywords":
-			if _inspecting_militia(): hint.set_meta("militia_inspection_seen", true)
-			return hint.get_meta("militia_inspection_seen", false) and not _inspecting_militia()
 		"militia_neighbor": return _militia_neighbor_active()
 		"battle_ready": return run.step != RunState.Step.BATTLE_PREPARE
 		"first_victory": return advanced or run.step != RunState.Step.BATTLE_RESULT
 		"smith_tools": return is_instance_valid(_main._inspection_overlay) and _main._inspection_owned_card != null and _main._inspection_owned_card.card_data.card_type == CardData.CardType.MINION
 		"scraper_inspection": return _main._rune_scraper_mode
 		"rune_basics": return not is_instance_valid(_main._inspection_overlay) or _main._rune_scraper_mode or _main._inspection_owned_card != previous_inspection
-		"formation": return run.step != RunState.Step.BATTLE_PREPARE or _formation_signature() != hint.get_meta("formation")
 		"squad_sources":
 			if not _has_stacked_squad() or _formation_signature() == hint.get_meta("formation"): return false
 			var previous: Array = hint.get_meta("formation")
@@ -1250,13 +1367,11 @@ func _hint_focus(anchor: String) -> Rect2:
 		"event":
 			if is_instance_valid(_event_table): target = _event_table.get_node_or_null("EventDescription")
 			elif is_instance_valid(_detail_body): target = _detail_body
-		"choices":
-			if is_instance_valid(_event_table) and not _event_table.cards.is_empty():
-				var area := Rect2()
-				for card: Control in _event_table.cards:
-					var rect := _hint_control_rect(card)
-					area = rect if not area.has_area() else area.merge(rect)
-				return area
+		"event_deck": target = _event_table._deck if is_instance_valid(_event_table) else null
+		"recent_bookmark": target = _main.recent_bookmark_button
+		"event_board_park": target = _main._tabletop_park_button
+		"lesson_spell": return Rect2()
+		"spell_tray": target = _main.spell_preparation_tray
 		"shop": target = _main.ordinary_shop_panel
 		"none": return Rect2()
 		"battle_card":
@@ -1279,6 +1394,35 @@ func _hint_focus(anchor: String) -> Rect2:
 
 func _hint_control_rect(target: Control) -> Rect2:
 	return target.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, target.size)
+
+
+func _militia_callout_anchors(effects: Control) -> Dictionary:
+	if not _inspecting_militia(): return {}
+	var view: CardView = _main._inspection_card_view
+	return {
+		"action": _militia_projected_rect(view.action_icon).merge(_militia_projected_rect(view.cooldown_icon)),
+		"vitals": _militia_projected_rect(view.armor_icon).merge(_militia_projected_rect(view.health_icon)),
+		"race": _militia_projected_rect(view.race_icon),
+		"effect": _hint_control_rect(effects) if is_instance_valid(effects) else Rect2(),
+	}
+
+
+func _militia_readable_regions(effects: Control) -> Array[Rect2]:
+	var regions: Array[Rect2] = []
+	if not _inspecting_militia(): return regions
+	var view: CardView = _main._inspection_card_view
+	# 数值可能伸出图标轮廓。保持字形可读，呼吸光仍只跟随图标透明轮廓。
+	for number: Control in [view.value_label, view.cooldown_label, view.armor_label, view.health_label]:
+		regions.append(_militia_projected_rect(number))
+	if is_instance_valid(effects): regions.append(_hint_control_rect(effects))
+	return regions
+
+
+func _militia_projected_rect(control: Control) -> Rect2:
+	var view: CardView = _main._inspection_card_view
+	var surface: InspectionCardSurface = _main._inspection_surface
+	var local := view.get_global_transform().affine_inverse() * control.get_global_transform()
+	return surface.card_canvas_rect(local * Rect2(Vector2.ZERO, control.size))
 
 
 func _squad_teaching_focus(step: String) -> Array[Rect2]:
@@ -1357,32 +1501,33 @@ func _tutorial_hint_id() -> String:
 		return ""
 	if actions.get("initial_pack_torn", false) and _main.profile_progress.hint_pending("tutorial:step:supplies", TaskCatalog.tutorial_hint("supplies")).story: return "supplies"
 	if not hero.pending_talent_levels.is_empty(): return ""
+	if _main.current_phase == _main.GamePhase.PREPARE and _main.current_world_view == _main.WorldView.COLLECTION and _main.collection_bookmark_active and _tutorial_node_pending("recent_bookmark"): return "recent_bookmark"
 	if _main.current_phase == _main.GamePhase.PREPARE and actions.get("rune_revealed", false) and _tutorial_node_pending("rune_basics") and is_instance_valid(_main._inspection_overlay): return "rune_basics"
 	match run.day:
 		1:
+			if run.round_index == 0 and run.step == RunState.Step.CHOOSING and is_instance_valid(_event_table) and _event_table.cards.is_empty() and _tutorial_node_pending("event_draw"): return "event_draw"
 			if run.step == RunState.Step.BATTLE_RESULT: return "first_victory" if run.battle_results.back().won else ""
 			if run.step == RunState.Step.BATTLE_PREPARE:
 				if _main.current_world_view != _main.WorldView.COLLECTION and _tutorial_node_pending("deploy_view"): return "deploy_view"
 				if _main.front_row.get_squad_count() + _main.back_row.get_squad_count() == 0: return "deploy"
 				if _main.owned_card_collection.find_first_by_definition(load("res://resources/cards/militia.tres")) != null:
-					for id: String in ["militia_inspect", "militia_keywords", "militia_neighbor"]:
+					if _inspecting_militia() and not _tutorial_node_pending("militia_inspect") and _tutorial_node_pending(MILITIA_CARD_HINT):
+						return MILITIA_CARD_HINT
+					for id: String in ["militia_inspect", "militia_neighbor"]:
 						if _tutorial_node_pending(id): return id
 				return "battle_ready"
 			if actions.get("event_reward", false) and _tutorial_node_pending("event_reward"): return "event_reward"
-			if run.get_round_kind() == "shop":
-				if _main.ordinary_shop_open:
-					return "shop_entered"
-				if run.step == RunState.Step.CHOOSING: return "shop_route"
+			if run.get_round_kind() == "shop" and _main.ordinary_shop_open: return "shop_entered"
 		2:
 			if run.step == RunState.Step.BATTLE_PREPARE:
 				if _tutorial_node_pending("squad_sources"): return "squad_sources"
 				if _has_stacked_squad():
 					for step: String in SQUAD_TEACHING_STEPS:
 						if _tutorial_node_pending(step): return step
-				return "formation"
 			if progress.get("smith_received", false):
 				if _tutorial_node_pending("smith"): return "smith"
 				if not actions.get("smith_scraper_delivered", false): return ""
+				if not _main._tabletop_panels_parked and _main._can_park_tabletop_panels() and _tutorial_node_pending("event_board_park"): return "event_board_park"
 				if _tutorial_node_pending("smith_tools"): return "smith_tools"
 				if actions.get("rune_revealed", false) and _tutorial_node_pending("rune_basics"): return "rune_basics"
 				if is_instance_valid(_main._inspection_overlay) and not _main._inspection_read_only and _main._inspection_owned_card != null and _main._inspection_owned_card.card_data.card_type == CardData.CardType.MINION: return "scraper_inspection"
@@ -1507,6 +1652,10 @@ func complete_event(take_reward: bool = true, discard_confirmed: bool = false, s
 			return _commit_transaction(previous)
 	if String(event.path_id).begins_with("tutorial_fortuna_") and event.has("story_result"):
 		note_tutorial_action("event_reward")
+	if String(event.path_id).begins_with("supply_first_fortuna_") and event.has("story_result"):
+		var supply: Dictionary = event.supply.duplicate(true)
+		supply["lesson"] = "spell"
+		_main.profile_progress.run.supplies.append(supply)
 	var animate_awards := from_button and not awards.is_empty()
 	var origins := _event_reward_origins(awards, source_button) if animate_awards else {}
 	if show_overflow:
@@ -1789,7 +1938,7 @@ func _selected_story_materials(rarities: Array) -> Array[OwnedCard]:
 
 func _story_card(id: String, unlocked_by: String = "") -> CardData:
 	var card: CardData = _main._build_card_definition_registry().get(StringName(id))
-	if card == null or not card.is_available: return null
+	if card == null or not card.is_available or (_main.is_smith_tutorial() and card.card_type == CardData.CardType.SPELL): return null
 	if unlocked_by != "event" and card.pack_id != &"event_relics" and not _main.run_pack_enabled(String(card.pack_id) if unlocked_by.is_empty() else unlocked_by): return null
 	if card.is_unique_while_owned() and not _story_owned(id).is_empty(): return null
 	return card
@@ -2098,6 +2247,17 @@ func _queue_story_buff(effect: Dictionary, target: OwnedCard) -> void:
 	if effect.get("scope") == "floor": buff["floor"] = floor_number()
 	if target != null and effect.get("target") == "selected": buff["instance_id"] = String(target.instance_id)
 	story_buffs.append(buff)
+	if buff.stat == "equipment_growth": _sync_story_equipment_growth()
+
+
+func _sync_story_equipment_growth() -> void:
+	var action := 0
+	var health := 0
+	for buff: Dictionary in story_buffs:
+		if buff.stat == "equipment_growth":
+			action += int(buff.get("base_value", 0))
+			health += int(buff.get("max_health", 0))
+	_main.owned_card_collection.set_run_equipment_growth(action, health)
 
 
 func leave_shop(discard_confirmed: bool = false) -> bool:
@@ -2683,6 +2843,7 @@ func restore_state(snapshot: Dictionary) -> bool:
 		sentry["visual_variant"] = int(sentry["visual_variant"]) # JSON数字读回后恢复外观编号的整数类型，不修改输入快照
 	seen_events.assign(snapshot.seen_events)
 	story_buffs.assign(snapshot.get("story_buffs", []).duplicate(true))
+	_sync_story_equipment_growth()
 	story_participants.assign(snapshot.get("story_participants", []))
 	story_score = int(snapshot.get("story_score", 0))
 	story_shop_discount = snapshot.get("story_shop_discount", false)
@@ -2703,6 +2864,7 @@ func restore_state(snapshot: Dictionary) -> bool:
 
 
 func restore_ui() -> void:
+	_equipment_lesson_pending = false
 	_trial_robot_landing = false
 	_fly_trial_supply = false
 	_tutorial_stacked_slot = null
@@ -2715,6 +2877,10 @@ func restore_ui() -> void:
 		_build_enemy()
 	_main._update_phase_label()
 	_main.set_world_view(_main.WorldView.BATTLEFIELDS, false)
+	var lesson_spell := _spell_lesson_target()
+	if lesson_spell != null and _main.current_phase == _main.GamePhase.PREPARE and not _main.profile_progress.run.read_story_nodes.has(SPELL_TEACHING_STEPS[2]):
+		_main.set_world_view(_main.WorldView.COLLECTION, false)
+		_main._turn_collection_to_acquired_card(lesson_spell)
 	refresh()
 	if run.step == RunState.Step.EVENT and run.get_round_kind() == "shop":
 		enter_selected_shop()
@@ -3302,7 +3468,7 @@ func _build_story_choices(event: Dictionary) -> void:
 		var result: Dictionary = event.story_result
 		var outcome: Dictionary = event.options[int(result.option_index)].outcomes[int(result.outcome_index)]
 		_story_label(String(result.get("text", outcome.text)), references)
-		var reward_text := String(result.get("effect_text", outcome.effect_text))
+		var reward_text := StoryEvents.effect_display_text(String(result.get("effect_text", outcome.effect_text)))
 		var gold_awarded := int(result.get("gold_awarded", 0))
 		if event.path_id == "spoils_dispute":
 			reward_text = reward_text.replace("两个随从", "*随从A*和*随从B*")
@@ -3392,7 +3558,7 @@ func _format_event_probability(probability: float) -> String:
 
 func _story_outcome_summary(outcome: Dictionary) -> String:
 	var summary := String(outcome.get("effect_text", "")).strip_edges()
-	return String(outcome.get("text", "")).strip_edges() if summary in ["", "-"] else summary
+	return String(outcome.get("text", "")).strip_edges() if summary in ["", "-"] else StoryEvents.effect_display_text(summary)
 
 
 func _update_story_option_button(button: Button, event: Dictionary, index: int, option: Dictionary, references: Dictionary) -> void:
@@ -3556,6 +3722,7 @@ func _cancel_event_presentations() -> void:
 	if is_instance_valid(_event_gold_flight): _event_gold_flight.free()
 	_event_gold_flight = null
 	_event_gold_remaining = 0
+	if is_instance_valid(_event_table): _event_table._tabletop_header.reset_gold_transfer()
 	_event_reward_flight = null
 	_event_reward_in_flight.clear()
 
@@ -3588,12 +3755,17 @@ func _play_event_gold(after: Callable = Callable()) -> void:
 	flight.z_index = 2750 # 金币在事件板上方，仍由Esc设置菜单盖住
 	_main.add_child(flight)
 	_event_gold_flight = flight
+	var amount := _event_gold_remaining
+	var header: Control = _event_table._tabletop_header
+	header.begin_gold_transfer(displayed_event_gold())
 	flight.coin_landed.connect(func(remaining: int):
 		_event_gold_remaining = remaining
-		_status.set_displayed_gold(displayed_event_gold()))
-	flight.coin_landed.connect(_event_table.bump_gold_icon.unbind(1))
+		_status.set_displayed_gold(displayed_event_gold())
+		header.set_gold_delta(amount - remaining)
+		header.land_gold_coin())
 	flight.finished.connect(func():
 		_event_gold_flight = null
+		header.settle_gold_transfer()
 		if after.is_valid(): after.call()
 		show_task_hint.call_deferred(), CONNECT_ONE_SHOT)
 	# 等纸面 VBox 排完版后，按实际金币文字的位置起飞。
@@ -3927,7 +4099,7 @@ func _on_enhancement_card_returned() -> void:
 
 func _enhancement_option_text(option: Dictionary, show_amount: bool = true) -> String:
 	var values: Array[String] = []
-	for pair: Array in [["max_health", "生命"], ["base_armor", "护甲"], ["base_value", "数值"]]:
+	for pair: Array in [["max_health", "生命"], ["base_armor", "护甲"], ["base_value", "攻击力"]]:
 		if option.has(pair[0]):
 			values.append("+%d%s" % [int(option[pair[0]]), pair[1]] if show_amount else pair[1])
 	return "%s：%s" % ["免费" if int(option.cost) == 0 else "%d金币" % int(option.cost), "、".join(values)]

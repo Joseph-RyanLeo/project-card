@@ -18,14 +18,16 @@ func _check(condition: bool, message: String) -> void:
 		push_error("FAIL: " + message)
 
 
-func _click(point: Vector2, transform: Transform2D) -> void:
+func _click(point: Vector2, transform: Transform2D, hold: float = 0.0) -> void:
 	var event := InputEventMouseButton.new()
 	event.position = transform * point
 	event.global_position = event.position
 	event.button_index = MOUSE_BUTTON_LEFT
 	event.pressed = true
+	if hold > 0.0 and DisplayServer.get_name() != "headless": Input.warp_mouse(event.position)
 	root.push_input(event, true)
 	await process_frame
+	if hold > 0.0: await create_timer(hold).timeout
 	event = InputEventMouseButton.new()
 	event.position = transform * point
 	event.global_position = event.position
@@ -102,7 +104,8 @@ func _run() -> void:
 	var pack_gold_before: int = main.run_reward_state.gold
 	var pack_card_count: int = main.owned_card_collection.get_cards().size()
 	if pack_button != null:
-		await _click(pack_button.get_global_rect().get_center(), transform)
+		var bounds := pack_button.get_global_rect()
+		await _click(bounds.position + Vector2(ShopPackStackView.PACK_STEP * 0.5, bounds.size.y * 0.5), transform, ShopOfferView.PACK_PURCHASE_HOLD_SECONDS + 0.04)
 	var expected_pack_count := int(main.ordinary_shop_service.config.card_pack_sizes.get(pack_offer.get("size", "small"), 0)) if not pack_offer.is_empty() else 0
 	_check(had_pack_button and main.owned_card_collection.get_cards().size() == pack_card_count + expected_pack_count and main.run_reward_state.gold == pack_gold_before - int(pack_offer.get("price", 0)), "真实鼠标购买卡包后收藏与金币按商品内容同时变化")
 	await process_frame

@@ -38,6 +38,8 @@ func _init() -> void:
 		stickers.append(entry)
 	stickers.sort_custom(func(a: Dictionary, b: Dictionary):
 		if a.category != b.category: return a.category < b.category
+		if a.category == "rune":
+			return RuneStickerStyle.RUNE_IDS.find(StringName(a.id)) < RuneStickerStyle.RUNE_IDS.find(StringName(b.id))
 		if a.rarity != b.rarity: return a.rarity > b.rarity
 		return String(a.id) < String(b.id))
 	cards.sort_custom(func(a: CardData, b: CardData):
@@ -50,29 +52,27 @@ func discovered(card: CardData, profile: Dictionary) -> bool:
 
 func visible_cards(profile: Dictionary, pack: StringName) -> Array[CardData]:
 	var result: Array[CardData] = []
-	if not profile.unlocks.packs.has(String(pack)): return result
 	for card: CardData in cards:
-		if card.pack_id != pack: continue
+		if (not pack.is_empty() and card.pack_id != pack) or not profile.unlocks.packs.has(String(card.pack_id)): continue
 		if card.is_available or discovered(card, profile) or not profile.collection.get(String(card.id), []).is_empty(): result.append(card)
 	return result
 
 func unlocked_packs(profile: Dictionary) -> Array[StringName]:
 	var result: Array[StringName] = []
 	for pack: StringName in Packs.PACKS:
-		if profile.unlocks.packs.has(String(pack)) and count_total(pack) > 0: result.append(pack)
+		if profile.unlocks.packs.has(String(pack)): result.append(pack)
 	return result
 
-func filtered_cards(profile: Dictionary, pack: StringName, race: int = -1, type: int = -1, query: String = "") -> Array[CardData]:
+func filtered_cards(profile: Dictionary, pack: StringName, race: int = -1, type: int = -1, query: String = "", action: int = -1, rarity: int = -1) -> Array[CardData]:
 	var result: Array[CardData] = []
 	var search := query.strip_edges().to_lower()
 	for card: CardData in visible_cards(profile, pack):
 		if type >= 0 and int(card.card_type) != type: continue
+		if action >= 0 and not card.supports_action(action): continue
+		if rarity >= 0 and card.rarity != rarity: continue
 		# 非随从的默认race_type不是适用种族；不能因默认值被筛入“人类”。
 		if race >= 0 and (card.card_type != CardData.CardType.MINION or int(card.race_type) != race): continue
-		if not search.is_empty():
-			if not discovered(card, profile): continue
-			var text := card.display_name + " " + card.get_effect_text_for_row(&"player_front") + " " + card.get_effect_text_for_row(&"player_back")
-			if not text.to_lower().contains(search): continue
+		if not search.is_empty() and (not discovered(card, profile) or not card.matches_collection_search(search)): continue
 		result.append(card)
 	return result
 
@@ -93,14 +93,15 @@ func pack_open(card: CardData, profile: Dictionary) -> bool:
 func resource_discovered(card: CardData, profile: Dictionary) -> bool:
 	return profile.discoveries.resources.has(String(card.id))
 
-func visible_resources(profile: Dictionary, query: String = "") -> Array[CardData]:
+func visible_resources(profile: Dictionary, query: String = "", pack: StringName = &"", rarity: int = -1) -> Array[CardData]:
 	var result: Array[CardData] = []
+	var search := query.strip_edges().to_lower()
+	if not pack.is_empty() and not profile.unlocks.packs.has(String(pack)): return result
 	for card: CardData in resources:
-		if not pack_open(card, profile): continue
+		if not (pack_open(card, profile) if pack.is_empty() else Packs.belongs_to_pack(card, pack)): continue
+		if rarity >= 0 and card.rarity != rarity: continue
 		if not card.is_available and not resource_discovered(card, profile): continue
-		if not query.strip_edges().is_empty():
-			if not resource_discovered(card, profile): continue
-			if not (card.display_name + card.get_effect_text_for_row(&"player_front")).to_lower().contains(query.strip_edges().to_lower()): continue
+		if not search.is_empty() and (not resource_discovered(card, profile) or not card.matches_collection_search(search)): continue
 		result.append(card)
 	return result
 
@@ -118,12 +119,13 @@ func sticker_open(entry: Dictionary, profile: Dictionary) -> bool:
 		if sticker_id(id) == sticker_id(entry.id): return true
 	return false
 
-func visible_stickers(profile: Dictionary, category: String, query: String = "") -> Array[Dictionary]:
+func visible_stickers(profile: Dictionary, category: String, query: String = "", rarity: int = -1) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
+	var search := query.strip_edges().to_lower()
 	for entry: Dictionary in stickers:
 		if entry.category != category or not sticker_open(entry, profile): continue
-		if not query.strip_edges().is_empty():
-			if not sticker_discovered(entry, profile) or not sticker_text(entry).to_lower().contains(query.strip_edges().to_lower()): continue
+		if rarity >= 0 and entry.rarity != rarity: continue
+		if not search.is_empty() and (not sticker_discovered(entry, profile) or not sticker_text(entry).to_lower().contains(search)): continue
 		result.append(entry)
 	return result
 

@@ -7,6 +7,14 @@ const GOLD := Color("dcb77d") # 菜单文字与细边框颜色
 const BUTTON_SIZE := Vector2(296, 48) # 常规菜单按钮尺寸
 
 
+static func horizontal_wheel_step(event: InputEvent) -> int:
+	if not event is InputEventMouseButton or not event.pressed: return 0
+	match event.button_index:
+		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_LEFT: return -1
+		MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_RIGHT: return 1
+	return 0
+
+
 static func make_theme() -> Theme:
 	var result := Theme.new()
 	result.default_font = FONT

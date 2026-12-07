@@ -4,11 +4,22 @@ extends Control
 const CARD = preload("res://scenes/ui/CardView.tscn")
 const SIZE := Vector2(99, 136) # 未发现卡与真实卡保持原生相同尺寸
 const HINT_ALPHA := 0.42 # 暗示整体压暗程度
-const ACTION_SECONDS := 1.6 # 多行动方式图标轮换间隔，首版可调整
-var _actions: Array[CardData.ActionType] = []
-var _action_index := 0
-var _action: TextureRect
-var _textures: Array[Texture2D] = []
+const ACTION_SECONDS := 1.6 # 每个行动图标完整显示的时间
+const ACTION_FADE_SECONDS := 0.18 # 行动图标淡出与淡入各自的时长
+const ActionTabStyle = preload("res://scripts/ui/collection_action_tab_style.gd")
+
+
+static func cycle_action_icon(icon: TextureRect, card: CardData) -> void:
+	var actions: Array = card.acquisition_action_types if not card.acquisition_action_types.is_empty() else [card.action_type]
+	icon.texture = ActionTabStyle.ICONS[actions[0]]
+	if actions.size() == 1: return
+	var rotation := icon.create_tween().set_loops()
+	for i: int in actions.size():
+		var next: Texture2D = ActionTabStyle.ICONS[actions[(i + 1) % actions.size()]]
+		rotation.tween_interval(ACTION_SECONDS)
+		rotation.tween_property(icon, "self_modulate:a", 0.0, ACTION_FADE_SECONDS)
+		rotation.tween_callback(func(): icon.texture = next)
+		rotation.tween_property(icon, "self_modulate:a", 1.0, ACTION_FADE_SECONDS)
 
 func setup(card: CardData) -> void:
 	size = SIZE
@@ -47,20 +58,10 @@ func setup(card: CardData) -> void:
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(icon)
 	if card.card_type == CardData.CardType.MINION:
-		_actions.assign(card.acquisition_action_types if not card.acquisition_action_types.is_empty() else [card.action_type])
-		for action: CardData.ActionType in _actions: _textures.append(helper._get_action_texture(action))
-		_action = TextureRect.new()
-		_action.name = "HintAction"
-		_action.texture = _textures[0]
-		_action.position = Vector2(-4, -4) # 行动暗示放在左上角，避开背景中心
-		_action.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(_action)
-		if _actions.size() > 1:
-			var timer := Timer.new()
-			timer.wait_time = ACTION_SECONDS
-			timer.timeout.connect(func():
-				_action_index = (_action_index + 1) % _textures.size()
-				_action.texture = _textures[_action_index])
-			add_child(timer)
-			timer.start()
+		var action := TextureRect.new()
+		action.name = "HintAction"
+		action.position = Vector2(-4, -4) # 行动暗示放在左上角，避开背景中心
+		action.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(action)
+		cycle_action_icon(action, card)
 	helper.free()

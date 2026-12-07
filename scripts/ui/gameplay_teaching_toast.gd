@@ -6,6 +6,8 @@ signal entry_requested(key: String)
 const Style = preload("res://scripts/ui/menu_style.gd")
 const TOAST_SIZE := Vector2(420, 64) # 长条通知的整体尺寸
 const TOAST_POSITION := Vector2(28, 82) # 避开左上角Esc按钮和左下角对白头像
+const STACK_GAP := 10.0 # 同时出现的教学条之间留出的纵向间隔
+const VISIBLE_ROWS := 8 # 720像素逻辑画布内可放的教学条数量
 const ICON_SIDE: float = 64.0 # 感叹号与四边倒计时的正方形边长
 const DEFAULT_SECONDS: float = 8.0 # 一条非必要教学通知的默认停留时长
 const PROGRESS_WIDTH: float = 3.0 # 正方形周长进度条粗细
@@ -29,6 +31,9 @@ var _duration: float
 var _queue: Array[Dictionary] = []
 var _motion: Tween
 var _run_while_paused := false
+var _stack_owner: Control
+var _rows: Array[Control] = []
+var _new_dot: Control
 
 
 func _ready() -> void:
@@ -74,27 +79,66 @@ func _ready() -> void:
 	title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_button.add_child(title_label)
+	_new_dot = CardView.make_new_content_dot()
+	_new_dot.name = "NewTeachingDot"
+	_button.add_child(_new_dot)
+	CardView.start_new_content_dot_breath(_new_dot)
 	hide()
 
 
 func notify(key: String, title: String, seconds: float = DEFAULT_SECONDS, run_while_paused: bool = false) -> void:
 	if key.is_empty() or key == current_key: return
+	for row: Control in _rows:
+		if row.current_key == key: return
 	for entry: Dictionary in _queue:
 		if entry.key == key: return
 	_queue.append({"key": key, "title": title, "seconds": maxf(seconds, 0.1), "run_while_paused": run_while_paused})
-	if current_key.is_empty(): _next()
+	_fill_stack()
+
+
+func _fill_stack() -> void:
+	while not _queue.is_empty() and _rows.size() + int(not current_key.is_empty()) < VISIBLE_ROWS:
+		var row: Control = self
+		if not current_key.is_empty() or not _rows.is_empty():
+			row = get_script().new()
+			row._stack_owner = self
+			row.entry_requested.connect(entry_requested.emit)
+			get_parent().add_child(row)
+			_rows.append(row)
+		row._show_entry(_queue.pop_front())
+	var index := int(not current_key.is_empty())
+	for row: Control in _rows:
+		row.position = TOAST_POSITION + Vector2(0, (TOAST_SIZE.y + STACK_GAP) * index)
+		index += 1
 
 
 func _next() -> void:
 	if _motion != null and _motion.is_valid(): _motion.kill()
-	if _queue.is_empty():
-		current_key = ""
-		hide()
-		return
-	var entry: Dictionary = _queue.pop_front()
+	current_key = ""
+	hide()
+	if is_instance_valid(_stack_owner):
+		_stack_owner._rows.erase(self)
+		_stack_owner._fill_stack()
+		queue_free()
+	else:
+		_fill_stack()
+
+
+func clear() -> void:
+	_queue.clear()
+	for row: Control in _rows:
+		row.hide()
+		row.queue_free()
+	_rows.clear()
+	_next()
+
+
+func _show_entry(entry: Dictionary) -> void:
 	current_key = entry.key
 	_run_while_paused = entry.run_while_paused
 	title_label.text = entry.title
+	var title_width := title_label.get_theme_font("font").get_string_size(entry.title, HORIZONTAL_ALIGNMENT_LEFT, -1, title_label.get_theme_font_size("font_size")).x
+	_new_dot.position = (title_label.position + Vector2(minf(title_width, title_label.size.x - 10.0) + 5.0, (title_label.size.y - _new_dot.size.y) * 0.5)).round() # 绿点紧跟标题并避开右侧边框
 	_button.tooltip_text = "打开玩法教学：%s" % entry.title
 	_button.disabled = false
 	_duration = entry.seconds

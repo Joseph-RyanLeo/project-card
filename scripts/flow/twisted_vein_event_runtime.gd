@@ -99,7 +99,7 @@ static func _apply_camp(maze: Node, event: Dictionary, action: String, result: D
 			maze._queue_story_buff({"stat": "growth", "base_value": value, "max_health": health, "scope": "floor", "battles": -1}, null)
 			if armor > 0: maze._queue_story_buff({"stat": "base_armor", "value": armor, "scope": "floor", "battles": -1}, null)
 			maze._main.run_reward_state.add_gold(gold)
-			result["effect_text"] = "本层战斗友方随从数值 +%d，生命 +%d，护甲 +%d。获得 %d 金币。" % [value, health, armor, gold]
+			result["effect_text"] = "本层战斗友方随从攻击力 +%d，生命 +%d，护甲 +%d。获得 %d 金币。" % [value, health, armor, gold]
 		_: return false
 	return true
 

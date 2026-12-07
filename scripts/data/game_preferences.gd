@@ -7,7 +7,7 @@ var path := "user://game_preferences.cfg"
 var volume: float = 25.0 # 默认主音量百分比
 var display_mode: int = 1 # 默认1080p窗口，沿用GameDisplay枚举
 var pixel_edge_aa := false
-var crt_enabled := false # CRT 为可选显示效果，默认关闭
+var crt_enabled := true # 新安装默认在局内开启CRT，可在规则书关闭
 var crt_strength := CRT_DEFAULT_STRENGTH
 
 

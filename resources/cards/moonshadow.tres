@@ -22,4 +22,4 @@ background_overframe_offsets = Dictionary[int, Vector2i]({
 3: Vector2i(0, 2)
 })
 art_texture = ExtResource("2_art")
-effect_text = "友军将受致命伤害时：以原生及永久数值立即行动1次；每目标本场限1次。"
+effect_text = "友军将受致命伤害时：以原生及永久攻击力立即行动1次；每目标本场限1次。"

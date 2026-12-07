@@ -12,4 +12,4 @@ content_effect = &"ultimate_harmony"
 card_type = 2
 spell_type = 0
 spell_trigger_kind = 1
-effect_text = "开战时：每个连星友军分别投1d6和1d10，使同排左右相邻友军本场获得对应行动值及生命加成。"
+effect_text = "开战时：每个连星友军分别投1d6和1d10，使同排左右相邻友军本场获得对应攻击力及生命加成。"

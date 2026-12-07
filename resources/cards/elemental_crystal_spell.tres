@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"elemental_crystal_spell"
+pack_id = &"crystal_dragon_boss"
+content_effect = &"elemental_crystal_spell"
+display_name = "元素碎晶"
+card_type = 2
+base_value = 0
+max_health = 0
+armor = 0
+race_type = 9
+rarity = 3
+spell_type = 5
+spell_trigger_kind = 2
+effect_text = "碎晶地龙之躯被消灭时，随机召唤一个元素碎晶。"

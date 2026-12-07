@@ -14,15 +14,15 @@ func capture_alignment(label: String) -> Image:
 func verify_world_layout() -> void:
 	var hud: Control = maze._status
 	check(hud.get_parent() == main.world_content and hud.position == Vector2.ZERO, "层数天数保护金币固定在世界原位置")
-	check(main.enemy_spell_preparation_tray.is_visible_in_tree() and main.enemy_spell_preparation_tray._prepared_cards.is_empty(), "准备阶段持续显示敌方法术空框且不泄漏详情")
+	check(not main.enemy_spell_preparation_tray.is_visible_in_tree() and main.enemy_spell_preparation_tray._prepared_cards.is_empty(), "准备阶段完全隐藏敌方法术区")
 	var image := await capture_alignment("prepare")
 	var frame: Control = main.world_content.get_node("BattlefieldWoodPad")
 	var frame_image: Image = frame.texture.get_image()
 	var trays: Array[Control] = [main.enemy_resource_tray, main.enemy_spell_preparation_tray, main.spell_preparation_tray, main.player_resource_tray]
-	var positions: Array[Vector2] = [Vector2(6, 152), Vector2(1079, 38), Vector2(6, 367), Vector2(1075, 367)]
+	var positions: Array[Vector2] = [main.ENEMY_RESOURCE_TRAY_STOWED, main.ENEMY_SPELL_TRAY_STOWED, Vector2(6, 367), Vector2(1075, 367)]
 	var overlaps: Array[Vector2i] = [Vector2i(190, 250), Vector2i(1085, 150), Vector2i(190, 450), Vector2i(1085, 450)]
 	for index: int in trays.size():
-		check(trays[index].position == positions[index] and trays[index].z_index < frame.z_index, "四个侧栏保留原坐标并置于战场框之后")
+		check(trays[index].position == positions[index] and trays[index].z_index < frame.z_index, "四个侧栏按备战状态定位且绘制层低于战场框")
 		var point := overlaps[index]
 		check(image.get_pixelv(point).is_equal_approx(frame_image.get_pixelv(point - Vector2i(frame.position))), "实际渲染时战场框遮住侧栏重叠边缘")
 	main.set_world_view(main.WorldView.COLLECTION, false)
@@ -62,7 +62,7 @@ func resolve_real_battle() -> void:
 		print("战斗未结束：", main.battle_controller.elapsed_seconds, " running=", main.battle_controller._running, " opening=", main.battle_controller._opening_spell_active)
 	check(main.battle_controller.current_result == main.BattleController.Result.PLAYER_VICTORY, "实际战斗完成胜利结算")
 	main._show_battle_result(main.battle_controller.current_result)
-	await process_frame
+	await create_timer(main.ENEMY_TRAY_SLIDE_SECONDS + 0.05).timeout
 
 
 func verify_spell_drag() -> OwnedCard:
@@ -94,14 +94,14 @@ func verify_battle_result_spells() -> void:
 	main.front_row.add_squad(SquadData.from_owned_card(owned), 0)
 	check(main.start_battle(20261019, false), "启动首日实际战斗")
 	await resolve_real_battle()
-	check(main.spell_preparation_tray.is_visible_in_tree() and main.enemy_spell_preparation_tray.is_visible_in_tree(), "首日结算界面双方空法术区持续显示")
+	check(main.spell_preparation_tray.is_visible_in_tree() and not main.enemy_spell_preparation_tray.is_visible_in_tree(), "首日结算隐藏敌方法术区并保留我方")
 	check(maze.continue_after_battle(), "真实结算进入第二天")
 	finish_events()
 	var path_id := ""
 	for path: Dictionary in maze.run.paths:
 		if not path.get("spells", []).is_empty(): path_id = path.path_id; break
 	check(not path_id.is_empty() and maze.select_path(path_id), "选择第二天带实际法术的敌方遭遇")
-	check(main.enemy_spell_preparation_tray.is_visible_in_tree() and main.enemy_spell_preparation_tray._prepared_cards.is_empty(), "选择遭遇后敌方空框显示，详细法术仍保密")
+	check(not main.enemy_spell_preparation_tray.is_visible_in_tree() and main.enemy_spell_preparation_tray._prepared_cards.is_empty(), "选择遭遇后仍完全隐藏敌方法术区")
 	var spell := await verify_spell_drag()
 	main.set_world_view(main.WorldView.BATTLEFIELDS, false)
 	owned = main.owned_card_collection.find_first_by_definition(load("res://resources/cards/musketeer.tres"))
@@ -113,7 +113,7 @@ func verify_battle_result_spells() -> void:
 	check(not states.is_empty() and main.enemy_spell_preparation_tray._prepared_cards.size() == states.size(), "开战后右栏展示实际敌方法术")
 	await resolve_real_battle()
 	check(main.current_phase == main.GamePhase.RESULT and main.battle_result_panel.visible, "进入真实战后结算界面")
-	check(main.enemy_spell_preparation_tray.is_visible_in_tree() and main.enemy_spell_preparation_tray._prepared_cards.size() == states.size(), "结算界面保留本场敌方法术队列")
+	check(not main.enemy_spell_preparation_tray.is_visible_in_tree() and main.enemy_spell_preparation_tray._prepared_cards.size() == states.size(), "结算时收起敌方法术区并保留本场队列数据")
 	check(main.spell_preparation_tray.is_visible_in_tree() and main.spell_preparation_tray._prepared_cards.has(spell), "结算界面保留本场我方法术")
 	for entry: Dictionary in main.battle_controller.get_spell_display_states(BattleSquadState.Side.ENEMY):
 		var icon: Control = main.enemy_spell_preparation_tray._icons_by_instance_id[entry.spell.instance_id]
@@ -121,13 +121,13 @@ func verify_battle_result_spells() -> void:
 	await capture_alignment("result")
 	main._set_result_battlefield_visible(true)
 	await process_frame
-	check(main.enemy_spell_preparation_tray.is_visible_in_tree() and not main.enemy_spell_preparation_tray._prepared_cards.is_empty(), "战后查看战场时法术队列继续显示")
+	check(not main.enemy_spell_preparation_tray.is_visible_in_tree() and not main.enemy_resource_tray.is_visible_in_tree(), "战后查看战场也完全隐藏敌方双托盘")
 	await capture_alignment("result_battlefield")
 	main._set_result_battlefield_visible(false)
 	check(maze.continue_after_battle(), "离开第二天结算")
-	check(main.enemy_spell_preparation_tray.is_visible_in_tree() and main.enemy_spell_preparation_tray._prepared_cards.is_empty(), "进入下一天保留空框并清除旧敌方详情")
+	check(not main.enemy_spell_preparation_tray.is_visible_in_tree() and main.enemy_spell_preparation_tray._prepared_cards.is_empty(), "进入下一天敌方法术区隐藏并清除旧详情")
 	check(main.save_run_to_path(FIXES_SAVE) == OK and main.load_run_from_path(FIXES_SAVE), "更新后真实磁盘存档可恢复")
-	check(main.enemy_spell_preparation_tray.is_visible_in_tree() and main.enemy_spell_preparation_tray._prepared_cards.is_empty(), "读档后保留空框且不泄漏上场敌方法术")
+	check(not main.enemy_spell_preparation_tray.is_visible_in_tree() and main.enemy_spell_preparation_tray._prepared_cards.is_empty(), "读档后敌方法术区隐藏并清除旧详情")
 
 
 func _run() -> void:

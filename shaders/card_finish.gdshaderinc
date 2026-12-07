@@ -7,6 +7,14 @@ vec2 card_flash_gradient(vec2 force, vec2 direction_force, vec2 texture_size, ve
 	return length(pointer_delta) > 0.001 ? normalize(pointer_delta) * length(rest_gradient) : rest_gradient;
 }
 
+float card_rainbow_phase(vec2 uv) {
+	return dot(uv, vec2(0.85, 0.55));
+}
+
+vec3 card_rainbow_palette(float phase) {
+	return 0.5 + 0.5 * sin(6.2831 * (fract(phase) + vec3(0.0, 0.33, 0.66)));
+}
+
 vec3 card_flash_light(vec2 uv, vec2 force, vec2 direction_force, vec2 texture_size, int flash_type, float spacing, float width, float intensity, float angle_degrees, float offset) {
 	float angle = radians(angle_degrees);
 	vec2 rest_direction = vec2(cos(angle), sin(angle));
@@ -20,12 +28,7 @@ vec3 card_flash_light(vec2 uv, vec2 force, vec2 direction_force, vec2 texture_si
 	if (flash_type == 0) { return vec3(amount); }
 	if (flash_type == 1) { return vec3(1.0, 0.78, 0.24) * amount; }
 	// 彩虹固定在卡牌空间，光带移动时自然经过不同颜色。
-	float hue = fract(uv.x * 0.85 + uv.y * 0.55);
-	return vec3(
-		0.5 + 0.5 * sin(6.2831 * hue),
-		0.5 + 0.5 * sin(6.2831 * (hue + 0.33)),
-		0.5 + 0.5 * sin(6.2831 * (hue + 0.66))
-	) * amount;
+	return card_rainbow_palette(card_rainbow_phase(uv)) * amount;
 }
 
 // 鼠标居中时整体较暗，靠边倾斜时整体提亮，同时让指向处出现宽而柔和的亮区。

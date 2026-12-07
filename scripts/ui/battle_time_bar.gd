@@ -1,22 +1,25 @@
 extends Control
 
-const FULL: Texture2D = preload("res://assets/ui/board_revision_20261019/battle_time_bar.png")
 const EMPTY: Texture2D = preload("res://assets/ui/board_revision_20261019/battle_time_empty.png")
 const EYE: Texture2D = preload("res://assets/ui/board_revision_20261019/battle_time_eye.png")
 const RETURN_ICON: Texture2D = preload("res://assets/ui/board_revision_20261019/battle_time_return.png")
-const BLUE_LEFT := Rect2(37, 5, 383, 6) # 左侧完整槽内范围，右端固定在中央装饰旁
-const BLUE_RIGHT := Rect2(478, 5, 383, 6) # 右侧完整槽内范围，左端固定在中央装饰旁
-const BLUE_SAMPLE := Rect2(67, 7, 1, 1) # 从原图纯蓝区域取色，铺满槽位而非沿用原图未满示例
+const LEFT_TRACK := Rect2(37, 5, 383, 6) # 左侧完整槽内范围，右端固定在中央装饰旁
+const RIGHT_TRACK := Rect2(478, 5, 383, 6) # 右侧完整槽内范围，左端固定在中央装饰旁
+const FILL_GREEN := Color("#5bef6c") # 倒计时满格时的颜色
+const FILL_YELLOW := Color("#ffdd43") # 倒计时剩一半时的颜色
+const FILL_RED := Color("#ff4548") # 倒计时临近耗尽时趋近的颜色
+const FLASH_HIGHLIGHT := Color("#ff9d8d") # 风暴降临时红条闪光的峰值颜色
 const CENTER_ICON_POSITION := Vector2(441, 3) # 中线眼睛在底板上的原生像素位置
 const RETURN_HIT_SIZE := Vector2(42, 20) # 图标周围也能点按，命中区留在中央金色底座
 var remaining_ratio: float = 1.0
 var return_button: Button
+var _storm_flash := 0.0
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	size = FULL.get_size()
+	size = EMPTY.get_size()
 	return_button = Button.new()
 	return_button.name = "ReturnToResultButton"
 	return_button.flat = true
@@ -33,23 +36,40 @@ func _ready() -> void:
 
 
 func update_time(elapsed: float, fatigue_start: float) -> void:
-	remaining_ratio = clampf((fatigue_start - elapsed) / fatigue_start, 0.0, 1.0) if fatigue_start > 0.0 else 0.0
-	tooltip_text = "距疲劳风暴 %.1f秒" % maxf(fatigue_start - elapsed, 0.0)
+	var remaining := maxf(fatigue_start - elapsed, 0.0)
+	remaining_ratio = clampf(remaining / fatigue_start, 0.0, 1.0) if fatigue_start > 0.0 else 0.0
+	tooltip_text = "距疲劳风暴 %.1f秒" % remaining
+	queue_redraw()
+
+
+func _get_fill_color() -> Color:
+	if remaining_ratio >= 0.5:
+		return FILL_YELLOW.lerp(FILL_GREEN, (remaining_ratio - 0.5) * 2.0)
+	return FILL_RED.lerp(FILL_YELLOW, remaining_ratio * 2.0)
+
+
+func set_storm_flash(strength: float) -> void:
+	if _storm_flash == strength: return
+	_storm_flash = strength
 	queue_redraw()
 
 
 func _draw() -> void:
 	draw_texture(EMPTY, Vector2.ZERO)
-	var width := floorf(BLUE_LEFT.size.x * remaining_ratio)
+	var width := floorf(LEFT_TRACK.size.x * remaining_ratio)
+	var color := _get_fill_color()
+	if _storm_flash > 0.0:
+		width = LEFT_TRACK.size.x
+		color = Color(FILL_RED.lerp(FLASH_HIGHLIGHT, _storm_flash), _storm_flash)
 	if width > 0.0:
-		for row: int in int(BLUE_LEFT.size.y):
-			var corner := 1.0 if row == 0 or row == int(BLUE_LEFT.size.y) - 1 else 0.0
+		for row: int in int(LEFT_TRACK.size.y):
+			var corner := 1.0 if row == 0 or row == int(LEFT_TRACK.size.y) - 1 else 0.0
 			var row_width := width - corner
 			if row_width <= 0.0:
 				continue
-			var left := Rect2(BLUE_LEFT.end.x - row_width, BLUE_LEFT.position.y + row, row_width, 1)
-			var right := Rect2(BLUE_RIGHT.position + Vector2(0, row), Vector2(row_width, 1))
-			draw_texture_rect_region(FULL, left, BLUE_SAMPLE)
-			draw_texture_rect_region(FULL, right, BLUE_SAMPLE)
+			var left := Rect2(LEFT_TRACK.end.x - row_width, LEFT_TRACK.position.y + row, row_width, 1)
+			var right := Rect2(RIGHT_TRACK.position + Vector2(0, row), Vector2(row_width, 1))
+			draw_rect(left, color)
+			draw_rect(right, color)
 	if not return_button.visible:
 		draw_texture(EYE, CENTER_ICON_POSITION)

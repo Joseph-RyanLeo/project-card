@@ -529,10 +529,6 @@ func _build_task_info() -> Control:
 	return panel
 
 
-func sync_card_text_display_mode() -> void:
-	if is_instance_valid(_settings): _settings.sync_text_mode()
-
-
 func show_settings_save_result(error: Error) -> void:
 	_settings.show_save_result(error)
 
@@ -552,7 +548,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if not event is InputEventKey or not event.pressed or event.echo: return
-	if event.keycode == KEY_ESCAPE:
+	if event.keycode == KEY_ESCAPE and escape_pressed.has_connections():
 		escape_pressed.emit()
 		get_viewport().set_input_as_handled()
 	elif event.keycode == KEY_TAB and blocks_gameplay():

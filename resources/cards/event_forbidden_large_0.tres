@@ -11,4 +11,4 @@ content_effect = &"event_forbidden_large_0"
 card_type = 1
 equipment_type = 5
 rarity = 4
-effect_text = "突击：消耗。将所有纹章与伤势槽转为不可清除的随机I级伤势。永久+2/+2，再将基础数值、生命和护甲翻倍。"
+effect_text = "突击：消耗。将所有纹章与伤势槽转为不可清除的随机I级伤势。永久+2/+2，再将基础攻击力、生命和护甲翻倍。"

@@ -32,12 +32,6 @@ static func pick_ticket(weights: Array[int], ticket: int) -> int:
 	return -1
 
 
-static func offset_key(surface: int, art: int) -> StringName:
-	if art != Art.PLAIN: return StringName(ART_KEYS[art])
-	if surface in [Surface.SILVER, Surface.GOLD, Surface.RAINBOW]: return &"foil"
-	return StringName(SURFACE_KEYS[surface])
-
-
 static func is_valid(surface: Variant, art: Variant) -> bool:
 	return (surface is int or surface is float) and (art is int or art is float) \
 		and is_finite(float(surface)) and is_finite(float(art)) \

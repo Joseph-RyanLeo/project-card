@@ -30,4 +30,4 @@ art_offset = Vector2i(-5, -3)
 art_finish_offsets = Dictionary[StringName, Vector2i]({
 &"overframe": Vector2i(-5, 7)
 })
-effect_text = "数值+1，热诚+1。回响：与另一排友军换位，优先相同宽度。"
+effect_text = "攻击力+1，热诚+1。回响：与另一排友军换位，优先相同宽度。"

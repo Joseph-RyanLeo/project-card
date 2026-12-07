@@ -60,7 +60,7 @@ var _active_pack_id: StringName = ALL_PACK_ID
 		return _card_data
 
 @export var preview_art_offset: Vector2i = Vector2i.ZERO:
-	# 只编辑当前工艺的草稿坐标，保存前不会修改真实资源。
+	# 只编辑当前取景类别的草稿坐标，保存前不会修改真实资源。
 	set(value):
 		_preview_art_offset = value
 		if _preview_data != null: _preview_data.set_art_offset_for_finish(_selected_finish_key(), value)
@@ -242,7 +242,7 @@ func _populate_effect_controls() -> void:
 	finish_selector.clear()
 	for index: int in CardFinishPreview.LABELS.size():
 		finish_selector.add_item(CardFinishPreview.LABELS[index], index)
-	finish_selector.select(CardFinishPreview.Finish.FOIL)
+	finish_selector.select(CardFinishPreview.Finish.PLAIN)
 
 
 func _sync_effect_controls_to_material() -> void:
@@ -355,7 +355,7 @@ func _has_unsaved_changes(source: CardData) -> bool:
 	if draft == null: return false
 	for field: StringName in _editable_fields(source):
 		if draft.get(field) != source.get(field): return true
-	for finish_key: StringName in CardData.ART_FINISH_KEYS:
+	for finish_key: StringName in CardData.ART_OFFSET_KEYS:
 		if draft.get_art_offset_for_finish(finish_key) != source.get_art_offset_for_finish(finish_key): return true
 	return (
 		draft.background_offsets != source.background_offsets
@@ -365,8 +365,7 @@ func _has_unsaved_changes(source: CardData) -> bool:
 
 
 func _selected_finish_key() -> StringName:
-	var finish := _finish_preview.finish if _finish_preview != null else CardFinishPreview.Finish.FOIL
-	return CardData.ART_FINISH_KEYS[int(finish)]
+	return &"overframe" if _finish_preview != null and _finish_preview.finish == CardFinishPreview.Finish.OVERFRAME else &"plain"
 
 
 func _on_name_changed(value: String) -> void:
@@ -646,7 +645,7 @@ func _sync_card_fields() -> void:
 	name_input.editable = _preview_data != null
 	name_input.set_block_signals(false)
 	var equipment := _preview_data != null and _preview_data.card_type == CardData.CardType.EQUIPMENT
-	value_title.text = "数值修正" if equipment else "数值"
+	value_title.text = "攻击力修正" if equipment else "基础攻击力"
 	health_title.text = "生命修正" if equipment else "生命值"
 	armor_title.text = "护甲修正" if equipment else "护甲"
 	for entry: Array in [[value_spin_box, &"base_value", &"equipment_action_delta", -99, CardData.MAXIMUM_BASE_VALUE], [health_spin_box, &"max_health", &"equipment_health_delta", -99, CardData.MAXIMUM_HEALTH], [armor_spin_box, &"armor", &"equipment_armor_delta", 0, CardData.MAXIMUM_ARMOR]]:
@@ -657,7 +656,7 @@ func _sync_card_fields() -> void:
 		spin.max_value = 99 if equipment else entry[4]
 		spin.editable = _preview_data != null and _editable_fields(_preview_data).has(field)
 		spin.value = _preview_data.get(field) if spin.editable else 0
-		spin.tooltip_text = "法术数值由各自效果定义，不使用这组基础属性。" if _preview_data != null and _preview_data.card_type == CardData.CardType.SPELL else ""
+		spin.tooltip_text = "法术卡按各自的效果说明结算。" if _preview_data != null and _preview_data.card_type == CardData.CardType.SPELL else ""
 		spin.set_block_signals(false)
 	save_button.disabled = _preview_data == null
 	save_all_finishes_button.disabled = _preview_data == null
@@ -749,15 +748,16 @@ func _refresh_preview() -> void:
 		return
 
 	# 每张卡保留独立草稿，刷新只重画草稿，不改写真实资源。
-	# CardView仍按原有art_offset取景；显示副本使用当前工艺坐标，草稿保留各自的数据。
+	# 预览副本把当前取景写入 art_offset，草稿分别保存非超框和超框坐标。
 	var preview_data := _preview_data.duplicate() as CardData
 	preview_data.art_offset = preview_art_offset
 	preview_card.set_card_data(preview_data)
 	preview_card.configure_drag_source(false)
 	_finish_preview.refresh()
-	status_label.text = "%s · %s · %s | 偏移 %s | %s" % [
+	var offset_label := "超框取景" if _selected_finish_key() == &"overframe" else "非超框共用取景"
+	status_label.text = "%s · %s · %s | %s %s | %s" % [
 		preview_data.display_name, CardPackRegistry.get_display_name(card_data.pack_id) if not card_data.pack_id.is_empty() else "未指定卡包",
-		card_data.get_card_type_name(), preview_art_offset,
+		card_data.get_card_type_name(), offset_label, preview_art_offset,
 		("有未保存卡牌修改 · " if _has_unsaved_changes(card_data) else "") + _finish_preview.get_description(),
 	]
 	_update_current_list_label()
@@ -804,8 +804,8 @@ func _save_card_to_resource(all_finishes: bool = false) -> void:
 	if all_finishes:
 		saved.set_art_offset_for_all_finishes(preview_art_offset)
 	else:
-		# 按工艺逐项合并，避免覆盖磁盘上其他工艺的新取景。
-		for finish_key: StringName in CardData.ART_FINISH_KEYS:
+		# 只写调整过的取景，同时保留磁盘上另一类的新坐标。
+		for finish_key: StringName in CardData.ART_OFFSET_KEYS:
 			var offset := _preview_data.get_art_offset_for_finish(finish_key)
 			if offset != card_data.get_art_offset_for_finish(finish_key): saved.set_art_offset_for_finish(finish_key, offset)
 	var error := ResourceSaver.save(saved, card_data.resource_path)
@@ -819,7 +819,7 @@ func _save_card_to_resource(all_finishes: bool = false) -> void:
 	card_data = _card_data
 	card_resource_saved.emit(card_data)
 	_refresh_preview()
-	_set_status("已保存：%s（%s）" % [card_data.display_name, "当前坐标已用于全部六种卡面" if all_finishes else "各罕贵度取景分别保留"])
+	_set_status("已保存：%s（%s）" % [card_data.display_name, "两类取景已统一" if all_finishes else "非超框与超框取景已保存"])
 
 
 func _reload_card_from_resource() -> void:

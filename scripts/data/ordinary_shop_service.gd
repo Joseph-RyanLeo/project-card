@@ -473,6 +473,7 @@ func _eligible_cards(definitions: Array[CardData], owned_cards: Array, additiona
 		if definition.pack_id == &"gilded_commission" and exclusive_pack != &"gilded_commission": continue
 		if not exclusive_pack.is_empty() and definition.pack_id != exclusive_pack: continue
 		if config.get("exclude_resource_related_cards", false) and definition.references_resource_rules(): continue
+		if config.get("exclude_spell_cards", false) and definition.card_type == CardData.CardType.SPELL: continue
 		var pack_allowed := false
 		var pack_excluded := false
 		for pack: Variant in allowed:

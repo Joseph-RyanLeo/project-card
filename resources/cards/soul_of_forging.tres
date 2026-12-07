@@ -17,4 +17,4 @@ base_value = 0
 max_health = 0
 art_texture = ExtResource("2_art")
 art_offset = Vector2i(0, 0)
-effect_text = "触发1次开采时：全场获得2护甲，目标每有1件装备额外+2数值。"
+effect_text = "触发1次开采时：全场获得2护甲，目标每有1件装备额外+2攻击力。"

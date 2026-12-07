@@ -219,12 +219,12 @@ func test_spells() -> void:
 	c.elapsed_seconds = 10
 	c._resolve_due_prepared_spells()
 	c.silvermoon.process_due()
-	check(c.fatigue_start_seconds == 20 and c._next_fatigue_damage_seconds == 20, "黑夜准备10秒后使风暴在第20秒启动")
-	c.elapsed_seconds = 20
+	check(c.fatigue_start_seconds == 50 and c._next_fatigue_damage_seconds == 50, "黑夜准备10秒后使风暴在第50秒启动")
+	c.elapsed_seconds = c.fatigue_start_seconds
 	var fatigue := c._prepare_fatigue_events(c.get_all_states())
 	check(fatigue.size() == 2 and fatigue[0].exact_amount == 1, "提前风暴第一跳仍为1")
 	c = battle([owned("twilight_elemental")], [owned("baggage_muleteer")], [], [], [0])
-	c.elapsed_seconds = 30
+	c.elapsed_seconds = c.fatigue_start_seconds
 	fatigue = c._prepare_fatigue_events(c.get_all_states())
 	check(fatigue[0].exact_amount == 0.5, "后排晨昏元素疲劳保留0.5精度")
 
@@ -250,7 +250,7 @@ func test_links_and_seed() -> void:
 	c = battle([bearer], [owned("baggage_muleteer")])
 	actor = c.player_states[0]
 	actor.squad_data.equip_item(owned("moonshadow_seed"))
-	c.elapsed_seconds = 30
+	c.elapsed_seconds = c.fatigue_start_seconds
 	c.execute_immediate_action(actor, CardData.ActionType.MAGIC)
 	check(c.silvermoon.extra_actions.size() == 1, "树种原行动完成后排一个追加")
 	c.silvermoon.process_due()

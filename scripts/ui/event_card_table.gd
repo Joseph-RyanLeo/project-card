@@ -105,9 +105,6 @@ func _board_surface() -> Control:
 func gold_target() -> Vector2:
 	return _tabletop_header.gold_target()
 
-func bump_gold_icon() -> void:
-	_tabletop_header.bump_gold_icon()
-
 class DeckButton extends Button:
 	func _has_point(point: Vector2) -> bool:
 		return Rect2(Vector2(0, -DECK_LEVEL_POSE.w), size + Vector2(0, DECK_LEVEL_POSE.w)).has_point(point)
@@ -432,6 +429,11 @@ func show_card_reference(owner: Control, definition: CardData, owned: OwnedCard)
 	if EffectPopup.interaction_blocked(get_tree()) or not owner.is_visible_in_tree(): return
 	_reference_owner = owner
 	_reference_card = EventRewards.make_card_tile(main, definition, owned)
+	if owned == null and definition.card_type == CardData.CardType.MINION:
+		var preview := _reference_card.get_child(0) as CardView
+		var hidden: Array[int] = []
+		hidden.assign(range(definition.runes.size()))
+		preview.set_battle_masked_runes(hidden)
 	_reference_card.name = "EventCardReference"
 	_reference_card.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 	_reference_card.z_index = 1000 # 卡片展开在纸面和选项上方，跟随事件板移动

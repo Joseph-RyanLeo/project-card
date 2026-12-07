@@ -44,7 +44,7 @@ func active(state: BattleSquadState, key: StringName, equipment: bool = false, a
 	return card != null and card.is_available and card.content_effect == key
 
 func eligible(side: int) -> Array[BattleSquadState]:
-	return controller.get_living_states(side).filter(func(s: BattleSquadState) -> bool: return s.current_health > 0.0 and not s.has_effective_shadow())
+	return controller.get_primary_target_candidates(side).filter(func(s: BattleSquadState) -> bool: return not s.has_effective_shadow())
 
 func random_target(side: int) -> BattleSquadState:
 	var pool := eligible(side)
@@ -174,6 +174,7 @@ func legal_swap(a: BattleSquadState, b: BattleSquadState) -> bool:
 
 func swap(a: BattleSquadState, b: BattleSquadState) -> bool:
 	if not legal_swap(a, b): return false
+	if controller.crystal_dragon != null and controller.crystal_dragon.reverse_on_swap(a, b): return true
 	var row := a.row_key
 	var index := a.formation_index
 	a.row_key = b.row_key
@@ -186,6 +187,8 @@ func swap(a: BattleSquadState, b: BattleSquadState) -> bool:
 	return true
 
 func swap_other_row(target: BattleSquadState) -> bool:
+	if target == null or not target.alive or target.current_health <= 0.0 or target.is_banished: return false
+	if controller.crystal_dragon != null and controller.crystal_dragon.reverse_on_swap(target): return true
 	var candidates: Array[BattleSquadState] = []
 	var equal: Array[BattleSquadState] = []
 	for other: BattleSquadState in controller.get_living_states(target.side):
@@ -333,7 +336,7 @@ func release_spell(spell: OwnedCard, side: int) -> bool:
 			targets = targets.filter(func(s: BattleSquadState) -> bool: return is_equal_approx(s.current_health, highest))
 			spell_damage(spell, 6, controller.choose_weighted_target(targets), "月火术")
 		&"starlight_fragments":
-			var targets: Array[BattleSquadState] = controller.get_living_states(1 - side)
+			var targets: Array[BattleSquadState] = controller.get_primary_target_candidates(1 - side)
 			var lowest := 100
 			for target: BattleSquadState in targets: lowest = mini(lowest, target.get_target_weight())
 			targets = targets.filter(func(s: BattleSquadState) -> bool: return s.get_target_weight() == lowest)

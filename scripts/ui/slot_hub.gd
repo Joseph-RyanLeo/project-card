@@ -1,9 +1,5 @@
 extends "res://scripts/ui/read_only_card_inspector.gd"
 
-signal new_run_requested
-signal shop_requested
-signal gallery_requested
-signal settings_requested
 signal return_requested
 signal collection_action_requested(action: StringName)
 signal selection_requested(choices: Array)
@@ -26,18 +22,13 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = Style.make_theme()
 	Style.add_background(self)
-	_label(self, "存档 %d · %s" % [slot_index + 1, {"hub": "局外大厅", "summary": "局后总结", "selection": "本次收藏", "preview": "集合预览"}[progress.run.stage]], Vector2(60, 48), 32)
+	_label(self, "存档 %d · %s" % [slot_index + 1, {"summary": "局后总结", "selection": "本次收藏", "preview": "集合预览"}[progress.run.stage]], Vector2(60, 48), 32)
 	_label(self, "积分余额 %d" % progress.profile.points, Vector2(64, 100), 22).name = "PointsBalance"
 	var menu := VBoxContainer.new()
 	menu.position = Vector2(60, 190) # 左栏操作起点
 	menu.add_theme_constant_override("separation", 14) # 左栏操作间距
 	add_child(menu)
-	if progress.run.stage == "hub":
-		Style.button(menu, "开始新一局", "NewRunButton", new_run_requested.emit)
-		Style.button(menu, "展览馆", "GalleryButton", gallery_requested.emit)
-		Style.button(menu, "迷宫商店", "MazeShopButton", shop_requested.emit)
-		Style.button(menu, "设置", "HubSettingsButton", settings_requested.emit)
-	elif progress.run.stage == "summary":
+	if progress.run.stage == "summary":
 		_build_summary(menu)
 	else:
 		_count = _label(self, "", Vector2(370, 102), 20)
@@ -415,7 +406,3 @@ func _show_task_conclusion() -> void:
 	dialog.confirmed.connect(dialog.queue_free)
 	dialog.canceled.connect(dialog.queue_free)
 	Style.popup_for_display(dialog, Vector2i(960, 410)) # 任务结尾弹窗尺寸
-
-
-func refresh_balance() -> void:
-	if is_node_ready(): (get_node("PointsBalance") as Label).text = "积分余额 %d" % int(progress.profile.points)

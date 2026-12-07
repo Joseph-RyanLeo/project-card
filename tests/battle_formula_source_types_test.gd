@@ -18,6 +18,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_test_real_attack_formula_and_target_copy()
+	_test_support_actions_use_attack_power()
 	_test_dictionary_source_arrays_and_formula_details()
 	_test_popup_placement_at_viewport_edges()
 	_test_popup_font_measurement_at_low_resolution()
@@ -58,6 +59,7 @@ func _test_real_attack_formula_and_target_copy() -> void:
 	var popup := BattleFormulaPresenter.format_popup(event.formula, event)
 	_check(
 		popup.contains("实际生效")
+		and popup.contains("基础攻击力")
 		and popup.contains("攻击类型（有护甲）")
 		and not popup.contains("攻击类型规则")
 		and is_equal_approx(event.exact_amount, pre_resolution_value * expected_multiplier)
@@ -74,6 +76,27 @@ func _test_real_attack_formula_and_target_copy() -> void:
 	)
 	controller.clear_battle()
 	controller.free()
+
+
+func _test_support_actions_use_attack_power() -> void:
+	for action_type: CardData.ActionType in [CardData.ActionType.HEAL, CardData.ActionType.DEFENSE]:
+		var support_card := load("res://resources/cards/militia.tres").duplicate() as CardData
+		support_card.action_type = action_type
+		support_card.base_value = 4
+		var enemy := load("res://resources/cards/heavy_knight.tres") as CardData
+		var controller := BattleController.new()
+		root.add_child(controller)
+		controller.start_battle([_entry(support_card, &"player_front")], [_entry(enemy, &"enemy_front")], 972403, false)
+		var support := controller.player_states[0]
+		support.current_health = 1.0
+		var actions := controller._select_base_actions([support], controller.get_all_states())
+		var event := actions[0].get("base_event") as BattleEffectEvent if not actions.is_empty() else null
+		var effect := "治疗" if action_type == CardData.ActionType.HEAL else "护甲"
+		_check(event != null and is_equal_approx(event.formula.exact_result, 4.0), "%s行动仍从原有4点基础属性得出效果" % effect)
+		if event != null:
+			_check(BattleFormulaPresenter.format_popup(event.formula, event).contains("基础攻击力  4"), "%s公式显示基础攻击力" % effect)
+		controller.clear_battle()
+		controller.free()
 
 
 func _test_dictionary_source_arrays_and_formula_details() -> void:
@@ -119,7 +142,7 @@ func _test_dictionary_source_arrays_and_formula_details() -> void:
 	]
 	var additions: Array[Dictionary] = [
 		{"name": "强化", "value": 3.0},
-		{"name": "即时行动数值修正", "value": 2.0},
+		{"name": "即时攻击力修正", "value": 2.0},
 	]
 	var formula := BattleFormulaData.create(
 		"测试伤害",
@@ -153,6 +176,7 @@ func _test_dictionary_source_arrays_and_formula_details() -> void:
 	var popup := BattleFormulaPresenter.format_popup(formula)
 	_check(
 		popup.contains("攻击类型（有护甲）")
+		and popup.contains("效果基数  10")
 		and popup.contains("减伤  20%")
 		and popup.contains("盾墙列兵")
 		and popup.contains("鼓手")
@@ -201,7 +225,7 @@ func _test_popup_placement_at_viewport_edges() -> void:
 
 
 func _test_popup_font_measurement_at_low_resolution() -> void:
-	var content := "实际生效 5 点远程攻击\n基础数值 2\n  · 标枪散兵 +2\n强化 +5\n  · 标枪散兵 · 火腿面包 +3\n牌型倍率 ×1.2\n元素符文倍率 ×1.4（主目标）\n最终精确结果 8.4"
+	var content := "实际生效 5 点远程攻击\n基础攻击力 2\n  · 标枪散兵 +2\n强化 +5\n  · 标枪散兵 · 火腿面包 +3\n牌型倍率 ×1.2\n元素符文倍率 ×1.4（主目标）\n最终精确结果 8.4"
 	var wide := BattleFormulaPresenter.measure_popup_size(
 		content, PopupFont, 12, 210.0, 340.0, 300.0, Vector2(18.0, 18.0)
 	)

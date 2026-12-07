@@ -234,7 +234,7 @@
     "supernova": {
       "level": 10,
       "display_name": "超星燃爆",
-      "source_text": "开战5秒内，友方总数值、当前生命、最大生命与当前护甲翻倍。翻倍增加的护甲优先消耗，到期移除剩余部分。友军延迟5秒进入疲劳。",
+      "source_text": "开战5秒内，友方总攻击力、当前生命、最大生命与当前护甲翻倍。翻倍增加的护甲优先消耗，到期移除剩余部分。友军延迟5秒进入疲劳。",
       "boundary_status": "已确认，10级天赋",
       "confirmed_rules": {
         "duration_seconds": 5,

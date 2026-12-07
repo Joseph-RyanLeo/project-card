@@ -9,6 +9,7 @@ const RuneStyle = preload("res://scripts/ui/rune_sticker_style.gd")
 const RuneNumber = preload("res://scripts/ui/rune_number_display.gd")
 const SCRAPER_POSITION := Vector2(738, 79) # 刮刀独立占据商品区最右侧，和绸缎上边对齐
 const OFFER_LANE_GAP := 10.0 # 移动商品离刮刀栏的最小空隙
+const OFFER_GROUP_GAP := 8 # 相邻商品组的常规间距，空间不足时收紧
 const STICKER_FLIGHT_SECONDS: float = 0.30 # 贴纸从卡面飞往环绕点的时长
 const SALE_REGION := Rect2(626, 40, 246, 267) # 工具箱打开时保持原亮度的右侧出售区域
 const SALE_STICKER_SCALE: float = 4.0 # 待售纹章与元素贴纸使用原生图案4倍显示
@@ -19,6 +20,7 @@ const Refresh = preload("res://scripts/ui/shop_refresh_button.gd")
 const STICKER_CENTERS: Array[Vector2] = [Vector2(658, 121), Vector2(658, 157), Vector2(658, 192), Vector2(658, 226), Vector2(830, 121), Vector2(830, 157), Vector2(830, 192), Vector2(830, 226)] # 原稿八个点的中心位置，纹章与元素共用
 var main: Control
 var _background: TextureRect
+var _header: Control
 var _refresh: Refresh
 var _service_action: Button
 var _amount: RuneNumber
@@ -42,9 +44,9 @@ func initialize(owner_main: Control) -> void:
 	size = Art.BOARD_SIZE
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_background = Art.art(self, "shop_board.png", Vector2.ZERO)
-	var header := Header.new()
-	header.main = main
-	add_child(header)
+	_header = Header.new()
+	_header.main = main
+	add_child(_header)
 	var tabs := Art.art(self, "shop_tabs.png", Vector2(14, 44))
 	tabs.name = "ShopTabArtwork"
 	for index: int in 2:
@@ -158,19 +160,23 @@ func sync_page() -> void:
 	main.ordinary_shop_status.tooltip_text = main.ordinary_shop_status.text
 
 
-func layout_offer_groups(grid: HBoxContainer, groups: Array[Control]) -> void:
+func layout_offer_groups(groups: Array[Control], lane_start: float) -> void:
 	if is_instance_valid(_offer_opening): _offer_opening.kill()
 	_offer_groups.assign(groups)
 	_offer_positions.clear()
 	var width := 0.0
 	var reserve := 0.0
 	for group: Control in groups:
-		_offer_positions.append(group.position.x)
-		width = maxf(width, group.position.x + group.size.x)
+		width += group.get_combined_minimum_size().x
 		if group is ShopPackStackView: reserve = maxf(reserve, group.maximum_opening())
-	var display := grid.get_parent() as Control
-	var space := SCRAPER_POSITION.x - display.position.x - OFFER_LANE_GAP
-	grid.scale = Vector2.ONE * minf(1.0, space / maxf(1.0, width + reserve))
+	var space := SCRAPER_POSITION.x - lane_start - OFFER_LANE_GAP
+	var gap := clampi(floori((space - width - reserve) / maxi(1, groups.size() - 1)), 0, OFFER_GROUP_GAP)
+	# 商品页隐藏时也会刷新。直接计算每组原位，供显示和悬停补位共用。
+	var next_x := 0.0
+	for group: Control in groups:
+		_offer_positions.append(next_x)
+		group.position = Vector2(next_x, 0.0)
+		next_x += group.get_combined_minimum_size().x + gap
 	if _offer_groups.has(_opening_stack): _slide_right_offers()
 	else:
 		_opening_stack = null

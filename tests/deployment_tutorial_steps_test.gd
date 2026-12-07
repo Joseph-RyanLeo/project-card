@@ -35,7 +35,7 @@ func _run() -> void:
 		check(main._developer_event_test.start_task("tutorial").is_empty(), "通过开发重玩入口进入教程副本")
 	if is_instance_valid(maze._initial_pack_drop): await maze._initial_pack_drop.finished
 	check(main.save_profile_action(func():
-		for id: String in ["supplies", "event_reward", "shop_route", "shop_entered", "militia_inspect", "militia_keywords", "militia_neighbor"]:
+		for id: String in ["supplies", "event_reward", "shop_entered", "militia_inspect", "militia_keywords", "militia_neighbor"]:
 			main.profile_progress.record_hint_read("tutorial:step:" + id, TaskCatalog.tutorial_hint(id), {"story": true, "teaching": true})
 		return true), "准备已阅事件和关键词的隔离存档")
 	check(maze.open_task_supply(), "通过实际初始包获得本局卡牌")
@@ -105,6 +105,8 @@ func _run() -> void:
 	await click_control(main.start_battle_button)
 	hint = await expected_hint("battle_intro")
 	check(main.current_phase == main.GamePhase.BATTLE and paused and main._task_hint_pause_requested, "真正开战后才暂停并显示自动战斗说明")
+	check(hint.instruction_label.text.contains("治疗以攻击力计算治疗量")
+		and hint.instruction_label.text.contains("防御以攻击力计算获得的护甲"), "战斗教学说明治疗和防御都使用攻击力")
 	var enemy_cards: Array[CardView] = []
 	for row: BattlefieldRow in [main.enemy_front_row, main.enemy_back_row]:
 		for slot: BoardSlot in row.get_squads():

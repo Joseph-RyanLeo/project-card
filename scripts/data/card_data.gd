@@ -9,7 +9,7 @@ extends Resource
 const CardFactionScript = preload("res://scripts/data/card_faction.gd")
 const CardPackRegistryScript = preload("res://scripts/data/card_pack_registry.gd")
 const BACKGROUND_SETTINGS: CardBackgroundSettings = preload("res://resources/ui/card_background_settings.tres")
-const ART_FINISH_KEYS: Array[StringName] = [&"plain", &"foil", &"holographic", &"embossed", &"fractured", &"overframe", &"frosted", &"fingerprint"] # 工艺的稳定保存键；新工艺保留独立取景
+const ART_OFFSET_KEYS: Array[StringName] = [&"plain", &"overframe"]
 
 enum BackgroundStyle { ORIGINAL, BLUE_ALLEY, SUNNY_SQUARE, EMBERSEA_NIGHT }
 
@@ -71,6 +71,7 @@ enum SpellType {
 	DAMAGE,
 	SUPPORT,
 	DISRUPTION,
+	ELEMENT,
 }
 
 enum SpellTriggerKind {
@@ -162,8 +163,8 @@ const MAXIMUM_ARMOR: int = 999 # 初始护甲与战斗临时护甲的统一上�
 @export var inspection_art_layer_names: PackedStringArray = [] # 按拆层素材顺序填写调整器中的名称
 @export var inspection_art_depths: Dictionary[StringName, float] = {} # 各图层相对全局全息景深的倍率，按素材路径保存
 @export var art_normal_texture: Texture2D # 可选立绘法线贴图；为空时预览仍保留 3D 与整卡扫光
-@export var art_offset: Vector2i = Vector2i.ZERO # 立绘在裁切窗口内的像素偏移
-@export var art_finish_offsets: Dictionary[StringName, Vector2i] = {} # 各特殊工艺的独立取景；未调整时沿用普通卡art_offset
+@export var art_offset: Vector2i = Vector2i.ZERO # 所有非超框卡共用的立绘像素偏移
+@export var art_finish_offsets: Dictionary[StringName, Vector2i] = {} # 超框立绘像素偏移，旧资源沿用 overframe 键
 @export_multiline var effect_text: String = "" # 收藏、商店等非战场的效果说明
 @export_multiline var front_effect_text: String = "" # 前排效果说明；空文本沿用通用说明
 @export_multiline var back_effect_text: String = "" # 后排效果说明；空文本沿用通用说明
@@ -219,17 +220,16 @@ func set_background_offset(style: BackgroundStyle, value: Vector2i, overframe: b
 
 
 func get_art_offset_for_finish(finish: StringName) -> Vector2i:
-	return art_offset if finish == &"plain" else art_finish_offsets.get(finish, art_offset)
+	return art_finish_offsets.get(&"overframe", art_offset) if finish == &"overframe" else art_offset
 
 
 func set_art_offset_for_finish(finish: StringName, value: Vector2i) -> void:
-	if finish == &"plain":
-		# 普通卡改位置前，固定其他工艺继承的旧位置，避免一起跟着变化。
-		for key: StringName in ART_FINISH_KEYS:
-			if key != &"plain" and not art_finish_offsets.has(key): art_finish_offsets[key] = art_offset
-		art_offset = value
+	if finish == &"overframe":
+		art_finish_offsets = {&"overframe": value}
 	else:
-		art_finish_offsets[finish] = value
+		# 超框未单独配置时，首次调整非超框取景前固定它原先的坐标。
+		art_finish_offsets = {&"overframe": get_art_offset_for_finish(&"overframe")}
+		art_offset = value
 
 
 func set_art_offset_for_all_finishes(value: Vector2i) -> void:
@@ -243,6 +243,22 @@ func get_effect_text_for_row(row: StringName = &"") -> String:
 	if row == &"back" or String(row).ends_with("_back"):
 		return back_effect_text if not back_effect_text.is_empty() else effect_text
 	return effect_text
+
+
+func supports_action(action: int) -> bool:
+	if card_type != CardType.MINION: return false
+	return action == action_type if acquisition_action_types.is_empty() else acquisition_action_types.has(action)
+
+
+func matches_collection_search(query: String) -> bool:
+	if query.is_empty(): return true
+	var subtype := get_race_name()
+	if card_type == CardType.SPELL:
+		subtype = get_spell_type_name()
+	elif card_type == CardType.EQUIPMENT:
+		subtype = get_equipment_type_name()
+	var searchable := "%s %s %s %s" % [display_name, get_card_type_name(), subtype, effect_text]
+	return searchable.to_lower().contains(query)
 
 
 func get_action_type_name() -> String:
@@ -276,7 +292,7 @@ func get_card_type_name() -> String:
 
 
 func get_spell_type_name() -> String:
-	return ["强化", "召唤", "伤害", "支援", "干扰"][spell_type]
+	return ["强化", "召唤", "伤害", "支援", "干扰", "元素"][spell_type]
 
 
 func get_spell_preparation_column() -> int:

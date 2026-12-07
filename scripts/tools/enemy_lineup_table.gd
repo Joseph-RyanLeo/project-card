@@ -1,5 +1,8 @@
 extends Control
 
+signal trial_finished(result: BattleController.Result)
+signal view_changed
+
 ## 独立准备桌复用 Main 的牌堆、落点、检视、工具箱和法术栏。此节点只管理编辑数据。
 const GameTable = preload("res://scenes/Main.tscn")
 const Builder = preload("res://scripts/flow/enemy_encounter_builder.gd")
@@ -13,6 +16,13 @@ var pack_picker: OptionButton
 var registry: Dictionary
 var seed_value := 12345
 var tutorial := false
+var player_view := false
+var enemy_spell_ids: Array[StringName] = []
+var trial_context: Dictionary = {}
+var trial_enemy_resources: Array[OwnedCard] = []
+var _trial_resource_layout: Dictionary = {}
+var _collection_section: Control
+var _collection_origin: Vector2
 var _palette: Array[OwnedCard] = []
 var _filtered: Array[OwnedCard] = []
 var _palette_sequence := 0
@@ -37,29 +47,129 @@ func setup(definitions: Dictionary) -> void:
 	table = GameTable.instantiate()
 	table.name = "LineupBattleTable"
 	table.lineup_workspace = self
+	# 显示壳在暂停时仍处理输入，试打桌的战斗时钟和演出随暂停冻结。
+	table.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(table)
 	table.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for item: Control in [table.ordinary_shop_entry_button, table.start_battle_button, table.battle_seed_panel, table.player_avatar_button, table.enemy_avatar]:
 		item.hide()
 	table._tabletop_park_button.hide()
 	table.menu_bookmark_button.hide()
-	table._escape_pause_menu.set_process_input(false)
-	table.get_node("%EnemyBoardSection").hide()
-	for row: BattlefieldRow in [table.front_row, table.back_row]:
-		row.row_title = "敌方前排" if row == table.front_row else "敌方后排"
-		var caption := Label.new()
-		caption.text = "前排" if row == table.front_row else "后排"
-		caption.position = Vector2(-9, row.position.y + 29) # 两字排布在左侧木边，避开视口裁切与卡槽
-		caption.add_theme_font_size_override("font_size", 10) # 小字与资源板标题同级
-		caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.get_parent().add_child(caption)
+	_collection_section = table.world_content.get_node("CollectionSection")
+	_collection_origin = _collection_section.position
+	table.world_content.item_rect_changed.connect(_anchor_collection)
+	_setup_board_captions()
+	refresh_view(false)
 	table.scraper_count = 1
 	table.emblem_library.set_scraper_count(table.scraper_count)
-	table.player_resource_tray.authored_drop = resource_resolution
-	table.player_resource_tray.authored_context_click = _resource_context_click
+	table.resource_board_state = ResourceBoardState.new()
+	for tray: ResourcePreparationTray in [table.player_resource_tray, table.enemy_resource_tray]:
+		tray.authored_drop = resource_resolution
+		tray.authored_context_click = _resource_context_click
 	table.recent_bookmark_button.tooltip_text = "阵容管理"
 	_build_pack_filter()
 	_build_sticker_pages()
+
+
+func _setup_board_captions() -> void:
+	for row: BattlefieldRow in [table.enemy_front_row, table.enemy_back_row, table.front_row, table.back_row]:
+		var is_enemy: bool = row in [table.enemy_front_row, table.enemy_back_row]
+		var is_front: bool = row in [table.enemy_front_row, table.front_row]
+		var caption := Label.new()
+		caption.text = "前排" if is_front else "后排"
+		caption.position = Vector2(-9, row.position.y + 29) # 排名位于牌列左侧木边
+		caption.add_theme_font_size_override("font_size", 10) # 排名的点阵字号
+		caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.get_parent().add_child(caption)
+		if row in [table.enemy_back_row, table.front_row]:
+			var title := Label.new()
+			title.text = "敌方战场" if is_enemy else "我方试打阵容"
+			title.position = Vector2(-9, 8) if is_enemy else Vector2(16, 317) # 场名放在木边，避开首排卡牌和侧托盘
+			title.add_theme_font_size_override("font_size", 10) # 标题的点阵字号
+			title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.get_parent().add_child(title)
+
+
+func editing_enemy() -> bool:
+	return not player_view
+
+
+func trial_is_open() -> bool:
+	return table.current_phase == table.GamePhase.BATTLE
+
+
+func has_trial_formation() -> bool:
+	return table.front_row.get_squad_count() + table.back_row.get_squad_count() > 0
+
+
+func toggle_view() -> bool:
+	if trial_is_open() or shape_is_open() or get_viewport().gui_is_dragging():
+		return false
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused is LineEdit or focused is TextEdit or is_instance_valid(table._inspection_overlay) or is_instance_valid(table._toolbox_overlay) or table._rune_scraper_mode:
+		return false
+	table._cancel_click_carry()
+	player_view = not player_view
+	refresh_view(true)
+	table._refresh_drag_availability()
+	view_changed.emit()
+	return true
+
+
+func refresh_view(animate: bool) -> void:
+	if not is_instance_valid(_collection_section): return
+	var fighting := trial_is_open()
+	table.battle_time_bar.visible = fighting
+	table.get_node("%EnemyBoardSection").visible = fighting or editing_enemy()
+	table.get_node("%PlayerBoardSection").visible = fighting or player_view
+	for index: int in 4:
+		table.world_content.get_node("BattlefieldBrocade%d" % index).visible = fighting or (index < 2) == editing_enemy()
+	if fighting or editing_enemy():
+		table.set_world_view(table.WorldView.BATTLEFIELDS, animate)
+	else:
+		table.set_world_view(table.WorldView.COLLECTION, animate)
+	_anchor_collection()
+	refresh_tray_visibility()
+
+
+func _anchor_collection() -> void:
+	if trial_is_open():
+		_collection_section.hide()
+		return
+	# 收藏依旧是原来的桌面节点，抵消 WorldContent 的相机位移就能保持书和落点固定。
+	_collection_section.position = _collection_origin - table.COLLECTION_VIEW_ORIGIN - table.world_content.position
+	_collection_section.show()
+
+
+func refresh_tray_visibility() -> void:
+	var fighting := trial_is_open()
+	if is_instance_valid(table.enemy_resource_tray): table.enemy_resource_tray.visible = not tutorial and (fighting or editing_enemy())
+	if is_instance_valid(table.player_resource_tray): table.player_resource_tray.visible = not tutorial and (fighting or player_view)
+	if is_instance_valid(table.enemy_spell_preparation_tray): table.enemy_spell_preparation_tray.visible = fighting or editing_enemy()
+	if is_instance_valid(table.spell_preparation_tray): table.spell_preparation_tray.visible = fighting or player_view
+
+
+func prepare_trial(encounter: Dictionary, floor_number: int) -> void:
+	update_chaos_preview(encounter.formation)
+	trial_context = {"floor": floor_number}
+	trial_enemy_resources.assign(encounter.resources)
+	_trial_resource_layout = encounter.resource_board
+
+
+func merge_trial_resource_layout(layout: Dictionary) -> Dictionary:
+	# 敌方沿用正式遭遇的资源实例，我方保留本次试打手摆的资源。
+	for key: String in ["disabled_by_side", "deployments", "level_resource_cards"]:
+		layout[key]["enemy"] = _trial_resource_layout[key]["enemy"]
+	layout["authored_enemy_layout"] = _trial_resource_layout["authored_enemy_layout"]
+	return layout
+
+
+func _resource_side() -> String:
+	return "enemy" if editing_enemy() else "player"
+
+
+func active_resource_tray() -> ResourcePreparationTray:
+	return table.enemy_resource_tray if editing_enemy() else table.player_resource_tray
 
 
 func load_lineup(encounter: Dictionary, resources: ResourceBoardState, is_tutorial: bool, seed: int, legacy: bool) -> void:
@@ -69,12 +179,11 @@ func load_lineup(encounter: Dictionary, resources: ResourceBoardState, is_tutori
 	table._cancel_click_carry()
 	tutorial = is_tutorial
 	seed_value = seed
-	table.resource_board_state = ResourceBoardState.new()
-	table.prepared_spell_instance_ids.clear()
-	table._restore_row_from_snapshot(table.front_row, [])
-	table._restore_row_from_snapshot(table.back_row, [])
-	table.owned_card_collection = OwnedCardCollection.new()
-	_palette.clear()
+	enemy_spell_ids.clear()
+	table._restore_row_from_snapshot(table.enemy_front_row, [])
+	table._restore_row_from_snapshot(table.enemy_back_row, [])
+	table.resource_board_state.deployments.enemy.clear()
+	refill_palette()
 	for owned: OwnedCard in encounter.get("owned", []):
 		table.owned_card_collection.add_existing(owned)
 		if legacy:
@@ -82,14 +191,14 @@ func load_lineup(encounter: Dictionary, resources: ResourceBoardState, is_tutori
 				if not owned.rune_revealed[index]: continue
 				owned.rune_revealed[index] = false
 				owned.set_rune_sticker(index, {"emblem_id": "混沌贴纸", "instance_id": "%s:rune:%d" % [owned.instance_id, index], "element": owned.resolved_runes[index], "temporary": false, "element_sticker": true})
-	for side: Dictionary in [{"row": table.front_row, "key": &"enemy_front"}, {"row": table.back_row, "key": &"enemy_back"}]:
+	for side: Dictionary in [{"row": table.enemy_front_row, "key": &"enemy_front"}, {"row": table.enemy_back_row, "key": &"enemy_back"}]:
 		table._restore_row_from_snapshot(side.row, encounter.get("rows", {}).get(side.key, []))
-	for spell: OwnedCard in encounter.get("spells", []): table.prepared_spell_instance_ids.append(spell.instance_id)
-	table.resource_board_state.disabled_by_side.player.assign(resources.disabled_by_side.enemy)
+	for spell: OwnedCard in encounter.get("spells", []): enemy_spell_ids.append(spell.instance_id)
+	table.resource_board_state.disabled_by_side.enemy.assign(resources.disabled_by_side.enemy)
 	for owned: OwnedCard in resources.get_level_resource_cards("enemy"):
 		table.owned_card_collection.add_existing(owned)
-		table.resource_board_state.deployments.player[String(owned.instance_id)] = resources.deployments.enemy[String(owned.instance_id)].duplicate(true)
-	_build_palette()
+		table.resource_board_state.deployments.enemy[String(owned.instance_id)] = resources.deployments.enemy[String(owned.instance_id)].duplicate(true)
+	if _palette.is_empty(): _build_palette()
 	table._sync_legacy_collection_cards()
 	table._build_collection_cards()
 	table._refresh_spell_preparation_tray()
@@ -277,7 +386,7 @@ func sample_rune(owned: OwnedCard, index: int) -> int:
 	# 与正式遭遇按同样的成员顺序初始化。混沌标记显示本次试打会使用的值。
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
-	for row: BattlefieldRow in [table.front_row, table.back_row]:
+	for row: BattlefieldRow in table._editable_battlefield_rows():
 		for slot: BoardSlot in row.get_squads():
 			var squad := slot.get_squad_data()
 			for card: CardData in squad.horizontal_cards:
@@ -289,16 +398,31 @@ func sample_rune(owned: OwnedCard, index: int) -> int:
 	return 0
 
 
-func capture_visual() -> Dictionary:
-	var rows := {&"enemy_front": table._duplicate_row_squads(table.front_row), &"enemy_back": table._duplicate_row_squads(table.back_row)}
+func get_trial_player_cards() -> Array[OwnedCard]:
+	var rows: Array[BattlefieldRow] = [table.front_row, table.back_row]
+	var owned := _get_formation_cards(rows)
+	owned.append_array(table._get_prepared_spell_instances())
+	owned.append_array(table._get_deployed_resource_cards("player"))
+	return owned
+
+
+func _get_formation_cards(rows: Array[BattlefieldRow]) -> Array[OwnedCard]:
 	var owned: Array[OwnedCard] = []
-	for row: StringName in rows:
-		for squad: SquadData in rows[row]:
+	for row: BattlefieldRow in rows:
+		for slot: BoardSlot in row.get_squads():
+			var squad := slot.get_squad_data()
 			for card: CardData in squad.horizontal_cards:
 				var member := squad.get_owned_card(card)
 				if member != null: owned.append(member)
 			owned.append_array(squad.get_equipped_items())
-	var spells: Array[OwnedCard] = table._get_prepared_spell_instances()
+	return owned
+
+
+func capture_visual() -> Dictionary:
+	var rows := {&"enemy_front": table._duplicate_row_squads(table.enemy_front_row), &"enemy_back": table._duplicate_row_squads(table.enemy_back_row)}
+	var enemy_rows: Array[BattlefieldRow] = [table.enemy_front_row, table.enemy_back_row]
+	var owned := _get_formation_cards(enemy_rows)
+	var spells: Array[OwnedCard] = table._prepared_spell_instances(enemy_spell_ids)
 	owned.append_array(spells)
 	var states: Array[Dictionary] = []
 	for instance: OwnedCard in owned:
@@ -310,12 +434,12 @@ func capture_visual() -> Dictionary:
 	var serializer := SAVE.new()
 	var board: ResourceBoardState = table.resource_board_state
 	var resources: Array[Dictionary] = []
-	for id: String in board.deployments.player:
+	for id: String in board.deployments.enemy:
 		var instance: OwnedCard = table.owned_card_collection.get_by_instance_id(StringName(id))
 		if instance == null: continue
-		var placement: Dictionary = board.deployments.player[id]
+		var placement: Dictionary = board.deployments.enemy[id]
 		resources.append({"card_id": String(instance.card_data.id), "shape": placement.shape.duplicate(true), "anchor": placement.anchor.duplicate()})
-	var blocked: Array = board.capture_state().disabled_by_side.player
+	var blocked: Array = board.capture_state().disabled_by_side.enemy
 	return {"encounter": {
 		"status_slot_migration_version": SAVE.STATUS_SLOT_MIGRATION_VERSION,
 		"collection": serializer._encode_collection_state({"cards": states}),
@@ -341,25 +465,29 @@ func update_chaos_preview(formation: Array) -> void:
 			if changed: table._refresh_owned_card_status_visuals(owned)
 
 
-func resource_resolution(_owned: OwnedCard, cell: Vector2i) -> Dictionary:
-	return {"valid": not tutorial and _cell_available(cell), "editor_cell": cell, "has_target": true}
+func resource_resolution(owned: OwnedCard, cell: Vector2i) -> Dictionary:
+	return {"valid": not tutorial and _cell_available(cell) and _can_add_blocker(owned), "editor_cell": cell, "has_target": true}
 
 
 func _cell_available(cell: Vector2i, except_id: StringName = &"") -> bool:
 	var board: ResourceBoardState = table.resource_board_state
-	if not Layout.is_valid_cell(cell) or cell in board.disabled_by_side.player: return false
-	for id: String in board.deployments.player:
+	if not Layout.is_valid_cell(cell) or cell in board.disabled_by_side[_resource_side()]: return false
+	for id: String in board.deployments[_resource_side()]:
 		if id == String(except_id): continue
-		var placement: Dictionary = board.deployments.player[id]
+		var placement: Dictionary = board.deployments[_resource_side()][id]
 		var relative := cell - Vector2i(placement.anchor[0], placement.anchor[1])
 		if [relative.x, relative.y] in placement.shape: return false
 	return true
 
 
+func _can_add_blocker(owned: OwnedCard) -> bool:
+	return owned.card_data.id != BLOCK_ID or editing_enemy() or table.resource_board_state.disabled_by_side.player.size() < 3
+
+
 func begin_resource_drop(owned: OwnedCard, cell: Vector2i) -> bool:
-	if tutorial or not _cell_available(cell): return false
+	if trial_is_open() or tutorial or not _cell_available(cell) or not _can_add_blocker(owned): return false
 	if owned.card_data.id == BLOCK_ID:
-		table.resource_board_state.disabled_by_side.player.append(cell)
+		table.resource_board_state.disabled_by_side[_resource_side()].append(cell)
 		table._refresh_resource_preparation_trays()
 		return true
 	_begin_shape(owned, [cell])
@@ -367,15 +495,16 @@ func begin_resource_drop(owned: OwnedCard, cell: Vector2i) -> bool:
 
 
 func _resource_context_click(cell: Vector2i) -> bool:
+	if trial_is_open(): return false
 	var board: ResourceBoardState = table.resource_board_state
-	if cell in board.disabled_by_side.player:
-		board.disabled_by_side.player.erase(cell)
+	if cell in board.disabled_by_side[_resource_side()]:
+		board.disabled_by_side[_resource_side()].erase(cell)
 		table._refresh_resource_preparation_trays()
 		return true
-	var id: StringName = table.player_resource_tray._piece_by_cell.get(cell, &"")
+	var id: StringName = active_resource_tray()._piece_by_cell.get(cell, &"")
 	var owned: OwnedCard = table.owned_card_collection.get_by_instance_id(id)
 	if owned == null: return false
-	var placement: Dictionary = board.deployments.player[String(id)]
+	var placement: Dictionary = board.deployments[_resource_side()][String(id)]
 	var cells: Array[Vector2i] = []
 	for piece: Array in placement.shape: cells.append(Vector2i(placement.anchor[0] + piece[0], placement.anchor[1] + piece[1]))
 	_begin_shape(owned, cells)
@@ -395,13 +524,13 @@ func _begin_shape(owned: OwnedCard, cells: Array[Vector2i]) -> void:
 	_shape_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_shape_grid = Control.new()
 	_shape_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tray: Control = table.player_resource_tray
+	var tray := active_resource_tray()
 	_shape_grid.position = _shape_modal.get_global_transform_with_canvas().affine_inverse() * (tray.get_global_transform_with_canvas() * tray.LAYOUT_ORIGIN)
 	_shape_grid.size = Vector2(Layout.BOARD_SIZE)
 	_shape_modal.add_child(_shape_grid)
 	_shape_grid.draw.connect(_draw_shape_grid)
 	var strip := PanelContainer.new()
-	strip.position = Vector2(793, 110) # 形状提示与按钮位于资源板左侧
+	strip.position = Vector2(204, _shape_grid.position.y) if editing_enemy() else Vector2(793, _shape_grid.position.y) # 形状提示放在资源板内侧
 	_shape_modal.add_child(strip)
 	var controls := VBoxContainer.new()
 	strip.add_child(controls)
@@ -459,7 +588,7 @@ func confirm_shape() -> void:
 	var sorted: Array[Vector2i] = _shape_cells.duplicate()
 	sorted.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y if a.y != b.y else a.x < b.x)
 	var anchor := sorted[0] - shape[0]
-	if not table.resource_board_state.try_deploy("player", String(_shape_card.instance_id), shape, anchor, shape[0]): return
+	if not table.resource_board_state.try_deploy(_resource_side(), String(_shape_card.instance_id), shape, anchor, shape[0]): return
 	_shape_card.resource_shape.assign(shape)
 	cancel_shape()
 	table._build_collection_cards()

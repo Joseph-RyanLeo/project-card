@@ -18,6 +18,7 @@ enum Side { PLAYER, ENEMY }
 
 const INITIAL_CONTENT_SLEEP_SOURCE: StringName = &"initial_content_sleep"
 const INITIAL_CONTENT_SLEEP_SECONDS: float = 30.0 # 信徒和残骸入场后暂停普通行动的时长
+const DRAGON_SLEEP_SECONDS: float = 60.0 # 躯干和新龙尾暂停普通行动的时长
 
 const CHANNEL_HEALTH_DAMAGE: StringName = &"health_damage"
 const CHANNEL_ARMOR_DAMAGE: StringName = &"armor_damage"
@@ -166,8 +167,27 @@ func initialize(
 	_load_owned_card_injuries()
 	if has_active_content_effect(&"greedy_acolyte") or has_active_content_effect(&"guard_remains"):
 		apply_sleep(INITIAL_CONTENT_SLEEP_SOURCE, entry_seconds + INITIAL_CONTENT_SLEEP_SECONDS)
+	elif has_active_content_effect(&"crystal_dragon_body") or has_active_content_effect(&"crystal_dragon_tail"):
+		apply_sleep(INITIAL_CONTENT_SLEEP_SOURCE, entry_seconds + DRAGON_SLEEP_SECONDS)
 	reset_action_cooldown()
 	clear_battle_statistics()
+
+
+func replace_dragon_body(replacement: SquadData, now: float) -> void:
+	# 保留单位身份（已有弹道与统计仍指向它），更新本场卡面与新龙尾的入场属性。
+	squad_data = replacement
+	_load_owned_card_injuries()
+	current_health = replacement.get_effective_max_health()
+	current_armor = replacement.get_effective_base_armor()
+	for channel: StringName in fractional_accumulators:
+		fractional_accumulators[channel] = 0.0
+	apply_sleep(INITIAL_CONTENT_SLEEP_SOURCE, now + DRAGON_SLEEP_SECONDS)
+	reset_action_cooldown()
+
+
+func blocks_primary_target() -> bool:
+	var card := get_effect_source()
+	return card != null and card.id == &"crystal_dragon_head"
 
 
 func clear_precise_runtime() -> void:
@@ -346,6 +366,8 @@ func get_max_health() -> int:
 
 
 func get_target_weight() -> int:
+	if blocks_primary_target():
+		return 0
 	var base := float(CardData.get_base_target_priority_for_action(get_effective_action_type())) * runtime_base_target_multiplier
 	var item := squad_data.get_equipped_item() if squad_data != null else null
 	if item != null and item.card_data.content_effect == &"portable_mine_lamp" and not is_banished and not has_effective_shadow() and not has_runtime_keyword(&"silenced"): base += 1.0

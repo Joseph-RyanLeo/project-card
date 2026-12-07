@@ -171,9 +171,8 @@ func _test_squad_view_sources_and_row_width() -> void:
 		"非最左行动/冷却与非最右生命/护甲图标降为 40% 透明度而非隐藏"
 	)
 	_expect(
-		is_equal_approx(slot.get_card_view(cards[1]).effect_text_label.modulate.a, 1.0)
-		and is_equal_approx(slot.get_card_view(cards[0]).effect_text_label.modulate.a, SquadView.INACTIVE_ATTRIBUTE_ALPHA),
-		"最上层效果保持完整显示，其他卡牌效果标记为非来源"
+		slot.get_squad_data().get_effect_source() == cards[1],
+		"最上层卡牌仍是小队的效果来源"
 	)
 	_expect(
 		views[0].action_icon.visible

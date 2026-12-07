@@ -8,6 +8,8 @@ const EventPotionRules = preload("res://scripts/data/event_potion_rules.gd")
 const INSPECT_SCALE := 4.0 # 右键单卡检视固定4倍显示
 const INSPECTION_OPEN_SECONDS := 0.28 # 卡片从原位放大到4倍的时长
 const INSPECTION_CLOSE_SECONDS := 0.22 # 取消检视时卡牌缩回原位、蒙版淡出的时长
+const INSPECTION_WITHDRAW_SECONDS := 0.52 # 卡牌以原生大小从袋中抽出，随后放大至4倍合计0.8秒
+const INSPECTION_INSERT_SECONDS := 0.20 # 卡牌以原生大小滑回袋底的时长
 const DETAILS_ROW_SECONDS := 0.13 # 每行详情弹出并显现的时长
 const DETAILS_ROW_STAGGER := 0.035 # 相邻详情行出现的间隔
 const DETAILS_ROW_START_SCALE := 0.94 # 详情行从略小的尺寸弹出，不改动容器负责的排版位置
@@ -19,6 +21,11 @@ var show_run_score := true
 var _inspecting_base := false
 var _inspection: Control
 var _inspection_tween: Tween
+
+
+func permits_read_only_hover(view: CardView) -> bool:
+	# 检视在逻辑视口内，而透视悬停在窗口层。检视期间只有其前景卡位可以申请悬停。
+	return not is_instance_valid(_inspection) or _inspection.is_ancestor_of(view)
 
 
 func _label(parent: Node, title: String, at: Vector2, font_size: int = 18) -> Label:
@@ -58,15 +65,23 @@ func basic_view(parent: Node, card: CardData, at: Vector2) -> CardView:
 	view.set_card_data(card)
 	parent.add_child(view)
 	view.position = at
-	preload("res://scripts/ui/collection_card_hover.gd").bind_read_only(view)
-	var hit := view.get_node("ReadOnlyHoverHit") as Control
+	_bind_read_only_card(view)
+	return view
+
+
+func _bind_read_only_card(view: CardView, owned: OwnedCard = null, allow_hover: bool = true) -> void:
+	var hit := _build_read_only_hit(view, allow_hover)
 	hit.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	hit.gui_input.connect(func(event: InputEvent):
 		if not is_instance_valid(view) or not view.is_inside_tree(): return
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 			hit.accept_event()
-			inspect_definition(view), CONNECT_DEFERRED)
-	return view
+			if owned == null: inspect_definition(view)
+			else: inspect_card(view, owned), CONNECT_DEFERRED)
+
+
+func _build_read_only_hit(view: CardView, allow_hover: bool) -> Control:
+	return preload("res://scripts/ui/collection_card_hover.gd").bind_read_only(view, allow_hover)
 
 func inspect_definition(view: CardView) -> void:
 	if not is_instance_valid(view) or not view.is_inside_tree(): return
@@ -110,10 +125,7 @@ func close_inspection(animated: bool = true) -> bool:
 	var overlay := _inspection
 	var surface := overlay.get_node_or_null("CollectionInspectionSurface") as InspectionCardSurface
 	if not animated or surface == null:
-		overlay.hide()
-		overlay.queue_free()
-		_inspection = null
-		_inspection_tween = null
+		_finish_inspection(overlay)
 		return true
 	overlay.set_meta("opening", false)
 	overlay.set_meta("closing", true)
@@ -122,17 +134,57 @@ func close_inspection(animated: bool = true) -> bool:
 	surface.set_process(false)
 	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_inspection_tween = overlay.create_tween().set_parallel(true)
-	_inspection_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	_inspection_tween.tween_property(surface, "position", overlay.get_meta("return_position"), INSPECTION_CLOSE_SECONDS)
-	_inspection_tween.tween_property(surface, "scale", overlay.get_meta("return_scale"), INSPECTION_CLOSE_SECONDS)
-	_inspection_tween.tween_method(surface.set_pointer_force, surface.force, Vector2.ZERO, INSPECTION_CLOSE_SECONDS)
-	_inspection_tween.tween_property(overlay, "modulate:a", 0.0, INSPECTION_CLOSE_SECONDS)
-	_inspection_tween.chain().tween_callback(func():
-		overlay.hide()
-		overlay.queue_free()
-		_inspection = null
-		_inspection_tween = null)
+	var closing := _inspection_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	var transfer: Dictionary = overlay.get_meta("pocket_transfer", {})
+	if not overlay.get_meta("sliding_in_pocket", false):
+		closing.tween_property(surface, "position", overlay.get_meta("return_position"), INSPECTION_CLOSE_SECONDS)
+		closing.tween_property(surface, "scale", overlay.get_meta("return_scale"), INSPECTION_CLOSE_SECONDS)
+		closing.tween_method(surface.set_pointer_force, surface.force, Vector2.ZERO, INSPECTION_CLOSE_SECONDS)
+		if transfer.is_empty():
+			closing.tween_property(overlay, "modulate:a", 0.0, INSPECTION_CLOSE_SECONDS)
+		else:
+			for node: Control in overlay.get_children():
+				if node != surface: closing.tween_property(node, "modulate:a", 0.0, INSPECTION_CLOSE_SECONDS)
+			closing.chain().tween_callback(_set_inspection_sliding.bind(overlay, surface, true))
+			closing.chain()
+	if not transfer.is_empty():
+		var start: Vector2 = surface.position if overlay.get_meta("sliding_in_pocket", false) else overlay.get_meta("return_position")
+		closing.tween_method(_move_inspection_slide.bind(surface), start, transfer.rest, INSPECTION_INSERT_SECONDS)
+	closing.chain().tween_callback(_finish_inspection.bind(overlay))
 	return true
+
+
+func _finish_inspection(overlay: Control) -> void:
+	var transfer: Dictionary = overlay.get_meta("pocket_transfer", {})
+	if not transfer.is_empty() and is_instance_valid(transfer.source):
+		transfer.source.modulate.a = transfer.alpha
+	overlay.hide()
+	overlay.queue_free()
+	_inspection = null
+	_inspection_tween = null
+
+
+func _inspection_withdraw_distance(_source: CardView) -> float:
+	return 0.0
+
+
+func _inspection_slide_z() -> int:
+	return 0
+
+
+func _set_inspection_sliding(overlay: Control, surface: InspectionCardSurface, sliding: bool) -> void:
+	overlay.set_meta("sliding_in_pocket", sliding)
+	surface.z_as_relative = not sliding
+	surface.z_index = _inspection_slide_z() if sliding else 0
+
+
+func _move_inspection_slide(at: Vector2, surface: InspectionCardSurface) -> void:
+	surface.position = at.round()
+
+
+func _set_read_only_lift(view: CardView, lift: float) -> void:
+	view.set_external_lift(lift)
+	view.get_node("ReadOnlyHoverHit").position.y = lift
 
 
 func inspect_card(source: CardView, owned: OwnedCard, basic: bool = false) -> void:
@@ -171,7 +223,17 @@ func inspect_card(source: CardView, owned: OwnedCard, basic: bool = false) -> vo
 	surface.setup(view, Callable(), view.get_sticker_help)
 	surface.position = origin * -surface.content_padding
 	surface.scale = origin.get_scale()
-	overlay.set_meta("return_position", surface.position)
+	var withdrawn := surface.position
+	var withdraw_distance := _inspection_withdraw_distance(source)
+	if withdraw_distance > 0.0:
+		var parent_transform := (source.get_parent() as CanvasItem).get_global_transform_with_canvas()
+		var rest := surface.position + parent_transform.basis_xform(Vector2(0.0, source._external_lift))
+		withdrawn = rest + parent_transform.basis_xform(Vector2(0.0, -withdraw_distance))
+		overlay.set_meta("pocket_transfer", {"source": source, "alpha": source.modulate.a, "rest": rest})
+		source.modulate.a = 0.0
+		_set_read_only_lift(source, 0.0)
+		_set_inspection_sliding(overlay, surface, true)
+	overlay.set_meta("return_position", withdrawn)
 	overlay.set_meta("return_scale", surface.scale)
 	surface.tilt_locked = true
 	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -233,6 +295,10 @@ func inspect_card(source: CardView, owned: OwnedCard, basic: bool = false) -> vo
 	_inspection_tween = overlay.create_tween().set_parallel(true)
 	var opening := _inspection_tween
 	opening.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if withdraw_distance > 0.0:
+		opening.tween_method(_move_inspection_slide.bind(surface), surface.position, withdrawn, INSPECTION_WITHDRAW_SECONDS)
+		opening.chain().tween_callback(_set_inspection_sliding.bind(overlay, surface, false))
+		opening.chain()
 	opening.tween_property(surface, "position", Vector2(48, 16), INSPECTION_OPEN_SECONDS)
 	opening.tween_property(surface, "scale", Vector2.ONE * INSPECT_SCALE, INSPECTION_OPEN_SECONDS)
 	opening.tween_method(surface.set_pointer_force, initial_force, Vector2.ZERO, INSPECTION_OPEN_SECONDS)
@@ -291,7 +357,7 @@ func _detail_text(owned: OwnedCard) -> String:
 		if card.card_type == CardData.CardType.MINION:
 			var actions: Array[String] = []
 			for action: int in (card.acquisition_action_types if not card.acquisition_action_types.is_empty() else [card.action_type]): actions.append(CardData.get_action_type_name_for(action as CardData.ActionType))
-			text += "种族：%s　行动：%s\n数值 %d · 生命 %d · 护甲 %d\n" % [card.get_race_name(), " / ".join(actions), card.base_value, card.max_health, card.armor]
+			text += "种族：%s　行动：%s\n基础攻击力 %d · 生命 %d · 护甲 %d\n" % [card.get_race_name(), " / ".join(actions), card.base_value, card.max_health, card.armor]
 		var front := card.get_effect_text_for_row(&"player_front")
 		var back := card.get_effect_text_for_row(&"player_back")
 		text += "\n卡牌效果\n" + (front if not front.is_empty() else "无额外效果")
@@ -300,17 +366,17 @@ func _detail_text(owned: OwnedCard) -> String:
 	var lines: Array[String] = ["卡面：%s　卡图：%s" % [CardAppearance.SURFACE_LABELS[int(owned.surface_finish)], CardAppearance.ART_LABELS[int(owned.art_finish)]]]
 	if card.card_type == CardData.CardType.MINION:
 		lines.append("种族：%s　行动：%s" % [card.get_race_name(), CardData.get_action_type_name_for((owned.resolved_action_type if owned.resolved_action_type >= 0 else int(card.action_type)) as CardData.ActionType)])
-	if card.card_type == CardData.CardType.MINION: lines.append("数值 %d · 生命 %d · 护甲 %d" % [owned.get_effective_base_value(), owned.get_effective_max_health(), owned.get_effective_base_armor()])
+	if card.card_type == CardData.CardType.MINION: lines.append("攻击力 %d · 生命 %d · 护甲 %d" % [owned.get_effective_base_value(), owned.get_effective_max_health(), owned.get_effective_base_armor()])
 	if card.card_type == CardData.CardType.SPELL: lines.append("%s · 剩余次数：%s（入藏恢复全新次数）" % [card.get_spell_type_name(), "无限" if card.spell_durability_unlimited else str(owned.spell_durability)])
 	if card.card_type == CardData.CardType.EQUIPMENT:
 		lines.append("%s · 剩余耐久：%d" % [card.get_equipment_type_name(), owned.equipment_durability])
 		var deltas := EventPotionRules.equipment_display_deltas(card)
 		var label := "消耗后永久获得" if EventPotionRules.mask_for(card) != 0 else "装备修正"
-		lines.append("%s：数值 %+d · 生命 %+d · 护甲 %+d · 热诚 %s" % [label, deltas.x, deltas.y, deltas.z, ("+" if deltas.w > 0 else "") + str(deltas.w)])
+		lines.append("%s：攻击力 %+d · 生命 %+d · 护甲 %+d · 热诚 %s" % [label, deltas.x, deltas.y, deltas.z, ("+" if deltas.w > 0 else "") + str(deltas.w)])
 	if not owned.permanent_growth.is_empty():
 		var growth: Array[String] = []
 		for key: String in ["base_value", "max_health", "base_armor"]:
-			if owned.permanent_growth.has(key): growth.append("%s +%s" % [{"base_value": "数值", "max_health": "生命", "base_armor": "护甲"}[key], str(owned.permanent_growth[key])])
+			if owned.permanent_growth.has(key): growth.append("%s +%s" % [{"base_value": "攻击力", "max_health": "生命", "base_armor": "护甲"}[key], str(owned.permanent_growth[key])])
 		if not growth.is_empty(): lines.append("永久成长：" + " / ".join(growth))
 	lines.append("")
 	lines.append("卡牌效果")

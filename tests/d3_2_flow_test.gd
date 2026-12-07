@@ -20,6 +20,13 @@ func check(value: bool, title: String) -> void:
 func frames() -> void:
 	for i: int in 4: await process_frame
 
+func wait_inspection_opened(panel: Control) -> void:
+	var deadline := Time.get_ticks_msec() + 2500
+	while is_instance_valid(panel._inspection) and panel._inspection.get_meta("opening", false) and Time.get_ticks_msec() < deadline:
+		await process_frame
+	check(is_instance_valid(panel._inspection) and not panel._inspection.get_meta("opening", false), "检视抽卡与放大在限定时间内完成")
+	await frames()
+
 func wait_inspection_closed(panel: Control) -> void:
 	var deadline := Time.get_ticks_msec() + 2000
 	while is_instance_valid(panel._inspection) and Time.get_ticks_msec() < deadline:
@@ -58,6 +65,54 @@ func click(target: Control, mouse_button: int = MOUSE_BUTTON_LEFT) -> void:
 		await process_frame
 	await frames()
 
+func check_battle_log(main: Control) -> void:
+	var log_button: Button = main.battle_log_button
+	var day_track := preload("res://assets/ui/board_revision_20261019/day_track.png")
+	check(log_button.position.x >= 395 + day_track.get_width() and log_button.position.x + log_button.size.x <= main.battle_speed_bar.position.x, "日志按钮位于DAY轨道和播放条之间")
+	check(log_button.icon.get_size() == Vector2(23, 19) and not log_button.expand_icon and log_button.text.is_empty(), "日志使用原尺寸23×19图标")
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		check(log_button.get_theme_stylebox(state) is StyleBoxEmpty, "日志图标无按钮底板 " + state)
+	await click(log_button)
+	check(main.battle_log_panel.visible, "真实点击日志图标打开面板")
+	await click(log_button)
+	check(not main.battle_log_panel.visible, "再次点击日志图标收起面板")
+
+func open_battle_chest(main: Control, verify_reward: bool = false) -> void:
+	var deadline := Time.get_ticks_msec() + 3000
+	while not is_instance_valid(main.battle_reward_chest) and Time.get_ticks_msec() < deadline:
+		await process_frame
+	var chest: Control = main.battle_reward_chest
+	check(is_instance_valid(chest), "单场战斗结束后出现宝箱")
+	if not is_instance_valid(chest): return
+	var battle_id: StringName = main._battle_snapshot.battle_instance_id
+	var initial_gold: int = main.run_reward_state.gold
+	var initial_cards: int = main.owned_card_collection.size()
+	check(main.current_phase == main.GamePhase.BATTLE and not main.settlement_journal.is_committed(battle_id), "宝箱未开时本场尚未结算")
+	if verify_reward:
+		check(not main.maze_controller.continue_after_battle(true), "未开宝箱不能进入下一天")
+		check(main.save_run_to_path(main.run_save_path) == OK, "未开宝箱仍可保存")
+		var checkpoint: Dictionary = RunSaveService.new().load_checkpoint(main.run_save_path).checkpoint
+		check(checkpoint.short_maze.run.step == ShortMazeRunState.Step.BATTLE_PREPARE, "未领奖保存沿用本场战前检查点")
+	await create_timer(0.3).timeout
+	var opener := chest.find_child("OpenBattleRewardChestButton", true, false) as Button
+	var sprite := opener.get_node("ChestAnimation") as AnimatedSprite2D
+	check(opener.get_global_rect().get_center().is_equal_approx(shell.design_canvas.size * 0.5), "宝箱命中区域在画布正中央")
+	check(not sprite.is_playing() and sprite.frame == 0, "点击前保持闭合帧")
+	check(main.run_reward_state.gold == initial_gold and main.owned_card_collection.size() == initial_cards, "等待开箱期间金币和收藏未提前入账")
+	await click(opener)
+	check(sprite.is_playing() and opener.disabled, "真实点击开始序列帧并锁住重复点击")
+	deadline = Time.get_ticks_msec() + 3000
+	while is_instance_valid(chest) and Time.get_ticks_msec() < deadline:
+		await process_frame
+	check(not is_instance_valid(chest) and main.current_phase == main.GamePhase.RESULT, "播放完毕进入本场结算")
+	check(main.settlement_journal.is_committed(battle_id), "开箱后正式写入本场结算凭证")
+	if verify_reward:
+		check(int(main.maze_controller.last_reward.gold) > 0 and main.run_reward_state.gold > initial_gold, "首次开箱真实发放胜利金币")
+		var settled_gold: int = main.run_reward_state.gold
+		var settled_cards: int = main.owned_card_collection.size()
+		main._present_battle_result(main.battle_controller.current_result)
+		check(not is_instance_valid(main.battle_reward_chest) and main.run_reward_state.gold == settled_gold and main.owned_card_collection.size() == settled_cards, "重复结束信号不弹箱也不重复发奖")
+
 func finish_events(main: Control) -> void:
 	var maze = main.maze_controller
 	while not maze.hero.pending_talent_levels.is_empty(): maze.choose_talent(String(maze.hero.get_pending_choices()[0]))
@@ -69,7 +124,7 @@ func finish_events(main: Control) -> void:
 		else: check(maze.complete_event(false, true), "无成本结束事件")
 	check(maze.select_path(String(maze.run.paths[0].path_id)), "选择真实敌人")
 
-func fight(main: Control, won: bool) -> void:
+func fight(main: Control, won: bool, settle_directly: bool = true) -> void:
 	finish_events(main)
 	if won:
 		main.front_row.clear_squads()
@@ -84,7 +139,7 @@ func fight(main: Control, won: bool) -> void:
 		main.battle_controller.resolve_next_batch()
 		batches += 1
 	check((main.battle_controller.current_result == BattleController.Result.PLAYER_VICTORY) == won, "真实战斗按阵容产生胜负")
-	main._show_battle_result(main.battle_controller.current_result)
+	if settle_directly: main._show_battle_result(main.battle_controller.current_result)
 
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(DIR)
@@ -112,6 +167,7 @@ func _run() -> void:
 	await frames()
 	check(shell.slot_progress.run.stage == "summary" and shell.slot_progress.profile.points == 0 and shell.slot_progress.run.candidates.is_empty(), "第一天确认放弃进入零分总结")
 	check(shell.slot_progress.profile.discoveries.cards.has(String(purchased.card_data.id)), "未完事件实际获得的发现保留")
+	check(not is_instance_valid(main.battle_reward_chest), "直接放弃整局不触发战斗宝箱")
 	await click(button("SummaryCollectionButton"))
 	await click(button("CollectionPreviewButton"))
 	check(shell.slot_progress.run.stage == "preview", "零张仍进入集合预览")
@@ -123,7 +179,9 @@ func _run() -> void:
 	main = shell.main_screen
 	# 八天正常通关使用真实正式资源、事件和战斗；只用成长构造稳定胜利输入。
 	for day: int in range(1, 9):
-		fight(main, true)
+		fight(main, true, false)
+		await open_battle_chest(main, day == 1)
+		if day == 1: await check_battle_log(main)
 		while not main.maze_controller.hero.pending_talent_levels.is_empty(): main.maze_controller.choose_talent(String(main.maze_controller.hero.get_pending_choices()[0]))
 		check(main.maze_controller.continue_after_battle(true), "战后继续或结束第%d天" % day)
 		await frames()
@@ -185,7 +243,8 @@ func _run() -> void:
 	check(await shell.start_new_slot_run(), "入藏后新局保留旧收藏")
 	main = shell.main_screen
 	for day: int in range(1, 4):
-		fight(main, false)
+		fight(main, false, false)
+		await open_battle_chest(main)
 		if day < 3: check(main.maze_controller.continue_after_battle(true), "保护普通失败仍可继续")
 	var before_profile: Dictionary = main.profile_progress.capture_state()
 	disk = FileAccess.get_file_as_string(path)

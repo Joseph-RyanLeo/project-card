@@ -23,4 +23,4 @@ art_offset = Vector2i(-7, 18)
 art_finish_offsets = Dictionary[StringName, Vector2i]({
 &"overframe": Vector2i(-7, 9)
 })
-effect_text = "此卡组成小队时数值+1/+1，无论此卡是否被遮挡。"
+effect_text = "此卡组成小队时攻击力+1、生命+1，无论此卡是否被遮挡。"

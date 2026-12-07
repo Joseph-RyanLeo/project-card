@@ -77,7 +77,7 @@ func sync_battle_state(board: BoardState, owner_side: String, states: Array) -> 
 	_battle_display_snapshot = snapshot.duplicate(true)
 	board_state = board
 	side = owner_side
-	LAYOUT_ORIGIN = Vector2(30, 20) if side == "enemy" else Vector2(26, 20)
+	LAYOUT_ORIGIN = Vector2(30, 20) if _uses_enemy_layout() else Vector2(26, 20)
 	_owned_by_id = owned
 	_battle_health_by_id = health
 	refresh()
@@ -86,8 +86,11 @@ func configure(board: BoardState, owner_side: String) -> void:
 	_battle_display_snapshot.clear()
 	board_state = board
 	side = owner_side
-	LAYOUT_ORIGIN = Vector2(30, 20) if side == "enemy" else Vector2(26, 20)
+	LAYOUT_ORIGIN = Vector2(30, 20) if _uses_enemy_layout() else Vector2(26, 20)
 	if is_inside_tree(): refresh()
+
+func _uses_enemy_layout() -> bool:
+	return side == "enemy"
 
 func set_owned_cards(cards: Array[OwnedCard]) -> void:
 	_battle_display_snapshot.clear()
@@ -160,7 +163,7 @@ func refresh() -> void:
 	_tile_nodes_by_id.clear()
 	_icon_nodes_by_id.clear()
 	_disabled_nodes.clear()
-	var background := _ensure_background("ResourceBoardBackground", BOARD_LEFT if side == "enemy" else BOARD_TEXTURE, Vector2.ZERO, BOARD_SIZE)
+	var background := _ensure_background("ResourceBoardBackground", BOARD_LEFT if _uses_enemy_layout() else BOARD_TEXTURE, Vector2.ZERO, BOARD_SIZE)
 	background.z_index = -2
 	var layout := _ensure_background("ResourceHexLayout", LAYOUT_TEXTURE, LAYOUT_ORIGIN, Vector2(Layout.BOARD_SIZE))
 	layout.z_index = -1
@@ -569,7 +572,7 @@ func _refresh_hover_card() -> void:
 	_hover_card = CARD_VIEW_SCENE.instantiate() as CardView
 	_hover_card.name = "ResourceHoverCard"
 	# 敌方托盘靠近画布左缘，详情卡向右展开；我方托盘靠右，继续向左展开。
-	_hover_card.position = Vector2(BOARD_SIZE.x + 8.0, 22.0) if side == "enemy" else Vector2(-108.0, 22.0)
+	_hover_card.position = Vector2(BOARD_SIZE.x + 8.0, 22.0) if _uses_enemy_layout() else Vector2(-108.0, 22.0)
 	_hover_card.scale = Vector2.ONE
 	_hover_card.set_card_data(owned.card_data)
 	_hover_card.set_owned_card(owned)

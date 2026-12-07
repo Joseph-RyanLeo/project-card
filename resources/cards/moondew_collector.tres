@@ -27,4 +27,4 @@ art_offset = Vector2i(3, 33)
 art_finish_offsets = Dictionary[StringName, Vector2i]({
 &"overframe": Vector2i(-3, 32)
 })
-effect_text = "开采。成功开采后，为数值最高的友方随从充能0.5秒，可选自身。"
+effect_text = "开采。成功开采后，为攻击力最高的友方随从充能0.5秒，可选自身。"

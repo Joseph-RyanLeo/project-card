@@ -34,7 +34,7 @@ func _run() -> void:
 	var coin := wallet.find_child("Coin", true, false) as TextureRect
 	check(coin != null and coin.size == Vector2(25, 25) and coin.texture.resource_path.ends_with("gold_coin.png"), "商店余额使用25像素独立金币图片")
 	check(main.theme == null, "商店金币不会替换全局正文主题")
-	var stack := main.ordinary_shop_offer_list.find_child("ShopPackStack_ash_ledger_small", true, false) as ShopPackStackView
+	var stack := main.ordinary_shop_offer_list.find_child("ShopPackStack_small", true, false) as ShopPackStackView
 	if stack == null or stack._offers.size() < 3:
 		quit(1)
 		return

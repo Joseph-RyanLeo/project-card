@@ -1,198 +1,332 @@
 extends Control
 
 signal start_requested(slot: int)
-signal settings_requested
 signal quit_requested
 
-const MENU_POSITION := Vector2(72, 244) # 左侧菜单位置，右侧保留迷宫入口和冒险者
-const BUTTON_SIZE := Vector2(296, 48) # 主菜单按钮宽高
-const BUTTON_GAP: int = 12 # 按钮之间的垂直间距
-const PANEL_RECT := Rect2(350, 126, 580, 468) # 存档选择面板的位置和尺寸
-const GOLD := Color("dcb77d") # 菜单文字与边框的暖金色
+const Style = preload("res://scripts/ui/menu_style.gd")
+const Monitor = preload("res://scripts/ui/arcade_monitor.gd")
+const Hub = preload("res://scripts/ui/arcade_hub.gd")
+const CANVAS := Vector2(1280, 720) # 存档选择的逻辑画布大小
+const MACHINE_X := Vector3(-306, 358, 1022) # 左、中、右机器沿用原稿位置
+const MACHINE_Y := 100.0 # 三台机器离画布上缘的距离
+const SLIDE_SECONDS := 0.30 # 相邻存档滑到中间的时长
+const FLASH_SECONDS := 0.26 # 恢复对局前显像管闪亮和收束的时间
+const ENTER_SECONDS := 0.48 # 主机进入大厅落点或放大屏幕的时间
+const RESUME_GLASS_OVERSCAN := 1.04 # 续局放大后把弧形显像管边缘移到画布外
+const SIDE_EXIT_SECONDS := 0.32 # 两侧主机分别飞出画面的时间
+const PICKER_FADE_SECONDS := 0.18 # 进大厅时档号、示意卡带和选档按钮淡出的时间
+const MONITOR_GLOW_SPREAD := 17.0 # 指向主机时，轮廓呼吸光扩散的逻辑像素距离
 
 var slots: RunSlotService
-var _slot_overlay: Control
+var _machines: Array[Control] = []
+var _slot_decorations: Array[Control] = []
 var _slot_buttons: Array[Button] = []
-var _delete_button: Button
-var _selection_label: Label
+var _slot_badges: Array[Label] = []
+var _previews: Array[Dictionary] = []
 var _status: Label
+var _actions: Control
+var _delete_button: Button
 var _delete_dialog: ConfirmationDialog
+var _delete_target := -1
+var _shade: ColorRect
+var _motion: Tween
 var _busy := false
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	theme = preload("res://scripts/ui/menu_style.gd").make_theme()
-	preload("res://scripts/ui/menu_style.gd").add_background(self)
-	var title := _label(self, str(ProjectSettings.get_setting("application/config/name")), Vector2(72, 128), 40)
-	title.name = "GameTitle"
-	var names: Dictionary = ProjectSettings.get_setting("application/config/name_localized", {})
-	var subtitle := _label(self, str(names.get("en", "")), Vector2(76, 192), 20) # 英文标题位于中文下方，菜单上方留出空隙
-	subtitle.name = "GameSubtitle"
-	var menu := VBoxContainer.new()
-	menu.position = MENU_POSITION
-	menu.add_theme_constant_override("separation", BUTTON_GAP)
-	add_child(menu)
-	_button(menu, "开始游戏", "StartButton", _start_selected)
-	_button(menu, "选择存档", "SlotsButton", open_slots)
-	_button(menu, "设置", "SettingsButton", settings_requested.emit)
-	_button(menu, "退出游戏", "QuitButton", quit_requested.emit)
-	_selection_label = _label(self, "", Vector2(76, 558), 16)
-	_status = _label(self, "", Vector2(72, 610), 16)
-	_status.size = Vector2(530, 76) # 长错误信息在左下角换行，避免溢出画面
-	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_build_slots()
-	refresh()
-
-
-func _button(parent: Node, text: String, node_name: String, callback: Callable) -> Button:
-	var button := Button.new()
-	button.name = node_name
-	button.text = text
-	button.custom_minimum_size = BUTTON_SIZE
-	button.add_theme_color_override("font_color", GOLD)
-	button.add_theme_color_override("font_hover_color", Color("fff0c2"))
-	button.add_theme_color_override("font_disabled_color", Color("817869"))
-	button.add_theme_stylebox_override("normal", _style(Color(0.055, 0.07, 0.10, 0.88), Color("79674c")))
-	button.add_theme_stylebox_override("hover", _style(Color("30333b"), GOLD))
-	button.add_theme_stylebox_override("pressed", _style(Color("474031"), GOLD))
-	button.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, GOLD))
-	if callback.is_valid():
-		button.pressed.connect(callback)
-	parent.add_child(button)
-	return button
-
-
-func _style(fill: Color, border: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = border
-	style.set_border_width_all(2) # 像素风面板边框厚度
-	style.content_margin_left = 16 # 按钮文字与边框的水平留白
-	style.content_margin_right = 16
-	return style
-
-
-func _label(parent: Node, text: String, at: Vector2, font_size: int) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.position = at
-	label.add_theme_font_size_override("font_size", font_size)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(label)
-	return label
-
-
-func _build_slots() -> void:
-	_slot_overlay = Control.new()
-	_slot_overlay.name = "SlotOverlay"
-	_slot_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(_slot_overlay)
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.7) # 存档面板打开时压暗背景
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_slot_overlay.add_child(dim)
-	var panel := Panel.new()
-	panel.position = PANEL_RECT.position
-	panel.size = PANEL_RECT.size
-	panel.add_theme_stylebox_override("panel", _style(Color("161e2a"), GOLD))
-	_slot_overlay.add_child(panel)
-	_label(panel, "选择存档", Vector2(32, 22), 32)
-	var rows := VBoxContainer.new()
-	rows.position = Vector2(32, 84) # 三个存档行的起始位置
-	rows.size.x = PANEL_RECT.size.x - 64
-	rows.add_theme_constant_override("separation", 12) # 存档行间距
-	panel.add_child(rows)
+	clip_contents = true
+	theme = Style.make_theme()
+	var background := ColorRect.new()
+	background.color = Color.BLACK
+	background.size = CANVAS
+	add_child(background)
+	_machines.resize(RunSlotService.SLOT_COUNT)
+	_slot_decorations.resize(RunSlotService.SLOT_COUNT)
+	_slot_buttons.resize(RunSlotService.SLOT_COUNT)
+	_slot_badges.resize(RunSlotService.SLOT_COUNT)
 	for index: int in RunSlotService.SLOT_COUNT:
-		var button := _button(rows, "", "Slot%d" % (index + 1), _select_slot.bind(index))
-		button.custom_minimum_size.y = 82 # 每个存档行容纳编号、进度和保存时间
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.add_theme_font_size_override("font_size", 16) # 存档摘要字号
-		button.toggle_mode = true
-		_slot_buttons.append(button)
-	var actions := HBoxContainer.new()
-	actions.position = Vector2(32, 384) # 存档面板底部操作行位置
-	actions.add_theme_constant_override("separation", 10) # 底部两个按钮的间距
-	panel.add_child(actions)
-	_delete_button = _button(actions, "删除", "DeleteSlotButton", _request_delete)
-	_delete_button.custom_minimum_size.x = 160 # 底部删除按钮宽度
-	var enter := _button(actions, "进入", "EnterSlotButton", _start_selected)
-	enter.custom_minimum_size.x = 160 # 进入所选档位按钮宽度
-	var back := _button(actions, "返回", "BackButton", close_slots)
-	back.custom_minimum_size.x = 160 # 底部返回按钮宽度
+		_build_machine(index)
+	_actions = Control.new()
+	_actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_actions)
+	_status = _label(_actions, "", Rect2(265, 624, 748, 74), 17)
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_delete_button = _action("删除存档", "DeleteSlotButton", Vector2(32, 641), _request_delete)
+	_action("退出游戏", "QuitButton", Vector2(1088, 641), quit_requested.emit)
 	_delete_dialog = ConfirmationDialog.new()
 	_delete_dialog.title = "删除存档"
 	_delete_dialog.ok_button_text = "删除"
 	_delete_dialog.cancel_button_text = "取消"
 	_delete_dialog.confirmed.connect(_delete_selected)
 	add_child(_delete_dialog)
-	_slot_overlay.hide()
+	_shade = ColorRect.new()
+	_shade.size = CANVAS
+	_shade.color = Color(0, 0, 0, 0)
+	_shade.hide()
+	add_child(_shade)
+	refresh()
+	_place_carousel()
+
+
+func _build_machine(index: int) -> void:
+	var machine := Monitor.new()
+	machine.name = "Monitor%d" % (index + 1)
+	add_child(machine)
+	_machines[index] = machine
+	var decoration := Control.new()
+	decoration.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	machine.add_child(decoration)
+	_slot_decorations[index] = decoration
+	var bounds := Rect2(Vector2.ZERO, Monitor.BODY_SIZE)
+	var glow := Monitor.silhouette_glow(decoration, Monitor.BODY, bounds, MONITOR_GLOW_SPREAD, true)
+	glow.name = "HoverGlow"
+	var dock := Control.new()
+	dock.name = "CartridgeSlots"
+	dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	decoration.add_child(dock)
+	var button := Monitor.hotspot(decoration, bounds, "Slot%d" % (index + 1), "", _activate.bind(index))
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	button.mouse_entered.connect(func():
+		if not _busy: glow.show())
+	button.mouse_exited.connect(glow.hide)
+	_slot_buttons[index] = button
+	var badge := _label(decoration, "存档 %02d" % (index + 1), Rect2(60, 74, 180, 38), 22)
+	badge.add_theme_color_override("font_color", Color("ffe5af"))
+	badge.add_theme_color_override("font_outline_color", Color("231820"))
+	badge.add_theme_constant_override("outline_size", 4) # 雪花和白屏上均能看清档位
+	_slot_badges[index] = badge
+
+
+func _draw_slot_cartridges(index: int, loadout: Dictionary) -> void:
+	var dock := _slot_decorations[index].get_node("CartridgeSlots")
+	for child: Node in dock.get_children():
+		child.free()
+	for kind: String in Monitor.SLOTS:
+		var bounds: Rect2 = Monitor.SLOTS[kind]
+		var holder := Control.new()
+		holder.name = kind
+		holder.position = bounds.position
+		holder.size = bounds.size
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dock.add_child(holder)
+		Monitor.draw_slot(holder, kind, loadout.get(kind, ""))
+
+
+func _label(parent: Control, word: String, bounds: Rect2, pixels: int) -> Label:
+	var label := Label.new()
+	label.text = word
+	label.position = bounds.position
+	label.size = bounds.size
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", pixels)
+	label.add_theme_color_override("font_shadow_color", Color("211417"))
+	label.add_theme_constant_override("shadow_offset_y", 2) # 存档文字的像素阴影偏移
+	parent.add_child(label)
+	return label
+
+
+func _action(title: String, node_name: String, at: Vector2, callback: Callable) -> Button:
+	var button := Style.button(_actions, title, node_name, callback)
+	button.custom_minimum_size = Vector2(160, 45) # 选档界面操作按钮尺寸
+	button.size = button.custom_minimum_size
+	button.position = at
+	button.add_theme_font_size_override("font_size", 20) # 选档界面操作文字大小
+	return button
 
 
 func refresh() -> void:
-	var target := slots.get_continue_slot()
-	find_child("StartButton", true, false).text = "开始游戏" if target < 0 else "继续游戏"
-	_selection_label.text = "继续：存档 %d" % (target + 1) if target >= 0 else "尚无存档"
-	for index: int in _slot_buttons.size():
-		_slot_buttons[index].text = "存档 %d   %s" % [index + 1, slots.describe_slot(index)]
-		_slot_buttons[index].set_pressed_no_signal(index == slots.selected_slot)
-	_delete_button.disabled = not slots.has_slot(slots.selected_slot)
+	_previews.clear()
+	for index: int in RunSlotService.SLOT_COUNT:
+		var preview := slots.preview_slot(index)
+		_previews.append(preview)
+		_draw_slot_cartridges(index, preview.get("cartridges", {}))
+		_slot_buttons[index].tooltip_text = "存档 %d · %s" % [index + 1, preview.description]
+		match preview.stage:
+			"empty":
+				_machines[index].show_signal(Monitor.PictureSignal.SNOW)
+			"active":
+				# 当前关卡预览图统一用扭曲矿脉，续局加载时直接保留这一张。
+				_machines[index].show_signal(Monitor.PictureSignal.STAGE)
+			"error":
+				_machines[index].show_signal(Monitor.PictureSignal.ERROR)
+			_:
+				_machines[index].show_signal(Monitor.PictureSignal.WHITE)
+	_sync_selection()
 
 
-func open_slots() -> void:
-	refresh()
-	_slot_overlay.show()
-	_slot_buttons[slots.selected_slot].grab_focus()
+func _sync_selection() -> void:
+	var preview: Dictionary = _previews[slots.selected_slot]
+	_delete_button.disabled = preview.stage == "empty" or _busy
 
 
-func close_slots() -> void:
-	_slot_overlay.hide()
+func _position_of(index: int) -> int:
+	return posmod(index - slots.selected_slot + 1, RunSlotService.SLOT_COUNT)
 
 
-func _select_slot(index: int) -> void:
+func _place_carousel() -> void:
+	for index: int in _machines.size():
+		_machines[index].position = Vector2(MACHINE_X[_position_of(index)], MACHINE_Y)
+	_layout_badges()
+
+
+func _layout_badges() -> void:
+	for index: int in _slot_badges.size():
+		var where := _position_of(index)
+		_slot_badges[index].position.x = [322.0, 192.0, 66.0][where]
+		_slot_badges[index].show()
+
+
+func _activate(index: int) -> void:
+	if _busy or is_instance_valid(_motion) and _motion.is_running(): return
+	if index == slots.selected_slot:
+		_busy = true
+		_slot_decorations[index].get_node("HoverGlow").hide()
+		_sync_selection()
+		start_requested.emit(index)
+		return
+	var old_center := slots.selected_slot
+	var direction := _position_of(index) - 1
 	var error := slots.select_slot(index)
-	refresh()
 	if error != OK:
 		show_error("无法保存存档选择（错误码 %d）" % error)
 		return
+	_status.text = ""
+	_sync_selection()
+	_motion = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var step := MACHINE_X.z - MACHINE_X.y
+	for other: int in _machines.size():
+		var machine := _machines[other]
+		var destination := MACHINE_X[_position_of(other)]
+		if other == index or other == old_center:
+			_motion.tween_property(machine, "position:x", destination, SLIDE_SECONDS)
+		else:
+			# 第三台先从原侧滑出去，随后从相反方向滑回露出的边缘。
+			var origin := machine.position.x
+			_motion.tween_method(_wrap_machine.bind(machine, origin, destination, step, direction), 0.0, 1.0, SLIDE_SECONDS)
+	for badge: Label in _slot_badges: badge.hide()
+	_motion.finished.connect(_layout_badges)
+	_slot_buttons[index].grab_focus()
 
 
-func _start_selected() -> void:
-	if _busy:
-		return
-	_busy = true
-	_status.text = "正在进入存档……"
-	var target := slots.selected_slot if _slot_overlay.visible else slots.get_continue_slot()
-	start_requested.emit(0 if target < 0 else target)
+func _wrap_machine(amount: float, machine: Control, origin: float, destination: float, step: float, direction: int) -> void:
+	if amount < 0.5:
+		machine.position.x = lerpf(origin, origin - 2.0 * step * direction, amount)
+	else:
+		machine.position.x = lerpf(destination + step * direction, destination, (amount - 0.5) * 2.0)
+
+
+func entry_stage(index: int) -> String:
+	return _previews[index].stage
+
+
+func move_to_hub(index: int) -> Control:
+	var machine := _machines[index]
+	machine.z_index = 2
+	_slot_buttons[index].release_focus()
+	var departure := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC)
+	for other: int in _machines.size():
+		if other == index: continue
+		var edge := -Monitor.BODY_SIZE.x if _position_of(other) == 0 else CANVAS.x
+		departure.tween_property(_machines[other], "position:x", edge, SIDE_EXIT_SECONDS).set_ease(Tween.EASE_IN)
+	departure.tween_property(_actions, "modulate:a", 0.0, PICKER_FADE_SECONDS)
+	departure.tween_property(_slot_decorations[index], "modulate:a", 0.0, PICKER_FADE_SECONDS)
+	departure.tween_property(machine, "position", Hub.RACK_POSITION + Hub.MONITOR_POSITION, ENTER_SECONDS).set_ease(Tween.EASE_IN_OUT)
+	await departure.finished
+	# 档号和示意卡带属于选档界面，移交保留原来的机身和显像管节点。
+	_slot_decorations[index].free()
+	remove_child(machine)
+	machine.z_index = 0
+	_build_machine(index)
+	return machine
+
+
+func play_entry(index: int) -> void:
+	var machine := _machines[index]
+	var active := entry_stage(index) == "active"
+	machine.z_index = 2
+	_slot_badges[index].hide()
+	_slot_buttons[index].release_focus()
+	_shade.z_index = 1
+	_shade.color = Color(0, 0, 0, 0)
+	_shade.show()
+	var power := create_tween().set_parallel(true)
+	power.tween_method(machine.flash, 0.0, 1.0, FLASH_SECONDS)
+	power.tween_property(_shade, "color:a", 1.0, FLASH_SECONDS)
+	if active:
+		power.tween_property(_slot_decorations[index], "modulate:a", 0.0, PICKER_FADE_SECONDS)
+	await power.finished
+	machine.flash(0.0)
+	var goal_position := Hub.RACK_POSITION + Hub.MONITOR_POSITION
+	var goal_scale := 1.0 # 局外画面直接使用原稿像素
+	if active:
+		# 放大到玻璃覆盖画布，保留游戏机画面与局内CRT之间的视觉联系。
+		goal_scale = maxf(CANVAS.x / Monitor.GLASS.size.x, CANVAS.y / Monitor.GLASS.size.y) * RESUME_GLASS_OVERSCAN
+		goal_position = CANVAS * 0.5 - Monitor.GLASS.get_center() * goal_scale
+	var movement := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	movement.tween_property(machine, "position", goal_position, ENTER_SECONDS)
+	movement.tween_property(machine, "scale", Vector2.ONE * goal_scale, ENTER_SECONDS)
+	await movement.finished
 
 
 func show_error(message: String) -> void:
-	_busy = false
-	close_slots()
+	_reset_visuals()
 	_status.text = message
 
 
 func reset() -> void:
-	_busy = false
+	_reset_visuals()
 	_status.text = ""
-	close_slots()
 	refresh()
 	show()
 
 
+func _reset_visuals() -> void:
+	_busy = false
+	_actions.modulate.a = 1.0
+	_shade.hide()
+	if is_instance_valid(_motion): _motion.kill()
+	for machine: Control in _machines:
+		machine.z_index = 0
+		machine.scale = Vector2.ONE
+		machine.flash(0.0)
+	for decoration: Control in _slot_decorations:
+		decoration.modulate.a = 1.0
+	_place_carousel()
+	_sync_selection()
+
+
 func _request_delete() -> void:
-	_delete_dialog.dialog_text = "确定删除存档 %d？本局、积分、发现、解锁与收藏将全部清除，删除后无法恢复。" % (slots.selected_slot + 1)
-	_delete_dialog.popup_centered()
+	if _busy or not slots.has_slot(slots.selected_slot): return
+	_delete_target = slots.selected_slot
+	_delete_dialog.dialog_text = "确定删除存档 %d？本局、积分、发现、解锁与收藏将全部清除。" % (_delete_target + 1)
+	Style.popup_for_display(_delete_dialog, Vector2i(550, 206))
 
 
 func _delete_selected() -> void:
-	var error := slots.delete_slot(slots.selected_slot)
+	var error := slots.delete_slot(_delete_target)
+	_delete_target = -1
 	refresh()
 	if error != OK:
 		show_error("删除失败（错误码 %d）" % error)
 
 
+func _gui_input(event: InputEvent) -> void:
+	if _busy or _delete_dialog.visible: return
+	var step := Style.horizontal_wheel_step(event)
+	if step == 0: return
+	_activate(posmod(slots.selected_slot + step, RunSlotService.SLOT_COUNT))
+	accept_event()
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
-	if visible and event.is_action_pressed("ui_cancel") and _slot_overlay.visible:
-		close_slots()
-		get_viewport().set_input_as_handled()
+	if not visible or _busy: return
+	if event.is_action_pressed("ui_left"):
+		_activate(posmod(slots.selected_slot - 1, RunSlotService.SLOT_COUNT))
+	elif event.is_action_pressed("ui_right"):
+		_activate(posmod(slots.selected_slot + 1, RunSlotService.SLOT_COUNT))
+	else:
+		return
+	get_viewport().set_input_as_handled()

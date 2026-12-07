@@ -1,0 +1,425 @@
+POKE FOIL RENDERING HANDOFF
+Embersea Arcana | Godot 4.7 | 2026-12-06
+
+PURPOSE
+
+Review why the Godot foil prototypes still look substantially different from the web reference and propose an incremental visual revision. The target is a convincing pixel-art card finish with fixed-direction foil and a pointer-centered bipolar reflection that brightens the center and shades the surround. Compare on the same card, tilt and material settings, with the illustration subject protected. Regular, Reverse and Amazing were revised after inspection of the supplied Articuno recording (20261206141303-convert.mp4). This pass implements the priority changes in POKE_FOIL_REVISION_SPEC.txt. The project uses its own art and procedural textures.
+
+1. CURRENT GODOT IMPLEMENTATION
+
+1.1 Data and rendering path
+
+- scripts/tools/card_texture_tuner.gd creates actual CardView instances for three 2x previews and a 4x right-click inspection. The parameter pane stays active in inspection. The selected card is a CardData definition and the preview OwnedCard uses the plain surface ID. Poke is a preview override. The six variants share one material path.
+- scripts/ui/card_finish_settings.gd defines numeric sliders and the Rainbow grain color. The tuner applies edits to a draft Resource, immediately refreshes the previews and serializes numeric and color fields on Save. The variant selector is session state. CardFinishPreview.refresh binds the draft to the background, frame and nameplate ShaderMaterials through apply_film; Poke is film_kind 4.
+- scripts/ui/inspection_card_surface.gd obtains the local pointer in the card hover rectangle, maps the center to (0,0) and the edges to approximately +/-1, and exponentially smooths toward that force with a rate of 12/s. Outside hover, the target returns to zero. The same force drives the outer 3D perspective shader (maximum tilt 10 degrees) and the material. This is separate from the in-plane direction of any foil stripe.
+- CardFinishPreview retains the last nonzero pointer direction as flash_direction_force for other finishes. All six Poke variants now use fixed normals in card space, including Reverse and Amazing. The material has no time dependency.
+- shaders/card_art_finish.gdshader calls the film shader for the illustration background and character as distinct layer IDs. Poke immediately returns the base for the character. shaders/card_frame_foil.gdshader passes the frame layer ID for the frame and nameplate. Labels, glyphs and overlays render separately. All receiving layers use whole-card local coordinates, so the same foil position survives boundaries. CanvasItem sampling is nearest for the original art. The card is composited in a 4x SubViewport and the tilted projection is applied outside it.
+
+1.2 Coordinate and light model
+
+- shaders/card_film.gdshaderinc dispatches film_kind 4 to shaders/card_poke_foil.gdshaderinc. This include contains the variant uniforms, palette stops, mixing functions and entire Poke shader. It receives the shared film_strength, film_density, film_detail and card_size, plus the existing art/background/frame layer IDs.
+- Native card = 99 x 136 px for the sample. p = floor(uv * card_size) + 0.5. All four revised variants read the native centers, including the Regular scanlines and the Cosmos/Rainbow particle grids. Camera perspective remains outside the material.
+- PokeView carries p, p/card_size, aspect (1,height/width), pointer = clamp(0.5 + 0.5*force), and background_shift remapped from 37..63% X and 33..67% Y. Each band/layer consumes different amounts or signs of this shift. Reverse and Amazing reuse their previous pointer math and 32-degree fixed-direction band.
+- A diagonal ribbon still accepts the width parameter and locally amplifies selected foil layers. This width is relative to native card width and does not set the size of the radial glare. The broad ribbon is fixed at 32 degrees except Regular, which uses its main stripe angle. Individual palette and texture directions are independent from that envelope. The default width remains 0.36.
+- The four revised effects use sampled multi-stop palettes, filtered by brightness, contrast and saturation before compositing. Color-dodge, overlay, hard-light, and soft-light perform different parts of the composite. The radial glare derives from a single gradation from bright center to dark edge. Mixing values above/below neutral 0.5 yields a highlight and off-axis shading, respectively. There is no single additive white veil in these four paths. Each variant chooses its own radial stops, blend mode and alpha. The dark outer stop is a material response on the same exposed surfaces as the bright center. Reverse and Amazing retain their previous dual envelopes and distinct localized glare.
+- Regular still affects the exposed illustration background only. All Poke paths return the original color for FILM_ART_LAYER. As the character intentionally occludes the effects, a radial reflection can appear in separate parts of the visible background. Text is rendered after the material. Preserve label contrast by keeping the first Rainbow hard-light grade closer to neutral on light stock, with stronger darkening localized in the grooves.
+
+1.3 Per-variant algorithm and controls
+
+RADIANT (0) | Stepped etch, counter-scrolling spectrum, sparse glitter
+- Two ±45-degree stepped ridges use the +1.5 background mapping. Exclusion against an offset elliptical gradient followed by a filtered color-dodge gives the primary etch. A procedural interference wave combined by difference with a 55-degree spectrum moving with the opposing -2.5 mapping creates the second reflective layer. Sparse native-pixel glitter overlays that stack. A bipolar hard-light highlight finishes the composite.
+
+REGULAR (1) | Scanlines and independently moving pillar pairs behind the illustration
+- One graded, moving 110-degree palette cross-blended with native scanlines is composited with color-dodge. A second layer has two sparse pillar trains with different fixed axes (20-degree separation), periods, and opposing travel coefficients. The sparse bars and intervening dark gaps contribute via hard-light. A luminosity spotlight and a separate overlay glare follow the pointer. The different areas sweep into and out of view independently.
+- poke_regular_angle 8 degrees [0..180]; poke_regular_spacing 3.75 px [2..16]; poke_regular_travel 0.20 [0..0.60]. The density slider still controls the spacing of the secondary pillar train. Travel zero freezes the foil pattern while keeping the radial glare active.
+
+COSMOS (2) | Three crisp seeded pixel-star layers and a dark substrate
+- Three independent seeded cell fields use pitches of 1.8 / 2.6 / 3.45 times card_width / density. Occupied cells generate hard-edged pixel discs and occasional plus-shaped flares in the middle and foreground populations. Integer pixel offsets create layered star parallax. An 82-degree mirrored spectrum shifts at three rates (0.80 / 0.70 / 0.60). The middle layer uses overlay, while the far and near star highlights use color-dodge. A bipolar overlay glare sits over the composite. The whole fill keeps broad dark gaps between stars.
+- Far diameter 0.75 px and brightness 0.30; mid 1.50 px and 0.50; near 2.50 px and 0.75. All diameters adjust from 0.5 to 4 px. Setting a brightness to zero isolates the other layers. The shared density controls cell spacing.
+
+REVERSE (3) | Previous visual baseline, frame foil plus separate window glare
+- A translated diagonal spectrum blends into the frame and nameplate using bounded color-dodge, a broad radial response and subtle pixel grain. The illustration background receives a cooler, lower-strength combination of the two glare envelopes. Zero glare isolates the outside-window foil.
+
+AMAZING (4) | Previous visual baseline, layered glints and warm glare
+- Integer-aligned fine grains and larger flakes use different seed offsets and pitches. Their reveal field drifts independently of the stable grain grids. A separate diagonal spectrum, bounded color-dodge and a warm pointer-centered spot color the exposed substrate.
+
+RAINBOW (5) | Crossed spectral films, dark grooves, selective colored glitter
+- Two fixed axes (-30 and -60 degrees) sample rich palettes with opposed translation. Sparse, integer-aligned grain changes these palettes through soft-light. The foil then uses hard-light and color-dodge. A separate warped, concentric diamond mask darkens the grooves, followed by a bipolar hard-light highlight. The sparkle mask is selective rather than continuous grayscale noise.
+- poke_rainbow_grain_size 1 px [1..4 px], poke_rainbow_grain_color an RGB swatch defaulting to (0.97,0.93,1). Both continue to control the sparse glints.
+
+Common defaults: strength 0.75, total ribbon width 0.36, saturation 0.90, density 34, texture contrast 0.65, glare strength 0.52. Use shared settings when comparing variants. Changing poke_variant updates inspection without rebuilding the card.
+
+2. REFERENCE WEB IMPLEMENTATION
+
+Repository and live gallery
+https://github.com/simeydotme/pokemon-cards-css
+https://poke-holo.simey.me/
+
+2.1 Interaction and compositing
+
+- src/lib/components/Card.svelte computes a clamped pointer percentage in the card rectangle. It maps that percentage independently into background translation, whole-card 3D rotation, and the glare center. For pointer interaction, the background position is remapped to X 37..63 and Y 33..67 percent. The rotation is approximately signed offset from center divided by 3.5, while glare positions use the full pointer percentages. Separate springs smooth the three channels. The component sends those quantities to CSS as pointer X/Y, background X/Y, rotation X/Y, opacity and normalized distance from center.
+- The card front contains the printed image, a shine overlay and a glare overlay. Pseudo-elements add more layers. Card metadata selects CSS branches and can provide per-card foil and mask URLs. Different cards can reuse one rarity effect while having different reflective outlines and image patterns. Unmasked fallbacks use clip polygons. Interactive CSS moves background-position, relocates radial gradient centers, changes opacity and transforms the entire card, while linear foil gradients in the inspected styles are defined with fixed directions relative to the card. The physical tilt seen on screen can change apparent angles without a pointer-dependent rotation of the linear gradient inside the card.
+- Each variant can combine color-dodge, hard-light, overlay, screen, luminosity, darken or multiply with variant-specific masks and filters. Several layers can add bright accents or darken the base. The visual outer circle or rim may emerge from combined gradients, scale, filters and blending. The inspected CSS typically defines center-to-edge color stops, with multiple radial layers in some variants. It does not define a single universal explicit annular mask. The four revised Godot variants approximate this through independent bipolar glare curves.
+
+https://github.com/simeydotme/pokemon-cards-css/blob/main/src/lib/components/Card.svelte
+https://github.com/simeydotme/pokemon-cards-css/blob/main/public/css/cards/base.css
+
+2.2 Rarity implementations and useful starting points
+
+RADIANT HOLOFOIL | radiant-holo.css
+- The shine mixes a pointer-driven radial field and repeating crossed linear patterns. Another shine layer combines a foil image with a fixed-angle repeating colored gradient. A later layer combines glitter and a radial ellipse. Each layer has separate position scale, blend and contrast.
+- The actual glare is a separate circle centered at the full pointer position with a pale central reflection and darker outer stops, using hard-light. Some radial shine centers use half-scale pointer motion toward card center. The visual therefore has more than one response radius.
+https://github.com/simeydotme/pokemon-cards-css/blob/main/public/css/cards/radiant-holo.css
+
+REGULAR HOLOFOIL | regular-holo.css
+- Repeating linear gradients with fixed directions around 90 and 110 degrees use very different background scales. The main shine uses color-dodge, a secondary patterned layer combines screen with hard-light, and a radial contribution uses luminosity. Individual gradient layers have different pointer displacement coefficients. The soft secondary glare is independently centered at the pointer. Fallback clips select different illustration windows for stage cards, supporters and items. The recording shows separated regions of dense lines, changes in which patches are visible and slight apparent angle variations. The CSS angles themselves stay fixed relative to the card.
+https://github.com/simeydotme/pokemon-cards-css/blob/main/public/css/cards/regular-holo.css
+
+GALAXY / COSMOS HOLOFOIL | cosmos-holo.css
+- Three authored layers, cosmos-bottom.png, cosmos-middle-trans.png and cosmos-top-trans.png, combine with repeating spectra and radial gradients. Distinct position factors, brightening filters and color-dodge / overlay / multiply blends produce the layered star field. The hue repeat uses a CSS color-stop interval. Both main and secondary glare are pointer-centered radial gradients with different widths and blending. Our independent brightness and size sliders model star populations, while the reference also shifts and grades those populations separately.
+https://github.com/simeydotme/pokemon-cards-css/blob/main/public/css/cards/cosmos-holo.css
+
+REVERSE HOLOFOIL | reverse-holo.css
+- The main foil stacks a movable radial field, a full-color linear gradient and a foil image. Shade and color-dodge respond to pointer distance. The base foil brightness begins at 0.55 with type-specific overrides. For cards without masks, inverse clip polygons keep the shine outside printed art windows. Separate glare layers cover different regions. The Godot variant places the outer foil on the frame and carries the secondary glare into the exposed illustration background.
+https://github.com/simeydotme/pokemon-cards-css/blob/main/public/css/cards/reverse-holo.css
+
+AMAZING RARE | amazing-rare.css
+- Main shine uses two glitter scales or placements and a radial field. A pseudo-element applies the foil image with another radial field and lighten. A separate translating fixed-angle repeating spectrum uses saturation blending. A glare overlay can take the card-specific mask. Unmasked fallbacks use a clip polygon. The printed shapes and foil masks are major contributors to the irregular region look. Our procedural accents share a continuous full-substrate foil.
+https://github.com/simeydotme/pokemon-cards-css/blob/main/public/css/cards/amazing-rare.css
+
+RAINBOW RARE | rainbow-holo.css
+- Several fixed-angle pastel gradient palettes overlap. A glitter pseudo-element moves with pointer position. An additional foil image can darken selected regions against the pastel color. Color-stop values, glitter tile size and independent brightness/contrast stages can all change the result. A separate hard-light radial glare uses a pale start, translucent transition and dark outer stop. The Godot shader uses a single continuous palette and separate per-grain color.
+https://github.com/simeydotme/pokemon-cards-css/blob/main/public/css/cards/rainbow-holo.css
+
+3. REVIEW CHECKLIST
+
+- Use the same representative card and compare center, left, right and lower pointer positions. Use a second card with visibly larger exposed illustration background to separate glare design from foreground occlusion.
+- Evaluate foil and glare independently. In the Godot tuner, set follower glare to zero to inspect the underlying pattern and width, then restore it to inspect the circular highlight and dimming. A stable diagonal pattern and a tracking highlight can coexist.
+- Compare stationary grain sizes, surround contrast, color on bright blue versus dark gray substrate, and the radial transition from the core to the dark outer stop. If proposing a formula revision, state which stage it replaces and what the change would look like in each pose.
+- Preserve native-grid grain anchoring and Godot foreground separation. Changes should be provable in 2x preview and 4x inspection. Compare the Reverse window glare separately from the print foil. Compare Amazing glints against the broad color before changing either layer.
+- Entry point for regression: tests/experimental_card_film_test.gd uses the actual GPU viewport and isolated settings to verify variant switching, material coverage, rendered results from each new control, turn behavior, and parameter persistence. Run Godot with an explicit log file under /private/tmp in this project. The shared foil test is tests/card_foil_pointer_light_test.gd.
+
+4. GODOT SHADER SOURCE SNAPSHOT
+
+This is the complete Poke shader include; it reads the shared film uniforms, layer IDs and card_rainbow_palette/finish_hash declared by the parent includes. For the external implementation, use the upstream links in section 2.
+
+--- shaders/card_poke_foil.gdshaderinc ---
+uniform int poke_variant = 0;
+uniform float poke_saturation = 0.90; // 彩箔的饱和度
+uniform float poke_band_width = 0.36; // 彩带半亮处的全宽，占卡牌宽度的比例
+uniform float poke_glare = 0.52; // 随鼠标移动的局部白光强度
+uniform float poke_regular_angle = 8.0; // 细纹与竖直方向的夹角
+uniform float poke_regular_spacing = 3.75; // 主细纹的原生像素间距
+uniform float poke_regular_travel = 0.20; // 鼠标带动细纹和光带平移的比例
+uniform float poke_cosmos_far_size = 0.75; // 远层星点直径，单位为原生像素
+uniform float poke_cosmos_far_light = 0.30; // 远层星点反光强度
+uniform float poke_cosmos_mid_size = 1.50; // 中层星点直径，单位为原生像素
+uniform float poke_cosmos_mid_light = 0.50; // 中层星点反光强度
+uniform float poke_cosmos_near_size = 2.50; // 近层星点直径，单位为原生像素
+uniform float poke_cosmos_near_light = 0.75; // 近层星点反光强度
+uniform float poke_rainbow_grain_size = 1.0; // 每个细闪颗粒的原生像素格宽度
+uniform vec4 poke_rainbow_grain_color : source_color = vec4(0.97, 0.93, 1.0, 1.0); // 浅彩细闪粒子的反光色
+
+// 顺序与 CardFinishSettings.PokeVariant 一致。
+const int POKE_RADIANT = 0;
+const int POKE_REGULAR = 1;
+const int POKE_COSMOS = 2;
+const int POKE_REVERSE = 3;
+const int POKE_AMAZING = 4;
+const int POKE_RAINBOW = 5;
+
+vec3 poke_color_dodge(vec3 base, vec3 light) {
+	return min(base / max(vec3(0.12), vec3(1.0) - light), vec3(1.0));
+}
+
+vec3 poke_reverse_finish(vec3 base, vec2 pixel, vec2 pixel_uv, vec2 force, float ribbon, float radius, int layer) {
+	// 反闪的主彩箔位于印刷框，插画窗内只见单独的柔光反射。
+	float near_glare = 1.0 - smoothstep(0.12, 0.47, radius);
+	float wide_glare = 1.0 - smoothstep(0.20, 0.92, radius);
+	float glare = poke_glare * film_strength;
+	if (layer == FILM_BACKGROUND_LAYER) {
+		return mix(base, vec3(0.86, 0.93, 1.0), glare * (near_glare * 0.28 + wide_glare * 0.20));
+	}
+	float phase = dot(pixel_uv - force * vec2(0.30, 0.19), vec2(0.91, -0.59));
+	vec3 tint = mix(vec3(1.0), card_rainbow_palette(phase), poke_saturation * 0.88);
+	float grain_size = max(1.0, round(card_size.x / (film_density * 1.7))); // 反闪底膜的细微印刷颗粒间距
+	float grain = finish_hash(floor(pixel / grain_size) + vec2(4.0, 23.0)) * film_detail * 0.065;
+	float foil = (0.18 + wide_glare * 0.26 + ribbon * 0.18 + grain) * film_strength;
+	vec3 reflection = poke_color_dodge(base, tint * foil);
+	return mix(reflection, vec3(0.97, 0.98, 1.0), glare * (near_glare * 0.72 + wide_glare * 0.17));
+}
+
+vec3 poke_amazing_finish(vec3 base, vec2 pixel, vec2 pixel_uv, vec2 force, float ribbon, float radius) {
+	// 两层原生像素颗粒与固定方向彩箔分别计算，扫光时各层的强弱不同。
+	float pitch = max(1.0, round(card_size.x / (film_density * 2.0))); // 细粒与大片箔纹共用的网格基准
+	float fine = pow(finish_hash(floor(pixel / pitch) + vec2(3.0, 73.0)), 8.0);
+	float flakes = pow(finish_hash(floor(pixel / (pitch * 2.0)) + vec2(41.0, 9.0)), 6.0);
+	vec2 spectrum_uv = pixel_uv - force * vec2(0.27, 0.15);
+	float phase = dot(spectrum_uv, vec2(1.42, -0.83));
+	vec3 tint = mix(vec3(1.0), card_rainbow_palette(phase), poke_saturation);
+	float field = sin(TAU * dot(spectrum_uv, vec2(0.78, 1.56))) * 0.56 + cos(TAU * dot(spectrum_uv, vec2(1.67, -0.51))) * 0.44;
+	float foil_detail = mix(0.31, 1.0, smoothstep(-0.22, 0.53, field));
+	float core = 1.0 - smoothstep(0.06, 0.34, radius);
+	float soft = 1.0 - smoothstep(0.20, 0.76, radius);
+	float foil = (0.11 + ribbon * 0.36 + soft * 0.21) * film_strength;
+	vec3 spread = base + (vec3(1.0) - base) * tint * foil * 0.61;
+	vec3 reflection = poke_color_dodge(spread, tint * foil * 0.66);
+	float glints = (fine * (0.30 + soft * 0.58) + flakes * (0.16 + ribbon * 0.54)) * foil_detail * film_detail * film_strength;
+	reflection += (vec3(1.0) - reflection) * mix(vec3(1.0, 0.94, 0.79), tint, 0.52) * min(glints, 1.0);
+	return mix(reflection, vec3(1.0, 0.95, 0.81), poke_glare * film_strength * (core * 0.63 + soft * 0.20));
+}
+
+// 颜色沿用参考方案给出的渐变色标。Godot 侧只使用这些颜色和程序纹理。
+const vec3 POKE_RADIANT_PALETTE[6] = {
+	vec3(0.992, 0.722, 0.708), vec3(0.680, 0.856, 1.0), vec3(1.0, 0.845, 0.700),
+	vec3(0.720, 1.0, 0.907), vec3(0.992, 0.748, 0.956), vec3(0.708, 0.954, 0.992)
+};
+const vec3 POKE_REGULAR_PALETTE[6] = {
+	vec3(0.788, 0.161, 0.945), vec3(0.051, 0.741, 0.914), vec3(0.129, 0.914, 0.522),
+	vec3(0.933, 0.875, 0.063), vec3(0.973, 0.055, 0.208), vec3(0.788, 0.161, 0.945)
+};
+const vec3 POKE_COSMOS_PALETTE[6] = {
+	vec3(0.860, 0.799, 0.340), vec3(0.472, 0.780, 0.220), vec3(0.225, 0.755, 0.719),
+	vec3(0.284, 0.391, 0.816), vec3(0.667, 0.280, 0.820), vec3(0.799, 0.221, 0.549)
+};
+const vec3 POKE_RAINBOW_PALETTE[6] = {
+	vec3(0.581, 0.159, 0.159), vec3(0.597, 0.459, 0.183), vec3(0.350, 0.560, 0.140),
+	vec3(0.140, 0.560, 0.560), vec3(0.168, 0.390, 0.612), vec3(0.367, 0.140, 0.480)
+};
+
+struct PokeView {
+	vec2 pixel;
+	vec2 uv;
+	vec2 aspect;
+	vec2 background_shift;
+	vec2 pointer;
+	float radius;
+	float tilt;
+	float ribbon;
+};
+
+float poke_luminance(vec3 color) {
+	return dot(color, vec3(0.2126, 0.7152, 0.0722));
+}
+
+vec3 poke_saturate(vec3 color, float saturation) {
+	return mix(vec3(poke_luminance(color)), color, saturation);
+}
+
+vec3 poke_filter(vec3 color, float brightness, float contrast, float saturation) {
+	vec3 graded = (color * brightness - vec3(0.5)) * contrast + vec3(0.5);
+	return clamp(poke_saturate(graded, saturation), vec3(0.0), vec3(1.0));
+}
+
+vec3 poke_dodge(vec3 base, vec3 light) {
+	return min(base / max(vec3(0.002), vec3(1.0) - light), vec3(1.0));
+}
+
+vec3 poke_overlay(vec3 base, vec3 light) {
+	vec3 dark = 2.0 * base * light;
+	vec3 bright = vec3(1.0) - 2.0 * (vec3(1.0) - base) * (vec3(1.0) - light);
+	return mix(dark, bright, step(vec3(0.5), base));
+}
+
+vec3 poke_hard_light(vec3 base, vec3 light) {
+	return poke_overlay(light, base);
+}
+
+vec3 poke_soft_light(vec3 base, vec3 light) {
+	// W3C soft-light 在暗底上采用三次曲线，较亮时改用平方根。
+	vec3 curve = mix(((16.0 * base - 12.0) * base + 4.0) * base, sqrt(base), step(vec3(0.25), base));
+	vec3 dark = base - (vec3(1.0) - 2.0 * light) * base * (vec3(1.0) - base);
+	vec3 bright = base + (2.0 * light - vec3(1.0)) * (curve - base);
+	return mix(dark, bright, step(vec3(0.5), light));
+}
+
+vec2 poke_normal(float degrees) {
+	float angle = radians(degrees);
+	return vec2(cos(angle), sin(angle));
+}
+
+vec3 poke_palette(float phase, vec3 stops[6], int count, bool mirrored) {
+	float position = fract(phase) * float(count);
+	if (mirrored) { position = (1.0 - abs(fract(phase) * 2.0 - 1.0)) * float(count - 1); }
+	int index = int(floor(position));
+	vec3 color = mix(stops[index], stops[(index + 1) % count], fract(position));
+	return poke_saturate(color, poke_saturation);
+}
+
+float poke_glare_value(float radius, float inner, float outer, float center, float edge, float brightness, float contrast) {
+	float radial = mix(center, edge, smoothstep(inner, outer, radius));
+	return clamp((radial * brightness - 0.5) * contrast + 0.5, 0.0, 1.0);
+}
+
+float poke_glare_alpha(PokeView view) {
+	return poke_glare * film_strength * mix(0.35, 1.0, smoothstep(0.0, 0.8, view.tilt));
+}
+
+float poke_etched_bar(float phase) {
+	float triangle = 1.0 - abs(fract(phase) * 2.0 - 1.0);
+	return floor(triangle * 5.0) * 0.10;
+}
+
+vec3 poke_radiant_finish(vec3 base, PokeView view) {
+	vec2 half_pointer = mix(vec2(0.25), vec2(0.75), view.pointer);
+	float half_radius = length((view.uv - half_pointer) * view.aspect);
+	vec3 radial = mix(vec3(0.95), vec3(0.686, 1.0, 0.969), smoothstep(0.14, 0.95, half_radius));
+	vec2 grid_uv = (view.uv - view.background_shift * 1.5) * view.aspect;
+	float grid_frequency = film_density * 0.45; // 交错压纹约每六个原生像素重复
+	float bar_a = poke_etched_bar(dot(grid_uv, poke_normal(45.0)) * grid_frequency);
+	float bar_b = poke_etched_bar(dot(grid_uv, poke_normal(-45.0)) * grid_frequency);
+	vec3 grid = poke_dodge(vec3(bar_b), vec3(bar_a)) * film_detail;
+	vec3 exclusion = radial + grid - 2.0 * radial * grid;
+	vec3 etch = poke_filter(exclusion, 0.50, 2.0, 1.75 * poke_saturation);
+	vec3 color = mix(base, poke_dodge(base, etch), film_strength);
+
+	// 彩色波纹与压纹反向移动，明暗交错在同一张底材上。
+	vec2 wave_uv = view.uv * view.aspect * 14.0;
+	float wave = abs(sin((wave_uv.x - wave_uv.y) * 1.4 + sin((wave_uv.x + wave_uv.y) * 0.9) * 0.8));
+	float grooves = smoothstep(0.35, 0.75, wave) * film_detail;
+	vec2 rainbow_uv = (view.uv + view.background_shift * 2.5) * view.aspect;
+	vec3 spectrum = poke_palette(dot(rainbow_uv, poke_normal(55.0)) * 0.55, POKE_RADIANT_PALETTE, 6, false);
+	vec3 wave_light = poke_filter(abs(vec3(grooves) - spectrum), 0.60, 3.0, 2.0);
+	float wave_strength = (0.58 + 0.27 * view.ribbon) * film_strength;
+	color = mix(color, poke_dodge(color, wave_light), wave_strength);
+
+	float glints = step(0.92, finish_hash(floor(view.pixel) + vec2(13.0, 71.0))) * film_detail;
+	float glitter_radial = mix(0.58, 0.15, smoothstep(0.1, 0.6, half_radius));
+	vec3 glitter = poke_filter(poke_dodge(vec3(glitter_radial), vec3(glints)), 0.66, 2.0, 0.5);
+	color = mix(color, poke_overlay(color, glitter), film_strength * 0.43 * film_detail);
+	float glare = poke_glare_value(view.radius, 0.0, 1.05, 0.78, 0.25, 1.0, 1.5);
+	return mix(color, poke_hard_light(color, vec3(glare)), poke_glare_alpha(view));
+}
+
+float poke_pillar(float phase) {
+	float cycle = fract(phase);
+	float first = smoothstep(0.14, 0.20, cycle) * (1.0 - smoothstep(0.21, 0.26, cycle));
+	float second = smoothstep(0.27, 0.32, cycle) * (1.0 - smoothstep(0.33, 0.39, cycle));
+	return max(first, second) * 0.86;
+}
+
+vec3 poke_regular_finish(vec3 base, PokeView view, vec2 normal) {
+	float travel = poke_regular_travel / 0.20; // 1 对应参考层的平移幅度
+	vec2 shift = view.background_shift * travel;
+	vec2 spectrum_uv = (view.uv - shift * vec2(2.6, 3.5)) * view.aspect;
+	vec3 spectrum = poke_palette(dot(spectrum_uv, poke_normal(110.0)) * 0.45, POKE_REGULAR_PALETTE, 5, false);
+	float stripe_position = dot(view.pixel - shift * card_size * 0.45, normal);
+	float stripe = step(0.5, fract(stripe_position / max(poke_regular_spacing * 0.5, 1.5)));
+	float scanline = mix(0.20, 0.40, mix(0.5, stripe, film_detail));
+	vec3 scan = poke_filter(poke_overlay(vec3(scanline), spectrum), 1.10, 1.10, 1.20);
+
+	// 两组断开的窄亮柱独立扫过插画；明暗间隙用强光混合塑形。
+	vec2 point = view.uv * view.aspect;
+	vec2 second_normal = poke_normal(poke_regular_angle + 20.0);
+	float a = dot(point, normal) / 0.42 + dot(shift, vec2(1.65, -0.50));
+	float b = dot(point, second_normal) * film_density / 10.2 + dot(shift, vec2(-0.90, 0.75));
+	float bars = 1.0 - (1.0 - poke_pillar(a)) * (1.0 - poke_pillar(b));
+	vec3 pillars = mix(vec3(0.36), poke_filter(vec3(bars), 1.15, 1.10, 1.0), 0.74);
+	vec3 color = mix(base, poke_hard_light(base, pillars), film_strength * 0.75 * film_detail);
+	color = mix(color, poke_dodge(color, scan * (0.62 + 0.24 * view.ribbon)), film_strength);
+	float spot = poke_glare_value(view.radius, 0.0, 0.85, 0.85, 0.0, 0.60, 4.0);
+	vec3 lit_spot = clamp(color + vec3(spot - poke_luminance(color)), vec3(0.0), vec3(1.0));
+	color = mix(color, lit_spot, film_strength * 0.18);
+	float glare = poke_glare_value(view.radius, 0.05, 0.95, 0.95, 0.10, 0.75, 2.2);
+	return mix(color, poke_overlay(color, vec3(glare)), poke_glare_alpha(view));
+}
+
+float poke_pixel_star(vec2 pixel, float cell_size, float diameter, vec2 seed, bool allow_cross) {
+	vec2 cell = floor(pixel / cell_size);
+	vec2 id = cell + seed;
+	vec2 jitter = vec2(finish_hash(id + vec2(11.0, 47.0)), finish_hash(id + vec2(83.0, 19.0)));
+	vec2 center = floor((cell + mix(vec2(0.36), vec2(0.64), jitter)) * cell_size);
+	vec2 distance = abs(floor(pixel) - center);
+	float radius = max(0.5, diameter * 0.52 * mix(0.89, 1.11, finish_hash(id + vec2(17.0, 51.0))));
+	float disc = step(length(distance), radius);
+	float arm = max(1.0, floor(radius) + 1.0);
+	float cross = step(0.86, finish_hash(id + vec2(67.0, 13.0)));
+	if (allow_cross && min(distance.x, distance.y) == 0.0 && max(distance.x, distance.y) <= arm) {
+		disc = max(disc, cross);
+	}
+	return disc * min(diameter, 1.0) * step(0.62, finish_hash(id + vec2(37.0, 7.0)));
+}
+
+vec3 poke_cosmos_spectrum(PokeView view, float travel) {
+	vec2 drifting = (view.uv + view.pointer * travel) * view.aspect;
+	return poke_palette(dot(drifting, poke_normal(82.0)) * 0.75, POKE_COSMOS_PALETTE, 6, true);
+}
+
+vec3 poke_cosmos_finish(vec3 base, PokeView view) {
+	float spacing = card_size.x / film_density;
+	// 星体、十字星芒和视差偏移都按整像素寻址，星点边缘保持清晰。
+	float distant = poke_pixel_star(view.pixel - round(view.background_shift * 5.0), spacing * 1.8, poke_cosmos_far_size, vec2(0.0), false);
+	float middle = poke_pixel_star(view.pixel - round(view.background_shift * 12.0), spacing * 2.6, poke_cosmos_mid_size, vec2(15.0, 27.0), true);
+	float nearby = poke_pixel_star(view.pixel - round(view.background_shift * 19.0), spacing * 3.45, poke_cosmos_near_size, vec2(37.0, 12.0), true);
+	float central = 1.0 - smoothstep(0.12, 0.90, view.radius);
+	vec3 void_tint = vec3(0.29, 0.32, 0.40) + vec3(0.11) * central + vec3(0.10) * view.ribbon;
+	vec3 color = mix(base, poke_overlay(base, void_tint), film_strength * 0.64);
+	vec3 back = poke_filter(poke_cosmos_spectrum(view, 0.80), 1.0, 1.0, 0.80);
+	vec3 mid = poke_filter(poke_cosmos_spectrum(view, 0.70), 1.25, 1.75, 0.80);
+	vec3 front = poke_filter(poke_cosmos_spectrum(view, 0.60), 1.25, 1.75, 0.80);
+	float shine = film_strength * film_detail;
+	color = mix(color, poke_dodge(color, back * distant * poke_cosmos_far_light), shine);
+	color = mix(color, poke_overlay(color, mid), middle * poke_cosmos_mid_light * shine * 0.85);
+	color = mix(color, poke_dodge(color, front * nearby * poke_cosmos_near_light), shine);
+	float glare = poke_glare_value(view.radius, 0.05, 1.20, 0.85, 0.15, 0.75, 2.0);
+	return mix(color, poke_overlay(color, vec3(glare)), poke_glare_alpha(view) * (0.25 + view.tilt * 0.75));
+}
+
+vec3 poke_rainbow_finish(vec3 base, PokeView view) {
+	vec2 travel_a = (view.uv - view.background_shift * 0.5) * view.aspect;
+	vec2 travel_b = (view.uv + view.background_shift) * view.aspect;
+	vec3 rainbow_a = poke_palette(dot(travel_a, poke_normal(-30.0)) * 0.65, POKE_RAINBOW_PALETTE, 6, false);
+	vec3 rainbow_b = poke_palette(dot(travel_b, poke_normal(-60.0)) * 0.75, POKE_RAINBOW_PALETTE, 6, false);
+	vec2 grain = floor(view.pixel / poke_rainbow_grain_size);
+	float glitter = step(0.91, finish_hash(grain + vec2(3.0, 19.0))) * film_detail;
+	vec3 grain_color = poke_rainbow_grain_color.rgb;
+	rainbow_a = mix(rainbow_a, poke_soft_light(rainbow_a, grain_color), glitter);
+	rainbow_b = mix(rainbow_b, poke_soft_light(rainbow_b, grain_color), glitter);
+	vec3 filter_a = poke_filter(rainbow_a, 0.60 + view.tilt * 0.25, 2.20, 0.75);
+	vec3 filter_b = poke_filter(rainbow_b, 0.68 + view.tilt * 0.24, 2.00, 1.0);
+	// 亮纸上的墨字也要保持可读，压暗由刻槽承担，底层硬光保留中灰。
+	vec3 foil_grade = mix(vec3(0.5), filter_a, 0.62);
+	vec3 color = mix(base, poke_hard_light(base, foil_grade), film_strength * 0.85);
+	color = mix(color, poke_dodge(color, filter_b), film_strength * (0.60 + 0.40 * view.ribbon));
+
+	// 菱形刻纹只在暗槽削减反射，亮面保持连续。
+	vec2 point = (view.uv - vec2(0.5)) * view.aspect;
+	vec2 axis = poke_normal(31.5);
+	vec2 diamond = vec2(dot(point, axis), dot(point, vec2(-axis.y, axis.x)));
+	float warp = sin(point.x * 7.0) * cos(point.y * 7.0) * 0.08;
+	float contour = max(abs(diamond.x), abs(diamond.y)) + 0.35 * length(point) + warp;
+	float groove = smoothstep(0.38, 0.62, abs(fract(contour * film_density * 0.32) - 0.5) * 2.0);
+	vec3 cap = mix(color * 0.35, vec3(1.0), groove);
+	color = mix(color, min(color, cap), (view.tilt + 0.40) * 0.60 * film_detail * film_strength);
+	float glare = poke_glare_value(view.radius, 0.0, 1.15, 0.80, 0.25, 0.90, 1.75);
+	return mix(color, poke_hard_light(color, vec3(glare)), poke_glare_alpha(view) * clamp(view.tilt * 0.9, 0.25, 0.9));
+}
+
+vec3 poke_finish(vec3 base, vec2 uv, vec2 force, int layer) {
+	if (layer == FILM_ART_LAYER || (poke_variant == POKE_REGULAR && layer != FILM_BACKGROUND_LAYER)) { return base; }
+	PokeView view;
+	view.pixel = floor(uv * card_size) + vec2(0.5);
+	view.uv = view.pixel / card_size;
+	view.aspect = card_size / card_size.x;
+	view.pointer = clamp(vec2(0.5) + force * 0.5, vec2(0.0), vec2(1.0));
+	view.background_shift = mix(vec2(0.37, 0.33), vec2(0.63, 0.67), view.pointer) - vec2(0.5);
+	view.radius = length((view.uv - view.pointer) * view.aspect);
+	view.tilt = min(length(force), 1.0);
+	vec2 normal = poke_normal(poke_variant == POKE_REGULAR ? poke_regular_angle : 32.0);
+	float travel = poke_variant == POKE_REGULAR ? poke_regular_travel : 0.18; // 宽光带平移幅度，各纹理层另有各自的视差
+	vec2 foil_delta = (view.uv - vec2(0.5) - force * travel) * card_size / card_size.x;
+	float across_band = abs(dot(foil_delta, normal));
+	float half_width = poke_band_width * 0.5;
+	view.ribbon = 1.0 - smoothstep(half_width * 0.45, half_width * 1.55, across_band);
+
+	// 反闪与晕染保留已经验收的版本，用原有的浮点计算顺序保留基准画面。
+	if (poke_variant == POKE_REVERSE || poke_variant == POKE_AMAZING) {
+		float baseline_radius = length((view.uv - vec2(0.5) - force * 0.5) * card_size / card_size.x);
+		if (poke_variant == POKE_REVERSE) { return poke_reverse_finish(base, view.pixel, view.uv, force, view.ribbon, baseline_radius, layer); }
+		return poke_amazing_finish(base, view.pixel, view.uv, force, view.ribbon, baseline_radius);
+	}
+	if (poke_variant == POKE_REGULAR) { return poke_regular_finish(base, view, normal); }
+	if (poke_variant == POKE_COSMOS) { return poke_cosmos_finish(base, view); }
+	if (poke_variant == POKE_RAINBOW) { return poke_rainbow_finish(base, view); }
+	return poke_radiant_finish(base, view);
+}

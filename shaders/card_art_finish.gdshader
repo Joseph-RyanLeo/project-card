@@ -111,7 +111,10 @@ void fragment() {
 		output_color += finish_spectrum(dot(normal.xy, light.xy) * 1.7 + uv.y * 0.2)
 			* specular * effect_strength * 0.4;
 	}
-	if (film_kind != 0) { output_color = card_film_finish(output_color, (background_layer ? finish_position : original_position) / max(card_size, vec2(1.0)), uv, pointer_force, background_layer ? 1 : 0); }
+	if (film_kind != 0) {
+		vec2 film_uv = (background_layer ? finish_position : original_position) / max(card_size, vec2(1.0));
+		output_color = card_film_finish(output_color, film_uv, uv, pointer_force, background_layer ? FILM_BACKGROUND_LAYER : FILM_ART_LAYER);
+	}
 	if (pointer_light_enabled) { output_color *= card_pointer_light((original_position + foil_padding) / (card_size + foil_padding * 2.0), pointer_force, foil_shade_strength); }
 	if (outline_highlight_enabled && source.a >= 0.5) {
 		vec2 dx = vec2(TEXTURE_PIXEL_SIZE.x, 0.0);

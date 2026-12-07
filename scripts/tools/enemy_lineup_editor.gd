@@ -1,13 +1,13 @@
 class_name EnemyLineupEditor
 extends Control
 
-signal trial_requested(lineup: Dictionary, day: int, tutorial: bool, seed_value: int)
 signal custom_enemy_requested
 
 const Catalog = preload("res://scripts/flow/enemy_lineup_catalog.gd")
 const Builder = preload("res://scripts/flow/enemy_encounter_builder.gd")
 const Metrics = preload("res://scripts/tools/enemy_lineup_metrics.gd")
 const Table = preload("res://scripts/tools/enemy_lineup_table.gd")
+const EMPTY_PLAYER_HINT := "从收藏拖入我方随从"
 const MAX_SEED := 999999999 # 与战斗实验室种子输入一致
 const UPDATE_SECONDS := 0.16 # 连续桌面操作合并为一笔指标和撤销更新
 const MAX_UNDO := 24 # 每套阵容当前编辑会话保留的撤销步骤数
@@ -41,6 +41,12 @@ var _summary: Button
 var _status: Label
 var _copy_button: Button
 var _test_button: Button
+var _switch_button: Button
+var _start_button: Button
+var _return_button: Button
+var _trial_status: Label
+var _battle_status: Label
+var _toolbar: VBoxContainer
 var _management: Control
 var _detail: Control
 var _measure_dirty := true
@@ -60,7 +66,10 @@ func _ready() -> void:
 	workspace.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	workspace.setup(registry)
 	_build_interface()
+	workspace.trial_finished.connect(_show_trial_result)
+	workspace.view_changed.connect(_refresh_view_controls)
 	_select_level(0)
+	_refresh_view_controls()
 	var refresh := Timer.new()
 	refresh.wait_time = UPDATE_SECONDS
 	refresh.autostart = true
@@ -76,11 +85,20 @@ func _ready() -> void:
 
 
 func _build_interface() -> void:
-	var toolbar := HBoxContainer.new()
-	toolbar.position = Vector2(24, 341) # 编辑桌返回键位于法术板与工具箱之间的空桌缘
-	toolbar.z_index = 2401
-	add_child(toolbar)
-	_button(toolbar, "返回实验室", hide)
+	_toolbar = VBoxContainer.new()
+	_toolbar.position = Vector2(24, 341) # 准备阶段的操作按钮位于战场和收藏之间
+	_toolbar.z_index = 2401
+	_toolbar.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_toolbar)
+	_battle_status = _label(_toolbar, "")
+	var actions_row := HBoxContainer.new()
+	_toolbar.add_child(actions_row)
+	_button(actions_row, "返回实验室", _close_editor)
+	_switch_button = _button(actions_row, "", workspace.toggle_view)
+	_switch_button.tooltip_text = "在两块战场之间切换，收藏留在下方"
+	_start_button = _button(actions_row, "开始战斗", _start_trial)
+	_return_button = _button(actions_row, "返回布阵", _return_to_formation)
+	_trial_status = _label(actions_row, "")
 
 	_management = PanelContainer.new()
 	_management.name = "LineupBlueBookmarkPage"
@@ -179,7 +197,8 @@ func close_active_layer() -> bool:
 	elif is_instance_valid(table._inspection_overlay): table._close_card_inspection()
 	elif is_instance_valid(table._toolbox_overlay): table._close_toolbox_inspection()
 	elif _detail.visible: _detail.hide()
-	else: hide()
+	elif workspace.trial_is_open(): _return_to_formation()
+	else: _close_editor()
 	return true
 
 
@@ -219,7 +238,7 @@ func _load_table() -> void:
 
 
 func _capture_changes() -> void:
-	if _loading or _working.is_empty() or not is_instance_valid(workspace) or _visual_baseline.is_empty(): return
+	if _loading or _working.is_empty() or not is_instance_valid(workspace) or workspace.trial_is_open() or _visual_baseline.is_empty(): return
 	var visual := workspace.capture_visual()
 	if visual == _visual_baseline: return
 	_undo.append(_visual_baseline)
@@ -238,6 +257,8 @@ func _undo_table() -> void:
 
 func _sync_display() -> void:
 	if not is_visible_in_tree() or not is_instance_valid(workspace): return
+	_refresh_view_controls()
+	if workspace.trial_is_open(): return
 	var table: Control = workspace.table
 	_management.visible = table.collection_bookmark_active and not table.is_page_turning() and not table._escape_menu_pause_requested
 	workspace.pack_picker.visible = not table.collection_bookmark_active
@@ -359,7 +380,7 @@ func _update_measure() -> void:
 	rows.append("[/table]")
 	lines.append("".join(rows))
 	lines.append("")
-	lines.append("理论 DPS 按小队行动值、牌型倍率和开场冷却计算。")
+	lines.append("理论 DPS 按小队攻击力、牌型倍率和开场冷却计算。")
 	if not result.is_empty():
 		lines.append("")
 		lines.append("[b]小队明细[/b]")
@@ -455,12 +476,74 @@ func _export_level() -> void:
 
 func _request_trial() -> void:
 	_capture_changes()
+	if workspace.editing_enemy():
+		# 管理页的试打入口先打开可摆放我方角色的战场。
+		if workspace.table.collection_bookmark_active:
+			workspace.table.toggle_recent_bookmark()
+		workspace.toggle_view()
+	_refresh_view_controls()
+
+
+func _start_trial(auto_run: bool = true) -> bool:
+	if workspace.editing_enemy() or workspace.trial_is_open() or workspace.shape_is_open(): return false
+	var table: Control = workspace.table
+	if not workspace.has_trial_formation():
+		_trial_status.text = EMPTY_PLAYER_HINT
+		return false
+	_capture_changes()
 	var prepared := _prepare(_working)
 	if prepared.has("error"):
-		_status.text = prepared.error
+		_trial_status.text = prepared.error
+		return false
+	workspace.prepare_trial(prepared, floori(float(_day - 1) / ShortMazeRunState.DAYS) + 1)
+	_detail.hide()
+	table._close_card_inspection(true)
+	table._close_toolbox_inspection(false)
+	_trial_status.text = "试打进行中"
+	if not table.start_battle(roundi(seed_edit.value), auto_run):
+		_trial_status.text = "无法开始试打"
+		return false
+	_refresh_view_controls()
+	return true
+
+
+func _show_trial_result(result: BattleController.Result) -> void:
+	match result:
+		BattleController.Result.PLAYER_VICTORY: _trial_status.text = "试打胜利"
+		BattleController.Result.PLAYER_DEFEAT: _trial_status.text = "试打失败"
+		_: _trial_status.text = "试打平局"
+	_refresh_view_controls()
+
+
+func _return_to_formation() -> void:
+	if not workspace.table.restart_battle():
+		_trial_status.text = "无法恢复布阵"
 		return
+	workspace.table.play_area_label.text = ""
+	_trial_status.text = ""
+	_refresh_view_controls()
+
+
+func _close_editor() -> void:
+	if workspace.trial_is_open(): _return_to_formation()
+	_capture_changes()
 	hide()
-	trial_requested.emit(_working.duplicate(true), _day, _tutorial, roundi(seed_edit.value))
+
+
+func _refresh_view_controls() -> void:
+	var fighting := workspace.trial_is_open()
+	_toolbar.position.y = 101 if fighting else 341 # 试打按钮在敌方资源板上方，避开中央时间条
+	_switch_button.text = "我方布阵  Tab" if workspace.editing_enemy() else "敌方战场  Tab"
+	_switch_button.visible = not fighting
+	_start_button.visible = not fighting and workspace.player_view
+	_return_button.visible = fighting
+	if not fighting:
+		if not workspace.has_trial_formation(): _trial_status.text = EMPTY_PLAYER_HINT
+		elif _trial_status.text == EMPTY_PLAYER_HINT: _trial_status.text = ""
+	_battle_status.text = _trial_status.text
+	_battle_status.visible = fighting
+	_trial_status.visible = not fighting and workspace.player_view
+	_summary.visible = not fighting
 
 
 func _button(parent: Control, title: String, action: Callable) -> Button:

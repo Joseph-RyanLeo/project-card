@@ -15,7 +15,6 @@ func _run() -> void:
 	shell.apply_display_mode(DisplayScript.DisplayMode.WINDOW_2K)
 	await create_timer(0.7).timeout
 	main.run_reward_state.gold = 1000
-	CardView.TextDisplaySettings.set_mode(self, CardView.TextDisplaySettings.Mode.POPUP, false)
 	var owned: OwnedCard = main.owned_card_collection.find_first_by_definition(load("res://resources/cards/musketeer.tres"))
 	var effect_box_seen := false
 	for remembered: bool in [true, false, false]:
@@ -32,7 +31,7 @@ func _run() -> void:
 		check(index >= 0, "真实商店生成可购买小包")
 		if index < 0: quit(1); return
 		await process_frame
-		await click(_tile(index).get_global_rect().get_center())
+		await hold_shop_pack(_tile(index))
 		await create_timer(0.6).timeout
 		await click(Vector2(640, 340), MOUSE_BUTTON_RIGHT)
 		var sequence: CardPackOpening = main._card_pack_opening

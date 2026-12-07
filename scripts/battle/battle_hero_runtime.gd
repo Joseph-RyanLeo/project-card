@@ -206,7 +206,7 @@ func _destroy(sentry: Dictionary) -> void:
 
 func _random_living(side: int) -> BattleSquadState:
 	var c = _controller.get_ref()
-	var candidates: Array[BattleSquadState] = c.get_living_states(side)
+	var candidates: Array[BattleSquadState] = c.get_primary_target_candidates(side)
 	return candidates[c._random.randi_range(0, candidates.size() - 1)] if not candidates.is_empty() else null
 
 

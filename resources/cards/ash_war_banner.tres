@@ -26,4 +26,4 @@ background_overframe_offsets = Dictionary[int, Vector2i]({
 })
 art_texture = ExtResource("2_art")
 art_offset = Vector2i(3, 24)
-effect_text = "乡邻：装备者获得耀眼；同排友军数值+1。"
+effect_text = "乡邻：装备者获得耀眼；同排友军攻击力+1。"

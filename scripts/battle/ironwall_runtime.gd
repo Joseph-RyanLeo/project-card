@@ -150,11 +150,11 @@ func roll(state: BattleSquadState, sides: int) -> int:
 	return int(controller._roll_probability(state, sides).get("total", 0))
 
 func random_enemy(side: int) -> BattleSquadState:
-	var pool: Array[BattleSquadState] = controller.get_living_states(1 - side)
+	var pool: Array[BattleSquadState] = controller.get_primary_target_candidates(1 - side)
 	return pool[controller._random.randi_range(0, pool.size() - 1)] if not pool.is_empty() else null
 
 func independent_damage(source: BattleSquadState, target: BattleSquadState, amount: float, type: CardData.ActionType, typed: bool, label: String) -> void:
-	if target == null or not target.alive or target.current_health <= 0.0 or target.is_banished: return
+	if target == null or not target.alive or target.current_health <= 0.0 or target.is_banished or target.blocks_primary_target(): return
 	controller.launch_content_effect(controller.twisted_vein.make_event(source, target, amount, type, typed, label))
 
 func prepare_action(actor: BattleSquadState, mining: bool, type: int) -> Dictionary:

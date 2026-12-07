@@ -30,7 +30,7 @@ func _run() -> void:
 	var retained_slot: Control = null
 	for slot: Control in main._get_collection_card_slots():
 		if slot.has_meta("owned_card"): retained_slot = slot; break
-	await click(_tile(index).get_global_rect().get_center())
+	await hold_shop_pack(_tile(index))
 	await create_timer(0.3).timeout
 	if retained_slot != null:
 		check(is_instance_valid(retained_slot) and retained_slot.get_parent() == main.collection_card_row, "购买卡包复用未变化的收藏槽")
@@ -45,7 +45,7 @@ func _run() -> void:
 	check(index >= 0, "真实卡池生成含IV卡的五张大包")
 	if index < 0: quit(1); return
 	await create_timer(0.2).timeout
-	await click(_tile(index).get_global_rect().get_center())
+	await hold_shop_pack(_tile(index))
 	await create_timer(0.3).timeout
 	sequence = main._card_pack_opening
 	await click(_pointer_for_card_point(main._inspection_surface, Vector2(40, 70)))
@@ -54,7 +54,7 @@ func _run() -> void:
 	await _quick_collect(sequence)
 	index = _find_generated_pack("large", false)
 	await create_timer(0.2).timeout
-	await click(_tile(index).get_global_rect().get_center())
+	await hold_shop_pack(_tile(index))
 	await create_timer(0.3).timeout
 	sequence = main._card_pack_opening
 	sequence.auto_tear()

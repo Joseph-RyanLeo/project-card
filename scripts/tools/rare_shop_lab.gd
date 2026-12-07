@@ -68,9 +68,9 @@ func _capture_run_diagnostic_state() -> Dictionary:
 	return state
 
 
-func _buy_shop_card_pack(index: int, offer: Dictionary) -> Array[OwnedCard]:
+func _buy_shop_card_pack(index: int, offer: Dictionary, prepaid: int = 0) -> Array[OwnedCard]:
 	_record_run_diagnostic("pack_purchase_attempt", {"offer_index": index, "pack_id": offer.get("pack_id", "")}, true)
-	var acquired := super._buy_shop_card_pack(index, offer)
+	var acquired := super._buy_shop_card_pack(index, offer, prepaid)
 	_record_run_diagnostic("pack_purchase_result", {"offer_index": index, "acquired_count": acquired.size(), "status": ordinary_shop_status.text}, true)
 	return acquired
 

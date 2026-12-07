@@ -13,6 +13,12 @@ const PATH_PREFIX := "named_lineup_"
 static func load_base_content() -> Dictionary:
 	var content := read_document("res://data/demo2/short_maze_content.json")
 	if content.is_empty(): return {}
+	# 三条路径共用同一套 Boss；旧配置只用于恢复已经发出的路径。
+	for enemy: Dictionary in content.enemies:
+		if int(enemy.first_day) != 8 or int(enemy.last_day) != 8: continue
+		var previous := lineup_from_path(enemy, "旧关卡阵容")
+		enemy.previous_formations.append(previous)
+		enemy.merge(content.floor_one_boss.duplicate(true), true)
 	for path: String in ["res://data/tasks/tutorial_enemies.json", "res://data/tasks/second_floor_enemies.json"]:
 		var additional := read_document(path)
 		if additional.is_empty(): return {}

@@ -25,16 +25,17 @@
     "instruction": "",
     "anchor": "event"
   },
-  "shop_route": {
-    "title": "前往商店",
-    "dialogue": [
-      {
-        "speaker": "伊奥恩",
-        "text": "前面是冒险者常歇脚的点，买点补给再上路。"
-      }
-    ],
-    "instruction": "点击中央商店牌堆，展开候选店铺，再选择要前往的商店。",
-    "anchor": "choices"
+  "event_draw": {
+    "title": "抽取事件牌",
+    "instruction": "点击桌面中央的牌堆，翻开三张事件牌，再选择一条路线。",
+    "anchor": "event_deck",
+    "dim": false
+  },
+  "recent_bookmark": {
+    "title": "最近使用",
+    "instruction": "蓝色书签只显示最近从战场收回的卡。这里暂时没牌也正常。再点一次蓝色书签，就能回到全部收藏。",
+    "anchor": "recent_bookmark",
+    "dim": false
   },
   "shop_entered": {
     "title": "招募与补给",
@@ -44,7 +45,7 @@
         "text": "招募几个新面孔，接下来的路会用得上。"
       }
     ],
-    "instruction": "这里已经打开商店。查看商品与价格，点击购买卡牌或卡包；金币不足时可以直接离店。",
+    "instruction": "查看商品与价格。点击购买单卡，长按购买卡包。金币不足时可以直接离店。",
     "anchor": "shop"
   },
   "deploy": {
@@ -113,21 +114,6 @@
     "panel_width": 330,
     "instruction_font_size": 16
   },
-  "formation": {
-    "title": "前后排与遮挡",
-    "dialogue": [
-      {
-        "speaker": "伊奥恩",
-        "text": "这次的敌人可没那么容易对付。注意站位，别让脆弱的同伴直接暴露在敌人面前！"
-      },
-      {
-        "speaker": "玛格丽特",
-        "text": "我来顶在前面！后面的弟兄们你们放开手脚！"
-      }
-    ],
-    "instruction": "把能承受攻击的伙伴放在前排，为后排同伴提供遮挡。开战前可以自由调整站位。",
-    "anchor": "formation"
-  },
   "attack_observed": {
     "title": "近战与远程",
     "dialogue": [
@@ -150,7 +136,7 @@
   "battle_intro": {
     "title": "自动战斗",
     "dialogue": [],
-    "instruction": "随从按各自的行动冷却自动行动。敌方随从全数退场，你就获胜。我方随从全数退场，本场战斗失败。\n\n点击鼠标左键继续。",
+    "instruction": "随从按各自的行动冷却自动行动。治疗以攻击力计算治疗量，防御以攻击力计算获得的护甲。敌方随从全数退场，你就获胜。我方随从全数退场，本场战斗失败。\n\n点击鼠标左键继续。",
     "anchor": "none",
     "placement": "top_left",
     "dim": false,
@@ -167,19 +153,47 @@
     "instruction_font_size": 16
   },
   "militia_keywords": {
-    "title": "认识关键词：乡邻",
-    "dialogue": [],
-    "instruction": "效果中加粗并轻微浮动的文字是关键词，旁边的小提示会解释规则。\n\n民兵的“乡邻”要求同排左右两侧都有人类友军；成立时，民兵与相邻人类的数值各+1。读完后收起检视，试着调整站位。",
-    "anchor": "inspection",
-    "panel_width": 300,
+    "title": "认识随从卡面",
+    "anchor": "none",
     "instruction_font_size": 16,
-    "dim": false,
-    "placement": "bottom_right"
+    "dim_opacity": 0.55,
+    "callouts": [
+      {
+        "anchor": "action",
+        "placement": "left",
+        "panel_width": 224,
+        "title": "攻击与冷却",
+        "instruction": "双剑是近战，数字是攻击力。沙漏显示每次行动相隔几秒。"
+      },
+      {
+        "anchor": "vitals",
+        "placement": "right",
+        "align_with_bottom": true,
+        "panel_width": 224,
+        "title": "护甲与生命值",
+        "instruction": "一般伤害先扣护甲。红心数值降到 0 时，随从退场。"
+      },
+      {
+        "anchor": "race",
+        "placement": "below",
+        "panel_width": 174,
+        "title": "种族",
+        "instruction": "这个图标表示民兵是人类。"
+      },
+      {
+        "anchor": "effect",
+        "placement": "below",
+        "panel_width": 246,
+        "title": "特效与乡邻",
+        "instruction": "民兵同排左右各有一名人类友军时，三人的攻击力各 +1。退出检视后试着调整站位。",
+        "action_text": "点击继续。"
+      }
+    ]
   },
   "militia_neighbor": {
     "title": "触发乡邻",
     "dialogue": [],
-    "instruction": "把民兵放在同一排的盾墙列兵与城镇牧师之间。它们都是人类；火枪手是矮人。乡邻成立时，民兵和两侧人类数值各+1。",
+    "instruction": "把民兵放在同一排的盾墙列兵与城镇牧师之间。它们都是人类；火枪手是矮人。乡邻成立时，民兵和两侧人类攻击力各+1。",
     "anchor": "start_battle",
     "placement": "bottom_left",
     "panel_width": 164,
@@ -189,21 +203,50 @@
   "smith_tools": {
     "title": "刮刀已送到工具栏",
     "dialogue": [],
-    "instruction": "刮刀已放在左下角工具栏，本局可以无限使用。右键检视一名随从，展开工具箱，试着揭晓它的符文。",
+    "instruction": "本局可以无限使用刮刀。右键检视一名随从，再展开工具箱，试着揭晓符文。",
     "anchor": "collection",
     "placement": "bottom_left",
     "panel_width": 300,
     "instruction_font_size": 16,
     "dim": false
   },
+  "event_board_park": {
+    "title": "收起事件板",
+    "instruction": "点击上方箭头或按空格，腾出操作卡牌的空间。",
+    "anchor": "event_board_park",
+    "placement": "below",
+    "panel_width": 240,
+    "instruction_font_size": 16,
+    "dim_opacity": 0.65
+  },
   "rune_basics": {
     "title": "符文基础",
     "dialogue": [],
-    "instruction": "显现、已揭晓且未被覆盖或遮挡的符文才生效。未揭晓槽会打断连续牌型。\n\n每枚元素的基础收益\n火：强化+2，下一次实际行动后消耗。\n水：生命+2。木：护甲+3。\n光：生命+1、护甲+1、受击优先级+1。\n暗：热诚+1、受击优先级-1。\n\n每种牌型首次组成时会单独提示，详细条件与元素效果可在 Esc → 玩法教学查看。收起检视，或继续刮另一枚符文。",
+    "instruction": "刮开的符文露在外面才生效。还露在外面但没有刮开的槽，会打断连续的牌型。\n\n每枚火符文提供 2 点强化。比如攻击力为 5，加上 2 点强化，下一次行动会从 7 点开始计算，强化随后消耗。水加生命，木加护甲，光和暗各有额外收益。\n\n鼠标指向已揭晓的符文可看具体效果。首次凑成新牌型时也会提示。可以退出检视，或继续刮另一枚。",
     "anchor": "inspection",
     "placement": "top_left",
     "panel_width": 500,
     "instruction_font_size": 15,
+    "dim": false
+  },
+  "spell_inspect": {
+    "title": "检视法术牌",
+    "instruction": "右键检视刚收到的法术牌。",
+    "anchor": "lesson_spell",
+    "dim": false
+  },
+  "spell_card": {
+    "title": "认识法术牌",
+    "instruction": "左上图标表示释放方式，底部图标表示用途，比如召唤。右下数字是耐久度，卡旁文字说明具体效果。\n\n即时法术开战时释放；条件法术等条件满足时释放；准备法术要先读秒。本场准备的法术在战后结算时消耗 1 点耐久。\n\n右键退出检视，试着准备这张法术。",
+    "anchor": "inspection",
+    "dim": false,
+    "panel_width": 340,
+    "placement": "bottom_right"
+  },
+  "spell_prepare": {
+    "title": "准备法术",
+    "instruction": "把刚收到的法术从收藏拖到左侧法术区。放入后会出现在对应类别的一列。",
+    "anchor": "spell_tray",
     "dim": false
   },
   "squad_sources": {
@@ -225,7 +268,7 @@
   "squad_action": {
     "title": "最左卡 · 行动",
     "dialogue": [],
-    "instruction": "最左卡提供普通数值、行动方式、冷却和基础受击优先级。\n\n点击左键继续。",
+    "instruction": "最左卡提供攻击力、行动方式、冷却和基础受击优先级。\n\n点击左键继续。",
     "anchor": "squad_action",
     "placement": "bottom_left",
     "panel_width": 355,
@@ -284,6 +327,15 @@
     "placement": "top_left",
     "dim": true,
     "panel_width": 350
+  },
+  "equipment_equipped": {
+    "title": "装备牌",
+    "dialogue": [],
+    "instruction": "装备后，卡牌变成小队上的指示物，属性加成和效果由整个小队共享。备战时可以移动指示物，把它拖回收藏即可卸下。\n\n点击鼠标左键继续。",
+    "anchor": "none",
+    "placement": "bottom_left",
+    "dim": false,
+    "panel_width": 300
   },
   "battle_playback": {
     "title": "战斗播放控制",

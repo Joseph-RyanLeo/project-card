@@ -12,9 +12,18 @@ const PREVIEW_SCALE: float = 2.0 # 卡牌以整数倍预览，保留素材像素
 const PREVIEW_STEP: float = 240.0 # 三张卡预览之间的横向间距
 const INSPECTION_SCALE: float = 4.0 # 右键检视的整数放大倍率
 const INSPECTION_DIM: float = 0.78 # 检视时周围界面的压暗程度
-const STYLE_TABS := [0, 0, 0, 1, 2, 3, 4, 5] # 各预览风格对应的参数页；前三种共用闪纹
-const TAB_STYLES := [0, 3, 4, 5, 6, 7] # 点击参数页时默认展示的风格
-const STYLE_NAMES := ["银闪", "金闪", "彩闪", "全息", "法线", "碎闪", "磨砂闪", "指纹闪"]
+const STYLE_TABS := [0, 0, 0, 1, 2, 3, 4, 5, 6, 7] # 各预览风格对应的参数页；前三种共用闪纹
+const TAB_STYLES := [0, 3, 4, 5, 6, 7, 8, 9] # 点击参数页时默认展示的风格
+const STYLE_NAMES := ["银闪", "金闪", "彩闪", "全息", "法线", "碎闪", "磨砂闪", "指纹闪", "星砂闪", "Poke 闪"]
+const PREVIEW_FILMS := {8: &"starsand", 9: &"poke"}
+const POKE_VARIANT_NAMES := {
+	Settings.PokeVariant.RADIANT: "交错刻纹 · Radiant",
+	Settings.PokeVariant.REGULAR: "插画细条纹 · Regular",
+	Settings.PokeVariant.COSMOS: "银河星点 · Cosmos",
+	Settings.PokeVariant.REVERSE: "反闪 · Reverse",
+	Settings.PokeVariant.AMAZING: "彩箔晕染 · Amazing",
+	Settings.PokeVariant.RAINBOW: "浅彩细闪 · Rainbow",
+}
 var settings_path := Settings.PATH
 var controls: Dictionary = {}
 var sliders: Dictionary = {}
@@ -23,6 +32,7 @@ var draft: Resource
 var baseline: Resource
 var style_selector: OptionButton
 var card_selector: OptionButton
+var poke_selector: OptionButton
 var tabs: TabContainer
 var status_label: Label
 var save_button: Button
@@ -30,6 +40,7 @@ var reload_button: Button
 var preview_area: Control
 var _paths: Array[String] = []
 var _inspection: CardInspectionOverlay
+var _poke_variant_fields: Dictionary[int, VBoxContainer] = {}
 
 
 func _ready() -> void:
@@ -85,7 +96,7 @@ func _build_interface() -> void:
 	tabs.custom_minimum_size.x = LEFT_WIDTH
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(tabs)
-	for group: String in ["闪纹", "全息", "法线", "碎闪", "磨砂闪", "指纹闪"]:
+	for group: String in ["闪纹", "全息", "法线", "碎闪", "磨砂闪", "指纹闪", "星砂闪", "Poke 闪"]:
 		var scroll := ScrollContainer.new()
 		scroll.name = group
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -94,14 +105,42 @@ func _build_interface() -> void:
 		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		column.add_theme_constant_override("separation", 16) # 各参数组之间的纵向间距
 		scroll.add_child(column)
+		if group == "Poke 闪":
+			var label := Label.new()
+			label.text = "闪纹款式"
+			column.add_child(label)
+			poke_selector = OptionButton.new()
+			poke_selector.name = "PokeVariant"
+			for variant: int in POKE_VARIANT_NAMES:
+				poke_selector.add_item(POKE_VARIANT_NAMES[variant], variant)
+			poke_selector.item_selected.connect(_select_poke_variant)
+			column.add_child(poke_selector)
 		for field: Dictionary in Settings.FIELDS:
 			if field.group != group: continue
+			var field_column := column
+			if field.has("variant"):
+				var variant: int = field.variant
+				if not _poke_variant_fields.has(variant):
+					var variant_column := VBoxContainer.new()
+					variant_column.add_theme_constant_override("separation", 16) # 专属参数与共用参数使用同一间距
+					column.add_child(variant_column)
+					_poke_variant_fields[variant] = variant_column
+				field_column = _poke_variant_fields[variant]
 			var label := Label.new()
 			label.text = field.label
 			label.tooltip_text = field.get("help", "")
-			column.add_child(label)
+			field_column.add_child(label)
+			if field.get("color", false):
+				var color := ColorPickerButton.new()
+				color.name = field.key
+				color.edit_alpha = false
+				color.custom_minimum_size.y = 32 # 颜色样片保持可点击高度
+				color.color_changed.connect(_change.bind(field.key))
+				field_column.add_child(color)
+				controls[field.key] = color
+				continue
 			var row := HBoxContainer.new()
-			column.add_child(row)
+			field_column.add_child(row)
 			var slider := HSlider.new()
 			slider.min_value = field.min
 			slider.max_value = field.max
@@ -191,6 +230,7 @@ func _build_previews() -> void:
 		surface.position = Vector2(index * PREVIEW_STEP, 48) # 卡面上方预留倾斜空间
 		surface.scale = Vector2.ONE * PREVIEW_SCALE
 		card._finish_controller.settings_source = draft
+		card._finish_controller.preview_film = PREVIEW_FILMS.get(style_selector.selected, &"")
 		card._finish_controller.refresh()
 		surface.gui_input.connect(_on_preview_input.bind(surface))
 		previews.append(surface)
@@ -229,6 +269,8 @@ func _open_inspection(source: InspectionCardSurface) -> void:
 	surface.scale = Vector2.ONE * INSPECTION_SCALE
 	surface.position = ((_inspection.size - surface.size * INSPECTION_SCALE) * 0.5).round()
 	card._finish_controller.settings_source = draft
+	card._finish_controller.preview_film = source.card._finish_controller.preview_film
+	card._finish_controller.starsand_inspection = true
 	card._finish_controller.refresh()
 	var hint := Label.new()
 	hint.text = "左侧调整实时生效 · 右键／Esc／点击背景返回"
@@ -248,23 +290,45 @@ func _close_inspection() -> void:
 	_inspection = null
 
 
-func _change(value: float, key: String) -> void:
+func _change(value: Variant, key: String) -> void:
 	if draft == null: return
 	draft.set_value(key, value)
-	controls[key].set_value_no_signal(draft.get(key))
-	sliders[key].set_value_no_signal(draft.get(key))
+	_sync_field(key)
+	_refresh_previews()
+	_update_status()
+
+
+func _select_poke_variant(index: int) -> void:
+	if draft == null: return
+	draft.poke_variant = poke_selector.get_item_id(index)
+	_sync_poke_variant_fields()
+	_refresh_previews()
+
+
+func _sync_poke_variant_fields() -> void:
+	for variant: int in _poke_variant_fields:
+		_poke_variant_fields[variant].visible = variant == draft.poke_variant
+
+
+func _refresh_previews() -> void:
 	for surface: InspectionCardSurface in previews: surface.card._finish_controller.refresh()
 	if is_instance_valid(_inspection):
 		var large: InspectionCardSurface = _inspection.get_node("TextureInspectionSurface")
 		large.card._finish_controller.refresh()
-	_update_status()
 
 
 func has_changes() -> bool:
 	if draft == null or baseline == null: return false
 	for field: Dictionary in Settings.FIELDS:
-		if not is_equal_approx(float(draft.get(field.key)), float(baseline.get(field.key))): return true
+		if _field_changed(field.key): return true
 	return false
+
+
+func _field_changed(key: String) -> bool:
+	var value: Variant = draft.get(key)
+	var previous: Variant = baseline.get(key)
+	if value is Color: return not value.is_equal_approx(previous)
+	return not is_equal_approx(float(value), float(previous))
 
 
 func _update_status() -> void:
@@ -273,11 +337,19 @@ func _update_status() -> void:
 
 
 func _load_controls() -> void:
-	for field: Dictionary in Settings.FIELDS:
-		controls[field.key].set_value_no_signal(draft.get(field.key))
-		sliders[field.key].set_value_no_signal(draft.get(field.key))
+	draft.poke_variant = poke_selector.get_selected_id()
+	_sync_poke_variant_fields()
+	for field: Dictionary in Settings.FIELDS: _sync_field(field.key)
 	_build_previews()
 	_update_status()
+
+
+func _sync_field(key: String) -> void:
+	if controls[key] is ColorPickerButton:
+		controls[key].color = draft.get(key)
+		return
+	controls[key].set_value_no_signal(draft.get(key))
+	sliders[key].set_value_no_signal(draft.get(key))
 
 
 func reload_settings() -> void:
@@ -292,6 +364,8 @@ func reload_settings() -> void:
 
 func reset_settings() -> void:
 	draft = Settings.new()
+	if baseline != null:
+		draft.starsand_background_pattern_4x = baseline.starsand_background_pattern_4x
 	_load_controls()
 
 
@@ -301,7 +375,7 @@ func save_settings() -> bool:
 		status_label.text = "无法读取纹理配置，尚未保存，草稿保留。"
 		return false
 	for field: Dictionary in Settings.FIELDS:
-		if not is_equal_approx(float(draft.get(field.key)), float(baseline.get(field.key))): latest.set_value(field.key, draft.get(field.key))
+		if _field_changed(field.key): latest.set_value(field.key, draft.get(field.key))
 	var error := ResourceSaver.save(latest, settings_path)
 	if error != OK:
 		status_label.text = "纹理保存失败，草稿保留，请重试。"

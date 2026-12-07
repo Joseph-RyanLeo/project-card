@@ -9,7 +9,6 @@ func _run() -> void:
 	create_timer(90).timeout.connect(func(): push_error("卡牌文字弹窗专项超时"); quit(1))
 	# 本专项验证默认字体，不能继承玩家在字体调试器中应用的本机参数。
 	Settings.load_settings("/private/tmp/project-card-effect-popup-default-font.cfg")
-	Settings.set_mode(self, Settings.Mode.CARD, false)
 	shell = DISPLAY.instantiate()
 	main = shell.get_node("RenderContainer/InternalViewport/DesignCanvas/Main")
 	main.short_maze_enabled = false
@@ -25,46 +24,39 @@ func _run() -> void:
 	var view := _show_owned(owned)
 	await process_frame
 	check(view.name_clip.size == Vector2(61, 9), "名字可用区域为61×9px")
-	await _motion(view.get_global_rect().get_center())
-	await create_timer(0.55).timeout
-	check(view.showing_effect and view._hover_effect_active, "默认卡牌显示保留原悬停效果")
-	await _motion(Vector2(1270, 700))
-	await create_timer(0.3).timeout
 	var menu: EscapePauseMenu = main._escape_pause_menu
 	menu.open_menu()
-	var option := menu.find_child("CardTextDisplayMode", true, false) as OptionButton
-	check(option != null and option.item_count == 2 and option.selected == 0, "Esc提供卡牌显示和弹窗显示")
-	# 通过共用设置入口切换，测试不写玩家本机偏好文件。
-	Settings.set_mode(self, Settings.Mode.POPUP, false)
-	check(option.selected == 1, "模式同步到Esc控件")
+	check(menu.find_child("CardTextDisplayMode", true, false) == null, "设置使用固定弹窗说明")
 	menu.close_menu()
 	check(Settings.readable_font().has_char("灰".unicode_at(0)) and Settings.readable_font().has_char("烬".unicode_at(0)), "项目内黑体独立包含中文字符")
-	check(view.name_label.get_theme_font("font") == Settings.readable_font() and view.name_label.get_theme_font_size("font_size") == 9, "短卡名使用顶满高度的9px黑体，不因行高缩小")
+	check(view.name_label.get_theme_font("font") == Settings.card_name_font() and view.name_label.get_theme_font_size("font_size") == 10, "短卡名默认使用缝合像素10px锐利预设")
 	check(Settings.readable_font().variation_opentype.get(TextServerManager.get_primary_interface().name_to_tag("weight")) == 500.0, "黑体字重使用真正的OpenType字重轴")
 	await _motion(view.get_global_rect().get_center())
 	await create_timer(0.55).timeout
 	var popup = get_first_node_in_group(&"card_effect_popup")
 	check(popup != null and popup.panel.visible and popup.source == view, "真实收藏悬停打开唯一弹窗")
 	if popup == null:
-		print("POPUP_INPUT_STATE: hovered=", view._mouse_hovered, " point=", view.get_global_rect(), " popup_mode=", Settings.is_popup_mode(), " paused=", paused, " hover_target=", shell.internal_viewport.gui_get_hovered_control())
-		root.get_texture().get_image().save_png("/private/tmp/project-card-missing-effect-popup.png")
+		print("POPUP_INPUT_STATE: hovered=", view._mouse_hovered, " point=", view.get_global_rect(), " paused=", paused, " hover_target=", shell.internal_viewport.gui_get_hovered_control())
+		if DisplayServer.get_name() != "headless":
+			root.get_texture().get_image().save_png("/private/tmp/project-card-missing-effect-popup.png")
 		quit(1)
 		return
 	check(popup.get_viewport() == root and popup.get_viewport() != shell.internal_viewport, "弹窗在实际窗口分辨率绘制")
-	check(not view.showing_effect and not view.effect_text_label.visible and is_equal_approx(view.rune_row.modulate.a, 1), "弹窗模式不渐隐符文或叠加卡面效果")
+	check(view.find_child("EffectTextLabel", true, false) == null and is_equal_approx(view.rune_row.modulate.a, 1), "弹窗模式不渐隐符文或叠加卡面效果")
 	check(popup.title.text == definition.display_name and popup.body.get_parsed_text().replace("\n", "").replace(" ", "") == view.get_effect_popup_text().replace("\n", "").replace(" ", ""), "弹窗完整使用当前实例的名字与效果")
 	check(popup.body is RichTextLabel and popup.body.text.contains("[b][keyword") and popup._bold_font.variation_opentype.values().has(800.0), "乡邻使用真实粗体与独立的关键词文字特效")
 	check(popup.keyword_panels.size() == 1 and popup.keyword_panels[0].is_visible_in_tree(), "民兵侧边显示唯一乡邻解释框")
 	var help_label: RichTextLabel = popup.keyword_panels[0].get_child(0).get_child(0)
-	check(help_label.get_parsed_text().begins_with("乡邻：自身") and not help_label.get_parsed_text().contains("：\n") and help_label.get_theme_font_size("normal_font_size") < popup.body.get_theme_font_size("normal_font_size"), "侧边小字说明乡邻需要左右两侧同种族")
-	await RenderingServer.frame_post_draw
-	var text_rect := Rect2i(popup.body.get_global_rect())
-	var before_motion := root.get_texture().get_image().get_region(text_rect).get_data()
-	await create_timer(0.4).timeout
-	await RenderingServer.frame_post_draw
-	check(before_motion != root.get_texture().get_image().get_region(text_rect).get_data(), "悬停不动时关键词字符实际产生轻微上下运动")
+	check(help_label.text == "[b]乡邻：[/b]" + popup.KeywordHelp.DEFINITIONS["乡邻"]
+		and help_label.get_theme_font_size("normal_font_size") == roundi(popup.KEYWORD_SIZE * shell.render_container.scale.x),
+		"侧边小字显示同排左右两侧同种族的乡邻定义")
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
+		var text_rect := Rect2i(popup.body.get_global_rect())
+		var before_motion := root.get_texture().get_image().get_region(text_rect).get_data()
+		await create_timer(0.4).timeout
+		await RenderingServer.frame_post_draw
+		check(before_motion != root.get_texture().get_image().get_region(text_rect).get_data(), "悬停不动时关键词字符实际产生轻微上下运动")
 		root.get_texture().get_image().save_png("/private/tmp/project-card-effect-popup-short.png")
 	var short_width: float = popup.panel.size.x
 	var sample := definition.duplicate(true) as CardData
@@ -104,7 +96,7 @@ func _run() -> void:
 	menu.open_menu()
 	await process_frame
 	check(not popup.panel.visible, "Esc打开立即收起弹窗")
-	check(Rect2(Vector2.ZERO, Vector2(1280, 720)).encloses(menu.find_child("PauseMenuPanel", true, false).get_global_rect()), "增加显示模式后Esc菜单仍完整落在720p画布内")
+	check(Rect2(Vector2.ZERO, Vector2(1280, 720)).encloses(menu.find_child("PauseMenuPanel", true, false).get_global_rect()), "Esc菜单完整落在720p画布内")
 	menu.close_menu()
 	for display_mode: int in [shell.DisplayMode.WINDOW_720P, shell.DisplayMode.WINDOW_2K, shell.DisplayMode.WINDOW_1080P]:
 		shell.apply_display_mode(display_mode)
@@ -123,23 +115,24 @@ func _run() -> void:
 	# 右键放大仍能读到短效果，不会因卡面底栏隐藏而丢失入口。
 	main._open_card_inspection(view.card_data, owned, view)
 	await create_timer(0.35).timeout
-	check(is_instance_valid(main._inspection_overlay.get_node_or_null("InspectionEffectSideBox")) and not main._inspection_display_mode_button.visible, "弹窗模式右键检视保留黑体效果说明，隐藏失效的翻面按钮")
-	check(main._inspection_surface.render_scale >= 4, "放大检视的黑体卡名使用4倍字形合成")
+	check(is_instance_valid(main._inspection_overlay.get_node_or_null("InspectionEffectSideBox")) and main._inspection_overlay.get_node_or_null("InspectionDisplayModeButton") == null, "弹窗模式右键检视保留黑体效果说明，隐藏失效的翻面按钮")
+	check(main._inspection_surface.render_scale >= 4, "放大检视的卡名使用4倍字形合成")
 	var inspection_panel = main._inspection_overlay.get_node("InspectionEffectSideBox")
 	var inspection_text: Array[Node] = inspection_panel._visual.find_children("*", "RichTextLabel", true, false)
-	var inspection_layer := inspection_panel._visual.get_parent() as CanvasLayer
+	var inspection_layer := inspection_panel._visual_clip.get_parent() as CanvasLayer
 	check(inspection_layer != null and inspection_layer.custom_viewport == root and inspection_panel._visual.scale == Vector2.ONE, "检视说明直接在实际窗口像素中绘制")
 	var viewport_scale: float = shell.render_container.scale.x
 	check(inspection_text[0].get_theme_font_size("normal_font_size") == roundi(popup.BODY_SIZE * viewport_scale) and inspection_text[1].get_theme_font_size("normal_font_size") == roundi(popup.KEYWORD_SIZE * viewport_scale), "检视与悬停的正文及关键词解释字号一致")
 	check(inspection_panel._visual.size.y <= inspection_panel._visual.get_combined_minimum_size().y + 1.0 and root.get_visible_rect().encloses(inspection_panel._visual.get_rect()), "检视说明外框按实际换行收紧且完整可见")
-	await RenderingServer.frame_post_draw
-	var inspection_body := inspection_text[0] as RichTextLabel
-	var inspection_rect := Rect2i(inspection_body.get_global_rect())
-	var first_inspection_frame := root.get_texture().get_image()
-	first_inspection_frame.save_png("/private/tmp/project-card-six-ui-inspection.png")
-	await create_timer(0.4).timeout
-	await RenderingServer.frame_post_draw
-	check(first_inspection_frame.get_region(inspection_rect).get_data() != root.get_texture().get_image().get_region(inspection_rect).get_data(), "检视正文的关键词在窗口像素中实际浮动")
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		var inspection_body := inspection_text[0] as RichTextLabel
+		var inspection_rect := Rect2i(inspection_body.get_global_rect())
+		var first_inspection_frame := root.get_texture().get_image()
+		first_inspection_frame.save_png("/private/tmp/project-card-six-ui-inspection.png")
+		await create_timer(0.4).timeout
+		await RenderingServer.frame_post_draw
+		check(first_inspection_frame.get_region(inspection_rect).get_data() != root.get_texture().get_image().get_region(inspection_rect).get_data(), "检视正文的关键词在窗口像素中实际浮动")
 	var inspection_surface: InspectionCardSurface = main._inspection_surface
 	for slot: Dictionary in CardSlotLayout.get_slot_definitions(definition, owned):
 		if slot.storage_index != 0: continue
@@ -148,14 +141,14 @@ func _run() -> void:
 		for tick: int in 6:
 			await _motion(inspection_surface.card_canvas_point(center))
 		check(popup.source == inspection_surface and popup.panel.visible and popup.title.text == expected_title, "检视中指向%s复用卡牌说明弹窗" % expected_title)
-		check(popup.body.get_parsed_text().contains("资料状态"), "状态说明保留审阅信息")
+		var tooltip := EmblemLibraryData.get_wound_tooltip(&"光血") if slot.kind == CardSlotLayout.Kind.WOUND else EmblemLibraryData.get_tooltip(&"面包")
+		var details := tooltip.split("\n", true, 1)[1]
+		check(popup.body.get_parsed_text().replace(" ", "").replace("\n", "") == details.replace(" ", "").replace("\n", ""), "状态说明读取当前资料文本")
 	await _motion(Vector2(1270, 700))
 	await process_frame
 	check(not popup.panel.visible, "离开状态图标时收起说明")
 	main._close_card_inspection(true)
 	await create_timer(0.35).timeout
-	Settings.set_mode(self, Settings.Mode.CARD, false)
-	check(view.name_label.get_theme_font("font") == CardView.CARD_TEXT_FONT, "切回卡牌显示恢复像素字体")
 	await _check_paused_battle_hover(popup, owned)
 	sample_view.queue_free()
 	shell.queue_free()

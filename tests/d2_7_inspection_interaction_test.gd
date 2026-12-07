@@ -21,7 +21,7 @@ func _pointer_for_blade_center(surface: InspectionCardSurface, data: Dictionary,
 	var offset := (data.get("hit_rect_offset", Vector2.ZERO) as Vector2) / scale
 	var hit_size := (data.get("hit_rect_size", Vector2.ZERO) as Vector2) / scale
 	var blade_center_offset := offset + hit_size * 0.5
-	var surface_point := surface.PADDING + card_point - blade_center_offset
+	var surface_point := surface.content_padding + card_point - blade_center_offset
 	# 倾斜是透视投影；在当前点迭代求逆，不能用左上角的仿射近似定位整张卡。
 	for _iteration: int in 8:
 		var sample_point := surface_point + blade_center_offset
@@ -98,11 +98,14 @@ func _run() -> void:
 			visible_pattern_labels_hidden = visible_pattern_labels_hidden and not slot.pattern_label.visible
 	check(visible_pattern_labels_hidden, "打开检视时临时隐藏四排小队牌型标签")
 	surface.force = Vector2.ZERO
-	check(surface.card_point(surface.PADDING + Vector2(5, 46)).distance_to(Vector2(5, 46)) < 0.01, "无倾斜时逆投影准确落在卡面槽位")
+	check(surface.card_point(surface.content_padding + Vector2(5, 46)).distance_to(Vector2(5, 46)) < 0.01, "无倾斜时逆投影准确落在卡面槽位")
 	var cover_slot: Control = main._inspection_card_view.rune_row.get_child(hidden_rune_index)
 	var rune_under_cover := cover_slot.get_child(0) as TextureRect
 	var rarity_cover := cover_slot.get_child(1) as TextureRect
 	var actual_element := owned.get_effective_rune(hidden_rune_index)
+	var inspection_card: CardView = main._inspection_card_view
+	var hidden_point := inspection_card.rune_area_position + Vector2(hidden_rune_index * (inspection_card.rune_slot_size.x + inspection_card.rune_spacing), 0) + inspection_card.rune_slot_size * 0.5
+	check(surface.sticker_help_handler.call(hidden_point).is_empty(), "检视悬停不泄露未揭晓的元素")
 	check(
 		rune_under_cover.texture == main._inspection_card_view._get_rune_texture(actual_element)
 		and rune_under_cover.tooltip_text.is_empty()
@@ -171,6 +174,8 @@ func _run() -> void:
 	check(main._can_drop_emblem_on_inspection_card(main._inspection_card_view, Vector2(19, 119), rune) and rune_landing.position.is_equal_approx(expected_rune_landing), "纹章槽全部占用时，空符文位仍可投放元素贴纸且虚影指向符文区")
 	check(main._drop_emblem_on_inspection_card(main._inspection_card_view, Vector2(19, 119), rune), "符文贴纸可以贴到元素槽")
 	check(owned.get_effective_rune(0) == CardData.ElementType.LIGHT and owned.card_data.runes[0] == shared_definition_rune, "符文替换只更新实例、不改底层原符文")
+	var light_help: String = surface.sticker_help_handler.call(Vector2(19, 119)).get("text", "")
+	check(light_help.begins_with("光元素") and light_help.contains("生命 +1") and light_help.contains("折射"), "检视弹窗同时读取当前元素的基础收益与牌型效果")
 	check(owned.emblem_slots == full_emblems and owned.wound_slots == original_wounds, "符文贴纸不会占用纹章槽或伤势槽")
 	check(not main._can_drop_emblem_on_inspection_card(main._inspection_card_view, Vector2(19, 119), rune) and not main._drop_emblem_on_inspection_card(main._inspection_card_view, Vector2(19, 119), rune), "同一位置不能覆盖已有符文贴纸")
 	owned.emblem_slots.assign(original_emblems)

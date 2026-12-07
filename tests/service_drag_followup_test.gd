@@ -90,10 +90,11 @@ func verify_service_hover(slot: Control) -> void:
 	await _motion(view.get_global_rect().get_center())
 	check(view._mouse_hovered and view._hover_punch_tween != null, "指向服务卡面复用战场轻晃反馈")
 	await create_timer(view.hover_effect_delay_seconds + 0.3).timeout
-	check(view._hover_effect_active and view.showing_effect, "持续指向服务卡面显示卡牌效果")
+	var popup := get_first_node_in_group(&"card_effect_popup")
+	check(is_instance_valid(popup) and popup.panel.visible and popup.source == view, "持续指向服务卡弹出说明")
 	await _motion(Vector2(1200, 700))
 	await create_timer(0.25).timeout
-	check(not view.showing_effect and not view._hover_effect_active, "移开恢复符文展示，清理持续指向状态")
+	check(not popup.panel.visible and view.rune_row.visible, "移开收起说明弹窗，卡面持续展示符文")
 
 
 func verify_enhancement_rearrangement() -> void:

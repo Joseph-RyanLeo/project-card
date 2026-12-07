@@ -28,6 +28,6 @@ art_offset = Vector2i(12, 1)
 art_finish_offsets = Dictionary[StringName, Vector2i]({
 &"overframe": Vector2i(-1, 13)
 })
-effect_text = "均衡。前排时，热诚+4。后排时，数值+1。"
+effect_text = "均衡。前排时，热诚+4。后排时，攻击力+1。"
 front_effect_text = "均衡。前排时，热诚+4。"
-back_effect_text = "均衡。后排时，数值+1。"
+back_effect_text = "均衡。后排时，攻击力+1。"

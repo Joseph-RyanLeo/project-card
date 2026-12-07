@@ -79,8 +79,6 @@ func _refresh() -> void:
 	for number: Control in [value_label, health_label, armor_label, cooldown_label, priority_label]:
 		number.visible = false
 		number.tooltip_text = ""
-	effect_text_label.text = ""
-	effect_text_label.visible = false
 	if is_instance_valid(_status_slot_layer):
 		_status_slot_layer.visible = false
 	art_texture.visible = false

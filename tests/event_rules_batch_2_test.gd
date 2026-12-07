@@ -17,6 +17,7 @@ func _run() -> void:
 	maze = main.maze_controller
 	_test_odds_and_backs()
 	await _test_preview_and_discovery()
+	_test_named_references()
 	_test_demon_growth_and_old_options()
 	_test_shrine()
 	_test_route()
@@ -137,8 +138,38 @@ func _set_roll(sides: int, point: int) -> void:
 			return
 
 
+func _test_named_references() -> void:
+	for pair: Array in [["demon_apprentices", "民兵"], ["silvermoon_guide", "银月祭祀"]]:
+		var event := _definition(pair[0])
+		if not _begin_story(event):
+			check(false, "进入含随从名引用的事件 " + str(pair[0]))
+			continue
+		var entry: Dictionary = maze._story_card_references(event)[pair[1]][0]
+		maze._event_table.show_card_reference(maze._event_table, entry.card, entry.owned)
+		var tile: Control = maze._event_table._reference_card
+		if tile == null:
+			check(false, "显示事件正文中的随从预览")
+			continue
+		var preview := tile.get_child(0) as CardView
+		check(preview.get_battle_masked_rune_indices().size() == preview.card_data.runes.size(), "未指定具体实例，隐藏定义预览中的符文 " + str(pair[1]))
+		var owned: OwnedCard = main.owned_card_collection.create_card(entry.card)
+		owned.rune_revealed[0] = true
+		maze._event_table.show_card_reference(maze._event_table, entry.card, owned)
+		var actual := maze._event_table._reference_card.get_child(0) as CardView
+		check(actual.get_battle_masked_rune_indices().is_empty() and actual.get_owned_card() == owned, "指定实际卡牌时保留其实例符文状态")
+
+
 func _test_demon_growth_and_old_options() -> void:
 	var demon := _definition("demon_apprentices")
+	var old_wording := demon.duplicate(true)
+	var old_outcome: Dictionary = old_wording.options[2].outcomes[0]
+	old_outcome.effect_text = String(old_outcome.effect_text).replace("绿字攻击力", "绿字数值")
+	check(maze.story_events.matches_saved_options(demon, old_wording.options)
+		and maze._story_outcome_summary(old_outcome).contains("绿字攻击力+1"), "旧选项可读并显示新版攻击力文案")
+	var changed_reward := old_wording.duplicate(true)
+	changed_reward.options[2].outcomes[0].effects[0].bonus_value = 9
+	check(not maze.story_events.matches_saved_options(demon, changed_reward.options), "旧文案兼容仍拒绝被修改的奖励")
+	check(_begin_story(old_wording) and main.load_run_from_path(main.run_save_path), "含旧术语的真实事件存档仍可读取")
 	if not _begin_story(demon):
 		check(false, "恶魔学步选牌")
 		return
@@ -173,6 +204,10 @@ func _test_shrine() -> void:
 		return
 	var index := 3
 	check(_button_for(index) == null and not maze.choose_story_option(index), "无合格雕刻者时入口隐藏和结算拦截一致")
+	var sword: OwnedCard = main.owned_card_collection.create_card(load("res://resources/cards/emberbrand_sword.tres"))
+	var squad := SquadData.from_owned_card(maze._story_minions()[0])
+	check(squad.equip_item(sword), "神龛前装备长剑")
+	var before := Vector2(squad.get_equipment_stat_bonus(&"base_value"), squad.get_equipment_stat_bonus(&"max_health"))
 	for id: String in ["balin_ashslag", "ironhand_arno"]:
 		main.owned_card_collection.create_card(load("res://resources/cards/%s.tres" % id))
 	maze.refresh()
@@ -183,8 +218,24 @@ func _test_shrine() -> void:
 	var chosen: OwnedCard = main.owned_card_collection.get_by_instance_id(StringName(saved.sculptor_instance_id))
 	check(chosen != null and saved.text.contains(chosen.card_data.display_name) and saved.sculptor == String(chosen.card_data.id)
 		and maze.story_buffs.back().stat == "equipment_growth", "文案固定实际抽出的实例并保留原装备增益")
+	check(Vector2(squad.get_equipment_stat_bonus(&"base_value"), squad.get_equipment_stat_bonus(&"max_health")) == before + Vector2(1, 2),
+		"已经装备的长剑在备战立即获得 +1/+2")
+	var view := preload("res://scenes/ui/CardView.tscn").instantiate() as CardView
+	view.set_card_data(sword.card_data)
+	view.set_owned_card(sword)
+	root.add_child(view)
+	check(view.value_label.text == str(sword.card_data.equipment_action_delta + 1) and view.health_label.text == str(sword.card_data.equipment_health_delta + 2),
+		"装备牌本身展示神龛加成")
+	view.free()
+	var helmet: OwnedCard = main.owned_card_collection.create_card(load("res://resources/cards/balin_helmet.tres"))
+	check(squad.equip_item(helmet) and Vector2(squad.get_equipment_stat_bonus(&"base_value"), squad.get_equipment_stat_bonus(&"max_health")) == before + Vector2(2 + helmet.card_data.equipment_action_delta, 4 + helmet.card_data.equipment_health_delta),
+		"后来获得的头盔也获得 +1/+2，并与长剑分别生效")
+	var sword_id := sword.instance_id
 	check(main.load_run_from_path(main.run_save_path)
 		and maze.run.selected_path.get("story_result") == JSON.parse_string(JSON.stringify(saved)), "雕刻人选、文案及结果读档固定")
+	sword = main.owned_card_collection.get_by_instance_id(sword_id)
+	check(sword != null and sword.get_equipment_growth(&"base_value") == 1 and sword.get_equipment_growth(&"max_health") == 2,
+		"读取事件存档恢复装备加成一次")
 
 
 func _test_route() -> void:

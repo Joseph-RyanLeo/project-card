@@ -14,32 +14,53 @@ const MIN_RENDER_SCALE := 4.0 # 只读卡面至少4倍采样，原画保持最�
 const DISPLAY_Z := 100 # 高于1倍游戏合成纹理，低于窗口菜单及转场
 const WARM_Z := -1 # 在不透明主画布后方绘制预热，避免低透明度被渲染器裁掉而未编译GPU管线
 
-static func bind_read_only(value: CardView) -> void:
-	# 命中层跟随原卡倍率；显示层只保留一份，卡内坐标统一归一化为-1～1。
-	var shell := value.get_tree().get_first_node_in_group(&"game_display_shell")
-	if shell == null: return
-	var hover: Control = shell.get_collection_hover_surface()
+static func add_read_only_hit(value: CardView) -> Control:
 	var hit := Control.new()
 	hit.name = "ReadOnlyHoverHit"
 	hit.size = value.card_size
 	hit.mouse_filter = Control.MOUSE_FILTER_PASS
 	value.add_child(hit)
-	hit.mouse_entered.connect(func():
+	return hit
+
+
+static func bind_read_only(value: CardView, allow_hover: bool = true) -> Control:
+	# 命中层跟随原卡倍率；显示层只保留一份，卡内坐标统一归一化为-1～1。
+	var shell := value.get_tree().get_first_node_in_group(&"game_display_shell")
+	var hit := add_read_only_hit(value)
+	if shell == null or not allow_hover: return hit
+	var hover: Control = shell.get_collection_hover_surface()
+	var begin_hover := func():
+		if not _allows_read_only_hover(value): return
 		var ancestor := value.get_parent()
 		while ancestor != null and not ancestor is ScrollContainer: ancestor = ancestor.get_parent()
 		if ancestor != null and not ancestor.get_global_rect().encloses(value.get_global_rect()): return
 		value.show_pointer_hover_feedback()
-		hover.setup_collection(value, true))
+		hover.setup_collection(value, true)
+	hit.mouse_entered.connect(begin_hover)
 	hit.mouse_exited.connect(func():
 		value.clear_pointer_hover_feedback()
 		if hover.source == value: hover.return_to_rest())
 	hit.gui_input.connect(func(event: InputEvent):
-		if event is InputEventMouseMotion and hover.source == value:
+		if event is not InputEventMouseMotion: return
+		if hover.source != value: begin_hover.call()
+		if hover.source == value:
+			hover.resume_hover()
 			hover.readonly_pointer = ((event.position / value.card_size - Vector2(0.5, 0.5)) * 2.0).clamp(-Vector2.ONE, Vector2.ONE))
 	hit.visibility_changed.connect(func():
 		if not hit.is_visible_in_tree() and hover.source == value: hover.release_collection())
 	hit.tree_exiting.connect(func():
 		if is_instance_valid(hover) and hover.source == value: hover.release_collection())
+	return hit
+
+
+static func _allows_read_only_hover(value: CardView) -> bool:
+	var panel := value.get_parent()
+	while panel != null:
+		# 衍生预览自己也是检视宿主，使用最靠近卡位的那一个。
+		if panel.has_method("permits_read_only_hover"): return panel.permits_read_only_hover(value)
+		panel = panel.get_parent()
+	return true
+
 
 func _init() -> void:
 	visible = false
@@ -75,6 +96,7 @@ func prewarm_collection(value: CardView) -> void:
 	if source == null: release_collection()
 
 func setup_collection(value: CardView, readonly: bool = false) -> void:
+	if readonly and not _allows_read_only_hover(value): return
 	if read_only: release_collection()
 	_initialize_visual(value)
 	read_only = readonly
@@ -126,6 +148,7 @@ func _sync_placement() -> void:
 
 func _blocked() -> bool:
 	if CardView.EffectPopup.interaction_blocked(get_tree()) or get_tree().paused or not source.can_process(): return true
+	if read_only and not _allows_read_only_hover(source): return true
 	if is_instance_valid(_display) and _display.screen_transition.busy: return true
 	if is_instance_valid(_main_host):
 		return _main_host._escape_pause_menu.is_menu_open() or is_instance_valid(_main_host._inspection_overlay) or is_instance_valid(_main_host._toolbox_overlay)
@@ -138,13 +161,10 @@ func _process(delta: float) -> void:
 		return
 	_sync_placement()
 	_sync_selection_halo()
-	if returning or not source._mouse_hovered:
+	if returning or (not read_only and not source._mouse_hovered):
 		update_pointer_force(Vector2.ZERO, delta)
 		if force.length() < REST_THRESHOLD: _finish_hover()
 		return
-	if card.showing_effect != source.showing_effect:
-		card.showing_effect = source.showing_effect
-		card._refresh()
 	var target := readonly_pointer if read_only else ((CrtProjection.local_mouse(source) / source.card_size - Vector2(0.5, 0.5)) * 2.0).clamp(-Vector2.ONE, Vector2.ONE)
 	update_pointer_force(target, delta)
 

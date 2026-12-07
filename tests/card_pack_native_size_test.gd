@@ -20,7 +20,7 @@ func _run() -> void:
 		await create_timer(0.3).timeout
 		await capture("native-" + pack_size + "-shop")
 		await _check_native_pack(index, pack_size)
-		await click(_tile(index).get_global_rect().get_center())
+		await hold_shop_pack(_tile(index))
 		await create_timer(0.35).timeout
 		var sequence: CardPackOpening = main._card_pack_opening
 		var pack: InspectionCardSurface = main._inspection_surface

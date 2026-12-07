@@ -13,9 +13,8 @@ func capture_start(label: String) -> Image:
 func verify_bar_pixels(ratio: float, label: String) -> void:
 	var bar: Control = main.battle_time_bar
 	var image := await capture_start(label)
-	var original: Image = bar.FULL.get_image()
 	var empty: Image = bar.EMPTY.get_image()
-	var blue := original.get_pixel(67, 7)
+	var color_fill := Color.hex(bar._get_fill_color().to_rgba32())
 	var origin := Vector2i(bar.global_position)
 	var left_count := 0
 	var right_count := 0
@@ -31,17 +30,17 @@ func verify_bar_pixels(ratio: float, label: String) -> void:
 				var corner := 1 if y == 5 or y == 10 else 0
 				var row_width := maxi(expected - corner, 0)
 				if (x < 420 and x >= 420 - row_width) or (x >= 478 and x < 478 + row_width):
-					wanted = blue
+					wanted = color_fill
 			# 眼睛独立覆盖中央装饰，不属于时间条填充。
 			if x >= 441 and x < 457 and y >= 3 and y < 13:
 				continue
 			if not color.is_equal_approx(wanted):
 				errors += 1
-			if y == 7 and color.is_equal_approx(blue):
+			if y == 7 and color.is_equal_approx(color_fill):
 				if x < 420: left_count += 1
 				elif x >= 478: right_count += 1
-	check(left_count == expected and right_count == expected, "两边蓝条完整槽宽对称：" + label)
-	check(errors == 0, "蓝条、圆角、空槽与金框实际像素正确：" + label)
+	check(left_count == expected and right_count == expected, "两边填充槽宽对称 · " + label)
+	check(errors == 0, "渐变填充、圆角、空槽与金框实际像素正确 · " + label)
 
 
 func verify_button_motion() -> void:
@@ -104,9 +103,9 @@ func _run() -> void:
 	await create_timer(0.4).timeout
 	check(main.battle_time_bar.remaining_ratio == 1, "默认准备阶段的实际进度为满")
 	await verify_bar_pixels(1.0, "default_full")
-	for elapsed: float in [7.5, 15.0, 22.5, 30.0]:
-		main.battle_time_bar.update_time(elapsed, 30.0)
-		await verify_bar_pixels(1.0 - elapsed / 30.0, "bar_%d" % elapsed)
+	for elapsed: float in [15.0, 30.0, 45.0, 59.0, 60.0]:
+		main.battle_time_bar.update_time(elapsed, 60.0)
+		await verify_bar_pixels(1.0 - elapsed / 60.0, "bar_%d" % elapsed)
 	main._update_battle_timer()
 	finish_events()
 	check(maze.select_path(maze.run.paths[0].path_id), "选择真实敌方遭遇进入战前准备")
@@ -122,7 +121,8 @@ func _run() -> void:
 	await create_timer(0.08).timeout
 	await press_pointer(false)
 	check(main.current_phase == main.GamePhase.BATTLE, "真实点击松开后沿用正式开战流程")
-	check(main.battle_controller.elapsed_seconds == 0 and main.battle_time_bar.remaining_ratio == 1, "开场演出时实际计时从0秒、满条开始")
+	check(main.battle_controller.elapsed_seconds == 0 and main.battle_controller.fatigue_start_seconds == 60.0
+		and main.battle_time_bar.remaining_ratio == 1, "开场演出从0秒、60秒满条开始")
 	# 自动演出仍使用实际控制器；暂停只为固定截图时刻，不伪造战斗数据。
 	main.set_special_spell_pause_requested(true)
 	await verify_bar_pixels(1.0, "battle_start")

@@ -77,11 +77,12 @@ func _layout() -> void:
 	_caption.size = Vector2(480, 32) # 加载提示的逻辑文本框尺寸
 
 
-func change(action: Callable, show_loading: bool = false) -> Variant:
+func change(action: Callable, show_loading: bool = false, before_cover: Callable = Callable()) -> Variant:
 	if busy or not action.is_valid():
 		return null
 	busy = true
 	is_covered = false
+	if before_cover.is_valid(): await before_cover.call()
 	_veil.modulate.a = 0.0
 	_veil.show()
 	await _fade(1.0, FADE_OUT_SECONDS)
@@ -108,6 +109,15 @@ func change(action: Callable, show_loading: bool = false) -> Variant:
 	busy = false
 	finished.emit()
 	return result
+
+
+func play_in_place(action: Callable) -> void:
+	if busy: return
+	# 局外进档自己绘制移动与淡入，沿用同一个转场输入锁。
+	busy = true
+	await action.call()
+	busy = false
+	finished.emit()
 
 
 func _fade(alpha: float, seconds: float) -> void:

@@ -7,7 +7,10 @@
       "category": "main",
       "price": 0,
       "requires": "",
-      "rewards": {},
+      "rewards": {
+        "routes": ["eight_days"],
+        "items": ["scraper"]
+      },
       "implemented": true,
       "source": {
         "编号": "M1",

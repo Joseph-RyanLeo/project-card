@@ -1,5 +1,20 @@
 {
   "_说明": "2026-10-07扭曲矿脉测试遭遇：暂用于覆盖36张卡，不作为最终难度。字符串代表单卡；对象cards为左右顺序，top为顶牌索引，layout控制双卡间距，equipment为独立装备位。spells走敌方准备法术，resources添加到合法敌方资源板；衍生碎晶虫仅在后段用于专项覆盖。previous_formations仅接受已保存的旧路径。",
+  "floor_one_boss": {
+    "hint": "碎晶地龙盘踞在矿脉深处。",
+    "front": [
+      "crystal_dragon_body", "crystal_dragon_body", "crystal_dragon_body",
+      "crystal_dragon_body", "crystal_dragon_body", "crystal_dragon_body",
+      {"cards": ["crystal_dragon_head"], "equipment": "crystal_dragon_core"}
+    ],
+    "back": [
+      "crystal_dragon_body", "crystal_dragon_body", "crystal_dragon_body",
+      "crystal_dragon_body", "crystal_dragon_body", "crystal_dragon_body",
+      "crystal_dragon_tail"
+    ],
+    "spells": ["elemental_crystal_spell"],
+    "resources": []
+  },
   "enemies": [
     {
       "path_id": "enemy_1_0",

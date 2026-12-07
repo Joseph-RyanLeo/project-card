@@ -28,4 +28,4 @@ background_overframe_offsets = Dictionary[int, Vector2i]({
 })
 art_texture = ExtResource("2_art")
 art_offset = Vector2i(-6, 34)
-effect_text = "突击：进行一次远程攻击，随后变为近战并且数值减半。"
+effect_text = "突击：进行一次远程攻击，随后变为近战并且攻击力减半。"

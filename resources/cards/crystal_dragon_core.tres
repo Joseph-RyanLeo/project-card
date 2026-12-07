@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"crystal_dragon_core"
+pack_id = &"crystal_dragon_boss"
+content_effect = &"crystal_dragon_core"
+display_name = "地龙之核"
+card_type = 1
+base_value = 0
+max_health = 0
+armor = 0
+race_type = 9
+rarity = 4
+equipment_type = 3
+equipment_health_delta = 5
+equipment_armor_delta = 5
+effect_text = "突击：所有友方随从获得遗愿：随机召唤一个元素碎晶。"

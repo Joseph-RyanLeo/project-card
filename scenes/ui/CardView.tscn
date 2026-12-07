@@ -339,21 +339,3 @@ offset_bottom = 25.0
 mouse_filter = 2
 theme_override_constants/separation = 7
 alignment = 1
-
-[node name="EffectTextLabel" type="Label" parent="BottomPanel/BottomStack" unique_id=207339904]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(91, 24)
-layout_mode = 0
-offset_left = 3.0
-offset_top = 2.0
-offset_right = 94.0
-offset_bottom = 26.0
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_outline_color = Color(0.03, 0.025, 0.02, 0.95)
-theme_override_constants/line_spacing = 0
-theme_override_constants/outline_size = 2
-theme_override_fonts/font = ExtResource("2_d0r2e")
-theme_override_font_sizes/font_size = 8
-text = "没有绑定 CardData"
-autowrap_mode = 3
-max_lines_visible = 3

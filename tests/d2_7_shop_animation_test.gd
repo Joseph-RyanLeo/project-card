@@ -55,6 +55,7 @@ func _run() -> void:
 	await click(_tile(4).get_global_rect().get_center())
 	check(_tile(1) == dark_tile and dark._carousel_timer == timer and dark._carousel_index >= previous_frame, "购买刮刀后暗单继续使用原轮播节点")
 	check(main.run_reward_state.gold == gold_before - int(scraper.price), "服务购买正确结算")
+	check(main._shop_board_view._header._gold_icon.visible and _tile(4)._visual.modulate.r > 1.0, "买刮刀同时播放金币与刀身反馈")
 	# 明暗单均从商店图片实际位置放大，关闭时仍保留表面用于回退。
 	for index: int in [1, 3]:
 		var source := main._shop_offer_art(index) as Control
@@ -78,25 +79,124 @@ func _run() -> void:
 		check(is_instance_valid(main._inspection_overlay) and main._inspection_closing, "包装取消检视有回退而非立即消失")
 		await create_timer(0.25).timeout
 		check(not is_instance_valid(main._inspection_overlay) and source.visible, "包装回退结束恢复陈列图片")
-	# 卡包存档失败时必须保留库存，不启动动画。
-	main.run_save_path = "/private/tmp/project-card-shop-missing-directory/state.json"
+	var point := shop_pack_press_point(_tile(0))
+	var canvas_point: Vector2 = shell.render_container.get_global_transform_with_canvas() * point
+	Input.warp_mouse(canvas_point)
+	await move(point)
+	await create_timer(ShopPackStackView.OPEN_SECONDS + 0.05).timeout
 	gold_before = main.run_reward_state.gold
 	before_rng = main.ordinary_shop_service.rng.state
-	main._on_ordinary_shop_offer_pressed(0)
-	check(not is_instance_valid(main._inspection_overlay) and not pack.get("sold", false) and main.run_reward_state.gold == gold_before and main.ordinary_shop_service.rng.state == before_rng, "存档失败交易回滚，不误播放开包")
+	# 同一帧按下并松开时，下一帧也不能再弹金币。
+	send_shop_pack_button(canvas_point, true)
+	var clicked: Node2D = main._shop_pack_payment
+	send_shop_pack_button(canvas_point, false)
+	await process_frame
+	check(is_instance_valid(clicked) and clicked._emitted == 0 and not is_instance_valid(main._shop_pack_payment) and main.run_reward_state.gold == gold_before, "快速点一下卡包不扣款，也不会在松手后弹出金币")
+	# 松手时同时覆盖空中和已经到达包装的金币。
+	var pressed_pack := _tile(0) as ShopOfferView
+	var stack := pressed_pack.get_parent() as ShopPackStackView
+	# 固定叠包焦点，退款的时序不受系统窗口真实光标的重新定位干扰。
+	stack.set_gamepad_offer(pressed_pack)
+	pressed_pack.set_gamepad_hover(true)
+	pressed_pack.begin_purchase()
+	var cancelled: Node2D = main._shop_pack_payment
+	if not is_instance_valid(cancelled):
+		check(false, "按住卡包立即开始金币付款")
+		quit(1)
+		return
+	while cancelled._landed == 0 and is_instance_valid(main._shop_pack_payment): await process_frame
+	var withdrawn: int = cancelled._emitted
+	var mixed: bool = cancelled._landed > 0 and withdrawn > cancelled._landed
+	check(mixed and main.run_reward_state.gold == gold_before - withdrawn and not pack.get("sold", false), "松手前同时有已入包及空中的金币，每枚飞出时已扣款")
+	var header: Control = main._shop_board_view._header
+	check(int(header._gold.text) == gold_before and header._gold_delta == -withdrawn, "付款金币逐枚加入红色待扣额，余额保持原值")
+	check(header._gold_impacts.is_empty(), "付款金币飞出余额时不触发落袋的圆形脉冲")
+	if not mixed: quit(1); return
+	var saved_during: int = main.save_run_to_path(main.run_save_path)
+	var temporary_save: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(main.run_save_path))
+	check(saved_during == OK and temporary_save.reward_state.gold == gold_before and not temporary_save.ordinary_shop_state.offers[0].get("sold", false), "付款途中保存仍记录未成交余额和报价")
+	pressed_pack.finish_purchase(true)
+	stack.set_gamepad_offer(null)
+	pressed_pack.set_gamepad_hover(false)
+	await process_frame
+	check(cancelled._return_elapsed >= 0.0 and cancelled._return_from.size() == withdrawn and main.run_reward_state.gold == gold_before - withdrawn, "松手后每枚已扣金币都进入退回序列，停留时余额不变")
+	var airborne: int = cancelled._landed
+	var hover_point: Vector2 = cancelled._returning_position(airborne)
+	var turn_age: float = cancelled._return_turning_age(airborne)
+	var from: Vector2 = cancelled._origin
+	var to: Vector2 = cancelled._return_pack
+	var midpoint: Vector2 = cancelled._flight_position(from, to, 0.5)
+	var line_y := lerpf(from.y, to.y, inverse_lerp(from.x, to.x, midpoint.x))
+	check(midpoint.y > line_y and cancelled._outbound_start(airborne).y >= from.y, "付款轨迹向下弯，余额附近的起飞点不越过顶栏")
+	await create_timer(0.07).timeout
+	var hover_next: Vector2 = cancelled._returning_position(airborne)
+	check(cancelled._return_flight_age(airborne) < 0.0 and is_equal_approx(hover_next.x, hover_point.x) and not is_equal_approx(hover_next.y, hover_point.y) and cancelled._return_turning_age(airborne) > turn_age, "空中金币撤回前持续自转并上下浮动")
+	var refund := {"count": 0, "per_coin": true}
+	cancelled.coin_returned.connect(func():
+		refund.count += 1
+		refund.per_coin = refund.per_coin and main.run_reward_state.gold == gold_before - withdrawn + refund.count \
+			and header._gold_delta == -withdrawn + refund.count and int(header._gold.text) == gold_before \
+			and not header._gold_impacts.is_empty())
+	await cancelled.finished
+	check(refund.count == withdrawn and refund.per_coin and main.run_reward_state.gold == gold_before and not pack.get("sold", false) and main.ordinary_shop_service.rng.state == before_rng, "全部金币逐枚退回余额图标，卡包报价和随机流未成交")
+	check(not header._pending_gold.visible and int(header._gold.text) == gold_before, "退款清零红色待扣额且余额始终不跳动")
+	# 真实长按成交保存失败时，也由同一个退回流程返还已扣的金币。
+	main.run_save_path = "/private/tmp/project-card-shop-missing-directory/state.json"
+	await hold_shop_pack(_tile(0))
+	if is_instance_valid(main._shop_pack_payment): await main._shop_pack_payment.finished
+	check(not is_instance_valid(main._inspection_overlay) and not pack.get("sold", false) and main.run_reward_state.gold == gold_before and main.ordinary_shop_service.rng.state == before_rng, "存档失败逐枚退回预付款，不误播放开包")
 	main.run_save_path = "/private/tmp/project-card-shop-animation-state.json"
 	for index: int in [0, 2]:
+		# 检视关闭后仍可能播放入藏动画，结束信号发出后再进行下一笔购买。
+		if is_instance_valid(main._card_acquisition):
+			await main._card_acquisition.finished
 		var offer: Dictionary = main.ordinary_shop_service.offers[index]
 		gold_before = main.run_reward_state.gold
+		if index == 0:
+			point = shop_pack_press_point(_tile(index))
+			Input.warp_mouse(shell.render_container.get_global_transform_with_canvas() * point)
+			await move(point)
+			await create_timer(ShopPackStackView.OPEN_SECONDS + 0.05).timeout
 		var old_origin := dark_tile._visual.get_global_transform_with_canvas().origin
+		var reflow := {}
+		if index == 0:
+			# 付费完成同一帧检查补位起点，避开开包首帧编译着色器的时间差。
+			_tile(index).purchase_hold_started.connect(func():
+				var flight: Node2D = main._shop_pack_payment
+				if not is_instance_valid(flight): return
+				reflow.uncommitted = main.run_reward_state.gold == gold_before and not offer.get("sold", false)
+				reflow.emitted = 0
+				reflow.landed = 0
+				flight.coin_emitted.connect(func(_remaining: int):
+					reflow.emitted += 1
+					reflow.uncommitted = reflow.uncommitted and main.run_reward_state.gold == gold_before - reflow.emitted and not offer.get("sold", false))
+				flight.coin_landed.connect(func(_remaining: int):
+					reflow.landed += 1
+					reflow.uncommitted = reflow.uncommitted and not offer.get("sold", false))
+				flight.finished.connect(func():
+					reflow.position = dark_tile._visual.get_global_transform_with_canvas().origin
+					reflow.offset = dark_tile._reflow_offset
+					reflow.displayed_gold = int(header._gold.text)
+					reflow.pending_gold = header._gold_delta, CONNECT_ONE_SHOT), CONNECT_ONE_SHOT)
 		var card_count: int = main.owned_card_collection.get_cards().size()
 		var sticker_count: int = main.emblem_library.get_inventory_state().size()
-		await click(_tile(index).get_global_rect().get_center())
+		if index == 0:
+			await hold_shop_pack(_tile(index))
+			if is_instance_valid(main._shop_pack_payment): await main._shop_pack_payment.finished
+		else:
+			await click(_tile(index).get_global_rect().get_center())
 		check(main._shop_pack_opening and main._inspection_surface.scale.x < 4.0, "成功购买从点击的包装位置放大进入开包")
 		check(main.run_reward_state.gold == gold_before - int(offer.price) and offer.get("sold", false), "动画开始前已完成单次扣款并标记售出")
 		check(_tile(1) == dark_tile and dark._carousel_timer == timer, "成功买包后未购买暗卡仍保留原节点和计时器")
 		if index == 0:
-			check(dark_tile._reflow_offset > 1.0 and absf(dark_tile._visual.get_global_transform_with_canvas().origin.x - old_origin.x) < 30.0, "售出商品后通过位置补偿平滑补位")
+			check(reflow.get("uncommitted", false) and reflow.get("emitted", 0) == int(offer.price) and reflow.get("landed", 0) == int(offer.price), "金币飞出时逐枚扣款，最后一枚抵达才成交")
+			check(not reflow.is_empty() and absf(reflow.offset) > 1.0 and absf(reflow.position.x - old_origin.x) < 2.0, "售出商品后通过位置补偿平滑补位")
+			check(reflow.get("displayed_gold", -1) == gold_before and reflow.get("pending_gold", 0) == -int(offer.price), "成交时余额保持原值并显示完整红色待扣额")
+			await create_timer(header.GOLD_SETTLE_DELAY - 0.12).timeout
+			check(int(header._gold.text) == gold_before and header._gold_delta == -int(offer.price), "最后一枚付款金币抵达后等待两秒才滚动扣款")
+			await create_timer(0.12 + header.GOLD_SETTLE_SECONDS * 0.5).timeout
+			check(header._gold_delta < 0 and int(header._gold.text) < gold_before
+				and int(header._gold.text) + header._gold_delta == main.run_reward_state.gold, "付款余额向下滚动与红色待扣额减少同步")
 		var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(main.run_save_path))
 		check(not saved.is_empty(), "动画开始时交易已经写入真实存档")
 		main._on_ordinary_shop_offer_pressed(index)

@@ -10,6 +10,34 @@ func capture(file: String) -> void:
 	await RenderingServer.frame_post_draw
 	shell.internal_viewport.get_texture().get_image().save_png("/private/tmp/project-card-followup-" + file + ".png")
 
+func _enemy_trays_stowed() -> bool:
+	for tray: Control in [main.enemy_resource_tray, main.enemy_spell_preparation_tray]:
+		if tray.is_visible_in_tree() or bool(tray.get_meta("expanded", false)):
+			return false
+	return true
+
+func _check_combat_trays() -> void:
+	check(_enemy_trays_stowed(), "离开商店回到备战后，敌方双托盘仍完全隐藏")
+	main.current_phase = main.GamePhase.BATTLE
+	main._refresh_enemy_side_trays()
+	await create_timer(0.12).timeout
+	var frame: Control = main.world_content.get_node("BattlefieldWoodPad")
+	check(main.enemy_resource_tray.visible and main.enemy_spell_preparation_tray.visible
+		and main.enemy_resource_tray.position.x < frame.position.x
+		and main.enemy_spell_preparation_tray.position.x + main.enemy_spell_preparation_tray.size.x > frame.get_rect().end.x,
+		"开战时敌方双托盘分别向左右滑出")
+	await create_timer(main.ENEMY_TRAY_SLIDE_SECONDS).timeout
+	check(main.enemy_resource_tray.position == main.ENEMY_RESOURCE_TRAY_POSITION
+		and main.enemy_spell_preparation_tray.position == main.ENEMY_SPELL_TRAY_POSITION, "两块托盘滑到原战斗位置")
+	main.current_phase = main.GamePhase.RESULT
+	main._refresh_enemy_side_trays()
+	check(main.enemy_spell_preparation_tray.mouse_behavior_recursive == Control.MOUSE_BEHAVIOR_DISABLED, "收起时立即关闭敌方法术图标的输入")
+	await create_timer(main.ENEMY_TRAY_SLIDE_SECONDS + 0.05).timeout
+	main._refresh_resource_preparation_trays()
+	main._set_result_battlefield_visible(true)
+	check(_enemy_trays_stowed() and main.enemy_resource_tray.position == main.ENEMY_RESOURCE_TRAY_STOWED
+		and main.enemy_spell_preparation_tray.position == main.ENEMY_SPELL_TRAY_STOWED, "结算与战后查看战场时双托盘和把手都收在棋盘后方")
+
 func _run() -> void:
 	create_timer(100).timeout.connect(func(): push_error("界面追加验收超时"); quit(1))
 	shell = DISPLAY.instantiate()
@@ -19,13 +47,23 @@ func _run() -> void:
 	root.add_child(shell)
 	shell.apply_display_mode(shell.DisplayMode.WINDOW_2K)
 	await create_timer(0.6).timeout
-	check(main.enemy_resource_tray.visible and main.enemy_resource_tray.position == main.ENEMY_RESOURCE_TRAY_POSITION and not bool(main.enemy_spell_preparation_tray.get_meta("expanded", false)), "独立准备阶段仅展开敌方资源区")
+	check(_enemy_trays_stowed() and main.player_resource_tray.visible and main.spell_preparation_tray.visible, "备战时完全隐藏敌方两侧并保留我方托盘")
 	main.run_reward_state.gold = 1499999
 	main.ordinary_shop_service.rng.seed = 12
 	main._generate_ordinary_shop(false)
 	main._toggle_ordinary_shop()
 	await create_timer(0.7).timeout
-	check(not bool(main.enemy_resource_tray.get_meta("expanded", false)) and not bool(main.enemy_spell_preparation_tray.get_meta("expanded", false)), "进入商店收起双方敌方托盘")
+	check(_enemy_trays_stowed(), "进入商店后敌方双托盘连把手一起收起")
+	if OS.get_cmdline_user_args().has("trays-only"):
+		main._toggle_ordinary_shop()
+		await create_timer(0.5).timeout
+		await _check_combat_trays()
+		shell.queue_free()
+		await process_frame
+		DirAccess.remove_absolute("/private/tmp/project-card-ui-followup.json")
+		print("Enemy tray visibility: ", assertions, " checks, ", failures, " failures")
+		quit(1 if failures else 0)
+		return
 	var button: Button = main._shop_board_view._refresh
 	var point := button.get_global_rect().get_center()
 	await _motion(point)
@@ -66,17 +104,7 @@ func _run() -> void:
 	await capture("services")
 	main._toggle_ordinary_shop()
 	await create_timer(0.7).timeout
-	check(main.enemy_resource_tray.visible and not bool(main.enemy_spell_preparation_tray.get_meta("expanded", false)), "返回准备仅滑出资源区")
-	main.current_phase = main.GamePhase.BATTLE
-	main._refresh_enemy_side_trays()
-	await create_timer(0.12).timeout
-	check(main.enemy_spell_preparation_tray.visible and main.enemy_spell_preparation_tray.position.x < main.ENEMY_SPELL_TRAY_POSITION.x and main.enemy_spell_preparation_tray.position.x > 905, "开战时法术区正在从右侧滑入")
-	await create_timer(0.3).timeout
-	check(main.enemy_spell_preparation_tray.position == main.ENEMY_SPELL_TRAY_POSITION, "法术区完成滑入")
-	main.current_phase = main.GamePhase.PREPARE
-	main._refresh_enemy_side_trays()
-	await create_timer(0.4).timeout
-	check(not bool(main.enemy_spell_preparation_tray.get_meta("expanded", false)), "回准备收起敌方法术区")
+	await _check_combat_trays()
 	shell.queue_free()
 	await process_frame
 	shell = DISPLAY.instantiate()
@@ -89,7 +117,7 @@ func _run() -> void:
 	var index := _deal("ioann_prayer", 1499999)
 	check(index >= 0 and maze.select_path(maze.run.paths[index].path_id), "进入真实事件描述页")
 	await create_timer(0.25).timeout
-	check(not bool(main.enemy_resource_tray.get_meta("expanded", false)) and not bool(main.enemy_spell_preparation_tray.get_meta("expanded", false)), "随机事件阶段敌方两侧全部收起")
+	check(_enemy_trays_stowed(), "随机事件阶段敌方两侧全部收起")
 	var labels: Array[Node] = maze._event_table.detail_body.find_children("*", "Label", true, false)
 	check(not labels.is_empty() and labels[0].visible_characters > 0 and labels[0].visible_characters < (labels[0] as Label).get_total_character_count(), "事件描述按字出现，开始时没有直接全部显示")
 	var before: int = labels[0].visible_characters

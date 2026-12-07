@@ -1,7 +1,7 @@
 extends "res://tests/d3_2_collection_review_test.gd"
 
 const GALLERY_DIR := "/private/tmp/project-card-d3-3-gallery"
-const GALLERY_PREVIEWS := "res://docs/previews/d3_3_20261103"
+const GALLERY_PREVIEWS := "/private/tmp/project-card-gallery-visuals"
 const Catalog = preload("res://scripts/data/gallery_catalog.gd")
 const Unknown = preload("res://scripts/ui/gallery_unknown_card.gd")
 
@@ -45,6 +45,22 @@ func fixture(catalog: RefCounted) -> ProfileProgress:
 func save_fixture(index: int, progress: ProfileProgress) -> void:
 	check(RunSaveService.new().save_checkpoint(shell.run_slots.get_slot_path(index), {"schema_version": RunSaveService.SCHEMA_VERSION, "profile_progress": progress.capture_state()}) == OK, "隔离临时档%d写入真实JSON" % (index + 1))
 
+
+func open_gallery_from_hub() -> void:
+	var hub: Control = shell._slot_progress_panel
+	await motion(Vector2(640, 360))
+	if is_instance_valid(hub._view_tween) and hub._view_tween.is_running():
+		await hub._view_tween.finished
+	var entrance := button("GalleryButton")
+	await motion(entrance.get_global_rect().get_center())
+	await click(entrance)
+	while shell.screen_transition.busy: await process_frame
+	await frames()
+	if not is_instance_valid(shell._gallery_panel):
+		push_error("无法打开珍藏册，入口=%s，鼠标=%s，命中=%s" % [entrance.get_global_rect(), shell.internal_viewport.get_mouse_position(), shell.internal_viewport.gui_get_hovered_control()])
+		quit(1)
+
+
 func _run() -> void:
 	create_timer(120).timeout.connect(func(): push_error("D3-3展览馆专项超时"); quit(1))
 	DirAccess.make_dir_recursive_absolute(GALLERY_DIR)
@@ -82,29 +98,27 @@ func _run() -> void:
 	check(await shell.start_slot(0), "真实路由恢复入藏后的大厅")
 	var before: Dictionary = shell.slot_progress.capture_state()
 	var disk := FileAccess.get_file_as_string(shell.run_slots.get_slot_path(0))
-	await click(button("GalleryButton"))
+	await open_gallery_from_hub()
 	while shell.screen_transition.busy: await process_frame
 	await frames()
 	var gallery = shell._gallery_panel
-	check(gallery != null and gallery.visible and not shell._slot_progress_panel.visible, "大厅进入独立展览馆，隐藏大厅操作")
+	check(gallery != null and gallery.visible and shell._slot_progress_panel.visible and is_equal_approx(gallery._dim.color.a, gallery.DIM_ALPHA), "珍藏册展开后大厅在暗幕下持续显示")
 	check(gallery.shown_cards.size() == 6 and gallery.views.size() == 9, "首张双页六行，每种基础图鉴加三个固定实际收藏位")
 	var unknown_count := 0
-	for side: int in 2:
-		var page: Control = gallery.get_node("BookPage%d" % side)
-		check(Rect2(Vector2.ZERO, Vector2(1280, 720)).encloses(page.get_global_rect()), "双页%d在720p逻辑画布内" % side)
-		for node: Node in page.get_children():
-			if node.get_script() != Unknown: continue
-			unknown_count += 1
-			check(node.find_children("*", "CardView", true, false).is_empty() and node.find_children("*", "Label", true, false).is_empty() and node.tooltip_text.is_empty(), "未知卡不绑定可检视CardView或隐藏文字")
-			await click(node, MOUSE_BUTTON_RIGHT)
-			check(not is_instance_valid(gallery._inspection), "右键未知卡不泄漏详情")
+	for node: Node in gallery._entries.get_children():
+		if node.get_script() != Unknown: continue
+		unknown_count += 1
+		check(Rect2(Vector2.ZERO, Vector2(1280, 720)).encloses(node.get_global_rect()), "未知卡位在720p画布内")
+		check(node.find_children("*", "CardView", true, false).is_empty() and node.find_children("*", "Label", true, false).is_empty() and node.tooltip_text.is_empty(), "未知卡不绑定可检视CardView或隐藏文字")
+		await click(node, MOUSE_BUTTON_RIGHT)
+		check(not is_instance_valid(gallery._inspection), "右键未知卡不泄漏详情")
 	check(unknown_count == 2, "首版真实区分两种未知基础卡")
 	var hint := Unknown.new()
 	gallery.add_child(hint)
 	hint.setup(load("res://resources/cards/fireman.tres"))
 	var first_icon: Texture2D = hint.get_node("HintAction").texture
-	await create_timer(Unknown.ACTION_SECONDS + 0.1).timeout
-	check(hint.get_node("HintAction").texture != first_icon and hint._textures.size() == 2, "多行动方式暗示在左上轮换，不生成拥有实例")
+	await create_timer(Unknown.ACTION_SECONDS + Unknown.ACTION_FADE_SECONDS + 0.05).timeout
+	check(hint.get_node("HintAction").texture != first_icon, "多行动方式暗示在左上轮换，不生成拥有实例")
 	hint.free()
 	var no_race := Unknown.new()
 	gallery.add_child(no_race)
@@ -122,15 +136,41 @@ func _run() -> void:
 		check(int(gallery.views[id + ":%d" % (slot + 1)].get_owned_card().surface_finish) == slot, "收藏位%d保持入藏顺序和外观" % (slot + 1))
 	await motion(Vector2(40, 110))
 	await capture_gallery("01_book_" + ("2k" if "2k" in OS.get_cmdline_user_args() else "720p"))
+	var film: ShaderMaterial = gallery._pocket_sheets[0].material
+	var other_film: ShaderMaterial = gallery._pocket_sheets[1].material
+	gallery._pocket_sweep_time = 1.0
+	await frames()
+	var light_before: Vector2 = film.get_shader_parameter("light_position")
+	await create_timer(0.22).timeout
+	var light_after: Vector2 = film.get_shader_parameter("light_position")
+	check(light_after.x > light_before.x and light_after == other_film.get_shader_parameter("light_position"), "鼠标停在书面之外，两张塑料页仍共用自动扫光")
+	var slot_position := first.position
+	var hit := first.get_node("ReadOnlyHoverHit") as Control
+	var slot_hit := hit.get_global_rect()
+	await motion(first.get_global_rect().get_center())
 	await motion(first.get_global_rect().position + first.card_size * Vector2(0.8, 0.25))
 	await create_timer(0.3).timeout
 	var hover = shell.get_collection_hover_surface()
-	check(hover.source == first and hover.read_only and hover.visible and first.modulate.a == 0 and hover.force.length() > 0.2, "真实鼠标悬停复用单份高精度透视画布")
+	check(first.position == slot_position - Vector2(0, gallery.POCKET_HOVER_LIFT) and hit.get_global_rect() == slot_hit
+		and first.rotation == 0.0 and first.modulate.a == 1.0 and not hover.visible, "悬停平直抽出卡面，鼠标命中仍在原卡袋")
 	await capture_gallery("02_hover_" + ("2k" if "2k" in OS.get_cmdline_user_args() else "720p"))
 	await click(first, MOUSE_BUTTON_RIGHT)
 	check(is_instance_valid(gallery._inspection) and gallery._inspection.get_meta("opening"), "真实右键从原位动画进入只读检视")
-	await create_timer(1.0).timeout
-	var surface: InspectionCardSurface = gallery._inspection.get_node("CollectionInspectionSurface")
+	var overlay := gallery._inspection as Control
+	var surface := overlay.get_node("CollectionInspectionSurface") as InspectionCardSurface
+	check(is_equal_approx(gallery.INSPECTION_WITHDRAW_SECONDS, 0.52)
+		and is_equal_approx(gallery.INSPECTION_OPEN_SECONDS, 0.28), "抽卡0.52秒，放大0.28秒，合计0.8秒")
+	check(overlay.get_meta("sliding_in_pocket", false) and surface.scale == Vector2.ONE and first.modulate.a == 0.0,
+		"先以原生尺寸抽出卡牌，袋中没有第二张卡")
+	var tilted_on_withdrawal := false
+	while overlay.get_meta("sliding_in_pocket", false):
+		var bend: float = surface.effect.get_shader_parameter("pocket_bend_px")
+		var pose: Vector3 = film.get_shader_parameter("exposed_pose")
+		tilted_on_withdrawal = tilted_on_withdrawal or (absf(surface.rotation_degrees) > 2.0 and absf(bend) > 1.0 and is_equal_approx(pose.z, bend))
+		await process_frame
+	check(tilted_on_withdrawal and is_zero_approx(surface.rotation) and surface.effect.get_shader_parameter("pocket_bend_px") == 0.0,
+		"抽卡经过袋口时斜着弯出，塑料遮挡跟着形变，放大前已回正")
+	await wait_inspection_opened(gallery)
 	check(surface.scale == Vector2(4, 4) and surface.card.get_owned_card() == first.get_owned_card(), "放大4倍仍绑定该收藏实例")
 	var details: ScrollContainer = gallery._inspection.find_child("CardDetails", true, false)
 	check(text_rows(details).contains("123.5") and text_rows(details).contains("灰烬证册") and text_rows(details).contains("永久成长"), "详情显示完整快照的来源、成长和累计战绩")
@@ -139,10 +179,24 @@ func _run() -> void:
 	await click(surface, MOUSE_BUTTON_LEFT)
 	check(first.get_owned_card().capture_state() == card_state, "检视点击不刮符文、不修改实例")
 	await key(KEY_ESCAPE)
+	while is_instance_valid(overlay) and not overlay.get_meta("sliding_in_pocket", false): await process_frame
+	check(is_instance_valid(overlay) and surface.scale == Vector2.ONE and first.modulate.a == 0.0, "关闭先缩回1倍，插卡期间只画正在滑动的卡")
+	var tilted_on_insertion := false
+	while is_instance_valid(overlay) and not overlay.is_queued_for_deletion():
+		var bend: float = surface.effect.get_shader_parameter("pocket_bend_px")
+		tilted_on_insertion = tilted_on_insertion or (absf(surface.rotation_degrees) > 2.0 and absf(bend) > 1.0)
+		await process_frame
+	check(tilted_on_insertion, "塞回袋口时卡牌保持原生尺寸并轻微弯折")
 	await wait_inspection_closed(gallery)
-	check(gallery.visible and shell.slot_progress.run.stage == "hub", "Esc先缩回检视，仍留在展览馆")
+	check(gallery.visible and shell.slot_progress.run.stage == "hub" and first.position == slot_position and first.modulate.a == 1.0,
+		"插回完成才恢复原卡，仍停在珍藏册")
 	await click(base, MOUSE_BUTTON_RIGHT)
-	await create_timer(0.9).timeout
+	await key(KEY_ESCAPE)
+	await wait_inspection_closed(gallery)
+	check(base.modulate.a == 1.0 and base._external_lift == 0.0 and film.get_shader_parameter("exposed_card") == Vector4.ZERO,
+		"抽卡过程中取消，原卡和透明膜恢复")
+	await click(base, MOUSE_BUTTON_RIGHT)
+	await wait_inspection_opened(gallery)
 	check(gallery._inspection.get_node("InspectionDetails/InspectionTabs").tab_count == 1, "基础图鉴不显示伪造实例积分或战绩")
 	details = gallery._inspection.find_child("CardDetails", true, false)
 	check(text_rows(details).contains("基础图鉴") and not text_rows(details).contains("获得与累计战绩"), "基础详情独立于本档具体实例状态")
@@ -153,10 +207,10 @@ func _run() -> void:
 	await frames()
 	check(not is_instance_valid(shell._gallery_panel) and shell._slot_progress_panel.visible and not hover.visible, "Esc返回本档大厅，释放检视和悬停")
 	check(shell.slot_progress.capture_state() == before and FileAccess.get_file_as_string(shell.run_slots.get_slot_path(0)) == disk, "全部浏览前后ProfileProgress及磁盘字节一致，不发分或改发现")
-	await click(button("GalleryButton"))
+	await open_gallery_from_hub()
 	while shell.screen_transition.busy: await process_frame
 	await frames()
-	await click(shell._gallery_panel.get_node("GalleryReturnButton"))
+	await click(shell._gallery_panel.find_child("GalleryReturnButton", true, false))
 	while shell.screen_transition.busy: await process_frame
 	await frames()
 	check(not is_instance_valid(shell._gallery_panel) and shell._slot_progress_panel.visible, "返回大厅按钮复用同一关闭流程")
@@ -165,7 +219,7 @@ func _run() -> void:
 	await frames()
 	check(await shell.start_slot(1), "切换第二档新档")
 	untouched_slot1 = FileAccess.get_file_as_string(shell.run_slots.get_slot_path(1))
-	await click(button("GalleryButton"))
+	await open_gallery_from_hub()
 	while shell.screen_transition.busy: await process_frame
 	await frames()
 	check(shell._gallery_panel.views.is_empty() and shell._gallery_panel.shown_cards.size() == 6, "第二档同一页全部未知且没有第一档收藏")
@@ -175,7 +229,7 @@ func _run() -> void:
 	shell.return_to_start_menu()
 	await frames()
 	check(await shell.start_slot(2), "切换第三档不同开放卡包")
-	await click(button("GalleryButton"))
+	await open_gallery_from_hub()
 	while shell.screen_transition.busy: await process_frame
 	await frames()
 	check(shell._gallery_panel.shown_cards.all(func(card: CardData): return card.pack_id == &"ironwall_inscription") and shell._gallery_panel.views.is_empty(), "第三档只展示本档开放卡包且不借用其他档发现")
@@ -189,7 +243,7 @@ func _run() -> void:
 	root.add_child(shell)
 	await frames()
 	check(await shell.start_slot(0), "新显示壳恢复第一档")
-	await click(button("GalleryButton"))
+	await open_gallery_from_hub()
 	while shell.screen_transition.busy: await process_frame
 	await frames()
 	check(shell._gallery_panel.views.size() == 9 and shell.slot_progress.capture_state() == before, "重建显示壳后恢复同一页发现、固定收藏位和余额")

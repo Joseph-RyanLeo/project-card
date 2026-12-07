@@ -27,4 +27,4 @@ background_overframe_offsets = Dictionary[int, Vector2i]({
 })
 art_texture = ExtResource("2_art")
 art_offset = Vector2i(-6, 20)
-effect_text = "每累计损失8生命，永久数值+1（每场最多1次）。"
+effect_text = "每累计损失8生命，永久攻击力+1（每场最多1次）。"

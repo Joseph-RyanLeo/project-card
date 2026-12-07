@@ -298,7 +298,6 @@ func build_drag_data(at_position: Vector2) -> Dictionary:
 		"indicator_lifted_grab_local_position": at_position + Vector2(0.0, HOVER_LIFT_OFFSET),
 		"preview_offset": FULL_CARD_CENTER * visual_scale,
 		"drag_visual_scale": visual_scale,
-		"showing_effect": false,
 	}
 
 

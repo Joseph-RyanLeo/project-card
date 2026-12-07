@@ -205,17 +205,7 @@ func _run() -> void:
 		)
 		main._toggle_inspection_library()
 		await create_timer(0.3, true).timeout
-		var display_button := main._inspection_display_mode_button as Control
-		var previous_mode: bool = main._inspection_card_view.showing_effect
-		var display_button_position := (
-			display_button.get_global_transform_with_canvas() * (display_button.size * 0.5)
-		)
-		await _send_mouse(display, MOUSE_BUTTON_LEFT, display_button_position)
-		check(
-			main._inspection_card_view.showing_effect != previous_mode
-			and is_instance_valid(main._inspection_overlay),
-			"工具箱展开、卡面让位后仍可真实点击显示描述按钮"
-		)
+		check(main._inspection_overlay.get_node_or_null("InspectionDisplayModeButton") == null, "检视保留侧边说明")
 		await _send_key(KEY_ESCAPE)
 		await create_timer(0.25, true).timeout
 

@@ -483,9 +483,11 @@ func test_death_chains() -> void:
 func test_fatigue_boundaries() -> void:
 	var c := battle([owned("mine_wailer"), owned("guard_remains")], [owned("guard_remains")])
 	var killer := c.enemy_states[0]
-	c.twisted_vein.gain_health(killer, 90, &"test_keep_target")
+	c.twisted_vein.gain_health(killer, 180, &"test_keep_target")
 	c.twisted_vein.gain_health(c.player_states[1], 90, &"test_keep_target")
 	hit(c, killer, c.player_states[0], 100)
+	for state: BattleSquadState in [killer, c.player_states[1]]:
+		state.apply_sleep(&"test_storm", c.fatigue_start_seconds + 3.0)
 	killer.moon_shadowed = true
 	var health := killer.current_health
 	c.advance_time(2.0)
@@ -495,13 +497,13 @@ func test_fatigue_boundaries() -> void:
 	check(killer.current_health == health, "解除放逐保留疲劳剩余计时")
 	c.advance_time(0.1)
 	check(killer.current_health == health - 2, "恢复后疲劳每秒按2层扣生命")
-	c.advance_time(27.0)
-	check(killer.get_buff_stacks(BattleRules.FATIGUE_BUFF_ID) == 2, "30秒风暴不叠卡牌疲劳层")
+	c.advance_time(c.fatigue_start_seconds - c.elapsed_seconds)
+	check(killer.get_buff_stacks(BattleRules.FATIGUE_BUFF_ID) == 2, "60秒风暴不叠卡牌疲劳层")
 	var storm_events: Array[BattleEffectEvent] = []
 	c.effect_resolved.connect(func(e: BattleEffectEvent):
 		if e.log_qualifier == "疲劳风暴": storm_events.append(e))
 	c.advance_time(2.0)
-	check(storm_events.size() == 4 and storm_events[0].exact_amount == 1 and storm_events[-1].exact_amount == 2, "风暴31秒1点、32秒2点，双方各一次")
+	check(storm_events.size() == 4 and storm_events[0].exact_amount == 1 and storm_events[-1].exact_amount == 2, "风暴61秒1点、62秒2点，双方各一次")
 	c = battle([owned("guard_remains")], [owned("crystal_skin_sentry")])
 	var sentinel := c.enemy_states[0]
 	var e := c.twisted_vein.make_event(null, sentinel, 2, CardData.ActionType.MELEE, false, "环境")

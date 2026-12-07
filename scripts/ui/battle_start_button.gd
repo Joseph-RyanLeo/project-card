@@ -131,9 +131,13 @@ func _process(delta: float) -> void:
 		_reset_hover()
 		return
 	var amplitude := SHAKE_PIXELS if _gamepad_charging else SHAKE_PIXELS * (1.0 - _hover_time / SHAKE_SECONDS)
-	_visual.position = Vector2(
-		roundf(sin(_hover_time * SHAKE_FREQUENCY) * amplitude),
-		roundf(sin(_hover_time * SHAKE_FREQUENCY * 1.7) * amplitude)
+	_visual.position = shake_offset(_hover_time, amplitude)
+
+
+static func shake_offset(elapsed: float, amplitude: float) -> Vector2:
+	return Vector2(
+		roundf(sin(elapsed * SHAKE_FREQUENCY) * amplitude),
+		roundf(sin(elapsed * SHAKE_FREQUENCY * 1.7) * amplitude)
 	)
 
 

@@ -7,6 +7,7 @@ signal story_completed
 signal target_activated(event: InputEventMouseButton)
 
 const SpotlightShader = preload("res://shaders/hero_speech_spotlight.gdshader")
+const FocusGlow = preload("res://shaders/gamepad_focus_glow.gdshader")
 const FocusOutline = preload("res://scripts/ui/focus_outline.gd")
 const SPOTLIGHT_PADDING := Vector2(22, 18) # 亮圈比英雄和气泡联合边界多出的柔和留白
 const Portrait = preload("res://scripts/ui/character_portrait.gd")
@@ -16,6 +17,7 @@ const Style = preload("res://scripts/ui/menu_style.gd")
 const CANVAS_SIZE := Vector2(1280, 720) # 教学与游戏共用的逻辑画布
 const PANEL_WIDTH: float = 348.0 # 浅色操作提示框宽度
 const PANEL_GAP: float = 14.0 # 提示框与被提示区域之间的间距
+const CARD_FOCUS_SPREAD := 10.0 # 检视图标轮廓向外柔化的逻辑像素半径
 const SCREEN_MARGIN: float = 12.0 # 提示框距画布边缘的留白
 const DIM_ALPHA: float = 0.28 # 教学时背景轻微压暗，目标区域保留亮度
 const SOLO_GLOW_GAIN := 1.6 # 取消暗幕时增强目标轮廓对比
@@ -64,7 +66,12 @@ var activate_follow_target := false
 var silhouette_target: Control
 var resolve_silhouette: Callable
 var resolve_focus: Callable
+var resolve_callout_anchors: Callable
+var projected_focus_surface: InspectionCardSurface
+var projected_focus_mask: Texture2D
 var _focus_regions: Array[Rect2] = []
+var _callout_panels: Dictionary = {}
+var _projected_glow: ColorRect
 
 
 func _ready() -> void:
@@ -90,11 +97,8 @@ func _ready() -> void:
 	_portrait_layer.add_child(portrait)
 	visibility_changed.connect(func(): _portrait_layer.visible = is_visible_in_tree())
 	_build_focus()
-	panel = PanelContainer.new()
+	panel = _make_panel(float(content.get("panel_width", PANEL_WIDTH)))
 	panel.name = "InstructionPanel"
-	panel.custom_minimum_size.x = float(content.get("panel_width", PANEL_WIDTH))
-	panel.add_theme_stylebox_override("panel", Style.panel(PANEL_FILL, BORDER_COLOR))
-	_surface.add_child(panel)
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10) # 标题、对白与操作说明之间的间距
 	panel.add_child(body)
@@ -109,9 +113,9 @@ func _ready() -> void:
 	instruction_label.visible = not instruction_label.text.is_empty()
 	body.add_child(instruction_label)
 	_teaching_done = instruction_label.text.is_empty()
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.visible = not speech_only and not content.get("highlight_only", false)
+	_build_callouts()
+	panel.visible = _callout_panels.is_empty() and not speech_only and not content.get("highlight_only", false)
 	if not hero_lines.is_empty():
 		_hero_done = false
 		_hero_lines = hero_lines
@@ -161,7 +165,7 @@ func save_recovered() -> void:
 	_save_failed = false
 	instruction_label.text = String(content.get("instruction", ""))
 	instruction_label.visible = not instruction_label.text.is_empty()
-	panel.visible = not speech_only and not content.get("highlight_only", false)
+	panel.visible = _callout_panels.is_empty() and not speech_only and not content.get("highlight_only", false)
 	if _teaching_done:
 		_transition = create_tween()
 		_transition.tween_property(_surface, "modulate:a", 0.0, FADE_SECONDS)
@@ -232,11 +236,37 @@ func _finish_hero_line() -> void:
 		_finish_if_ready()
 
 
-func _label(text: String, font_size: int) -> Label:
+func _make_panel(width: float) -> PanelContainer:
+	var box := PanelContainer.new()
+	box.custom_minimum_size.x = width
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_stylebox_override("panel", Style.panel(PANEL_FILL, BORDER_COLOR))
+	_surface.add_child(box)
+	return box
+
+
+func _build_callouts() -> void:
+	for item: Dictionary in content.get("callouts", []):
+		var width := float(item.get("panel_width", PANEL_WIDTH))
+		var box := _make_panel(width)
+		box.name = "Callout_" + String(item.anchor)
+		box.hide()
+		var body := VBoxContainer.new()
+		body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		body.add_theme_constant_override("separation", 4) # 分组标题与正文之间的距离
+		box.add_child(body)
+		body.add_child(_label(item.title, 18, width))
+		var instruction: String = item.instruction
+		if item.has("action_text"): instruction += "\n" + String(item.action_text)
+		body.add_child(_label(instruction, int(content.get("instruction_font_size", 18)), width))
+		_callout_panels[item.anchor] = box
+
+
+func _label(text: String, font_size: int, width: float = 0.0) -> Label:
 	var label := Label.new()
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.text = text
-	label.custom_minimum_size.x = float(content.get("panel_width", PANEL_WIDTH)) - 32.0 # 扣除底板左右留白后的正文宽度
+	label.custom_minimum_size.x = (width if width > 0.0 else float(content.get("panel_width", PANEL_WIDTH))) - 32.0 # 扣除底板左右留白后的正文宽度
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_override("font", Typography.font())
 	label.add_theme_font_size_override("font_size", font_size)
@@ -263,11 +293,26 @@ func _build_focus() -> void:
 		dim.name = "HintSpotlight"
 		dim.size = CANVAS_SIZE
 		dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_focus_material.set_shader_parameter("dim_opacity", 0.0 if content.get("highlight_only", false) else DIM_ALPHA)
+		_focus_material.set_shader_parameter("dim_opacity", 0.0 if content.get("highlight_only", false) else float(content.get("dim_opacity", DIM_ALPHA)))
 		if content.get("highlight_only", false):
 			_focus_material.set_shader_parameter("focus_glow_gain", SOLO_GLOW_GAIN)
 		dim.material = _focus_material
 		_surface.add_child(dim)
+	if projected_focus_mask != null:
+		_focus_material.set_shader_parameter("projected_focus", true)
+		FocusOutline.set_texture(_focus_material, projected_focus_mask)
+		_projected_glow = ColorRect.new()
+		_projected_glow.name = "ProjectedFocusGlow"
+		_projected_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var glow := ShaderMaterial.new()
+		glow.shader = FocusGlow
+		glow.set_shader_parameter("spread", CARD_FOCUS_SPREAD)
+		glow.set_shader_parameter("pulse_weight", 1.0)
+		glow.set_shader_parameter("use_silhouette", true)
+		glow.set_shader_parameter("silhouette_texture", projected_focus_mask)
+		glow.set_shader_parameter("projected_shape", true)
+		_projected_glow.material = glow
+		_surface.add_child(_projected_glow)
 	_update_target_focus()
 
 
@@ -307,6 +352,9 @@ func _set_focus_regions(regions: Array[Rect2]) -> void:
 
 func _update_target_focus() -> void:
 	if _focus_material == null: return
+	if is_instance_valid(_projected_glow):
+		_update_projected_focus()
+		return
 	var active := not String(content.get("instruction", "")).is_empty() and focus_rect.has_area()
 	_focus_material.set_shader_parameter("focus_enabled", active)
 	if not active: return
@@ -328,7 +376,45 @@ func _update_target_focus() -> void:
 		FocusOutline.set_texture(_focus_material, texture)
 
 
+func _update_projected_focus() -> void:
+	var active := is_instance_valid(projected_focus_surface) and projected_focus_surface.is_visible_in_tree()
+	_projected_glow.visible = active
+	_focus_material.set_shader_parameter("focus_enabled", active)
+	if not active: return
+	var surface := projected_focus_surface
+	FocusOutline.set_transform(_focus_material, surface)
+	_focus_material.set_shader_parameter("projection_force", surface.force)
+	var shape := surface.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, surface.size)
+	var halo := shape.grow(CARD_FOCUS_SPREAD)
+	_projected_glow.position = halo.position
+	_projected_glow.size = halo.size
+	var glow := _projected_glow.material as ShaderMaterial
+	glow.set_shader_parameter("panel_size", halo.size)
+	glow.set_shader_parameter("silhouette_rect", Vector4(CARD_FOCUS_SPREAD, CARD_FOCUS_SPREAD, shape.size.x, shape.size.y))
+	glow.set_shader_parameter("projection_force", surface.force)
+
+
+func _layout_callouts() -> void:
+	if _callout_panels.is_empty() or not resolve_callout_anchors.is_valid(): return
+	var anchors: Dictionary = resolve_callout_anchors.call()
+	for item: Dictionary in content.callouts:
+		var box: PanelContainer = _callout_panels[item.anchor]
+		var target: Rect2 = anchors.get(item.anchor, Rect2())
+		box.visible = target.has_area() and not _save_failed
+		if not box.visible: continue
+		box.size = box.get_combined_minimum_size()
+		var near := target.get_center() - box.size * 0.5
+		match item.placement:
+			"left": near.x = target.position.x - PANEL_GAP - box.size.x
+			"right":
+				near.x = target.end.x + PANEL_GAP
+				if item.get("align_with_bottom", false): near.y = target.end.y - box.size.y * 0.5
+			"below": near.y = target.end.y + PANEL_GAP
+		box.position = near.clamp(Vector2.ONE * SCREEN_MARGIN, (CANVAS_SIZE - Vector2.ONE * SCREEN_MARGIN - box.size).max(Vector2.ONE * SCREEN_MARGIN)).round()
+
+
 func _layout_hint() -> void:
+	if not panel.visible: return
 	panel.size = panel.get_combined_minimum_size()
 	match String(content.get("placement", "")):
 		"bottom_left":
@@ -339,6 +425,10 @@ func _layout_hint() -> void:
 			return
 		"top_left":
 			panel.position = Vector2(SCREEN_MARGIN, 64.0) # 避开Esc按钮，提示留在工具箱左上方
+			return
+		"below":
+			var point := Vector2(focus_rect.get_center().x - panel.size.x * 0.5, focus_rect.end.y + PANEL_GAP)
+			panel.position = point.clamp(Vector2.ONE * SCREEN_MARGIN, (CANVAS_SIZE - Vector2.ONE * SCREEN_MARGIN - panel.size).max(Vector2.ONE * SCREEN_MARGIN)).round()
 			return
 	if content.get("placement", "") == "right":
 		panel.position = Vector2(focus_rect.end.x + PANEL_GAP, focus_rect.position.y).clamp(Vector2.ONE * SCREEN_MARGIN, CANVAS_SIZE - Vector2.ONE * SCREEN_MARGIN - panel.size).round()
@@ -415,6 +505,7 @@ func _process(delta: float) -> void:
 	if rect != focus_rect:
 		focus_rect = rect
 		_layout_hint()
+	_layout_callouts()
 	_focus_time = fmod(_focus_time + delta, FOCUS_BREATH_SECONDS)
 	_update_target_focus()
 

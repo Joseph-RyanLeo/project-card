@@ -124,5 +124,4 @@ func _build_drag_data(at_position: Vector2) -> Dictionary:
 		"preview_scale": Vector2.ONE,
 		"drag_visual_scale": Vector2.ONE,
 		"spell_icon_texture": icon_texture,
-		"showing_effect": false,
 	}

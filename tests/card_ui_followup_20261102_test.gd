@@ -52,7 +52,6 @@ func _run() -> void:
 	var layout_deadline := Time.get_ticks_msec() + 2000
 	while main.front_row._has_layout_animation() and Time.get_ticks_msec() < layout_deadline: await process_frame
 	var indicator: Control = main.front_row.get_squads()[0].get_equipment_indicator()
-	Settings.set_mode(self, Settings.Mode.CARD, false)
 	await _motion(indicator.get_global_rect().get_center())
 	await create_timer(0.3).timeout
 	var popup = get_first_node_in_group(&"card_effect_popup")

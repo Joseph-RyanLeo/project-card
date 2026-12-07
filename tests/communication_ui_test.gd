@@ -82,7 +82,9 @@ func _run() -> void:
 	await create_timer(Toast.APPEAR_SECONDS * 0.5).timeout
 	check(toast.scale.x > Toast.RESTING_SCALE and toast.scale.x < Toast.PEAK_SCALE and toast.modulate.a > 0.0 and toast.modulate.a < 1.0, "提示条放大并渐显")
 	check(not main.show_gameplay_teaching(key), "同一已提示条目不重复自动弹出")
-	check(main.show_gameplay_teaching(second_key, 2.0), "连续教学入队，不覆盖前一条")
+	check(main.show_gameplay_teaching(second_key, 3.0), "连续教学同时展示")
+	var second: Control = toast._rows.front()
+	check(second.position.y >= toast.position.y + toast.size.y and second._new_dot.visible, "新通知排列在前一条下方，标题旁有绿点")
 	await create_timer(Toast.APPEAR_SECONDS * 0.5 + 0.02).timeout
 	check(is_equal_approx(toast.scale.x, Toast.PEAK_SCALE) and is_zero_approx(toast.progress), "入场放大超过正常大小并停顿")
 	await create_timer(Toast.PEAK_HOLD_SECONDS + Toast.SETTLE_SECONDS + 0.04).timeout
@@ -108,11 +110,12 @@ func _run() -> void:
 	check(main._escape_pause_menu.is_menu_open() and paused and main._escape_pause_menu.selected_teaching_key == key, "真实点击提示条标题区域直接打开对应教学并沿用暂停")
 	var page = main._escape_pause_menu.find_child("TutorialHelpPage", true, false)
 	var text: Label = page.find_child("TaskInfoText", true, false)
-	check(text.text.contains("强化+2") and not text.text.contains("伊奥恩："), "独立正文来自现行规则且不混入剧情")
+	check(text.text.contains("2 点强化") and not text.text.contains("伊奥恩："), "独立正文来自现行规则且不混入剧情")
 	check(main._escape_pause_menu.find_child("Teaching_tutorial_step_deploy", true, false) != null, "教学目录包含尚未自动弹出的全部已编写条目")
 	await capture("02_teaching_detail")
-	check(toast.current_key == second_key, "点击第一条后仍保留后续通知")
+	check(second.current_key == second_key and second.position == toast.position, "点击第一条后，后续通知保留并补位")
 	main._close_escape_pause_menu()
+	toast = second
 	while toast.progress < 1.0:
 		await process_frame
 	await create_timer(Toast.EXIT_GROW_SECONDS + 0.02).timeout
@@ -122,7 +125,8 @@ func _run() -> void:
 	await click(toast.title_label)
 	check(not main._escape_pause_menu.is_menu_open(), "退场期间点击不再跳转")
 	await create_timer(Toast.DISAPPEAR_SECONDS).timeout
-	check(not toast.visible and toast.current_key.is_empty(), "倒计时走完自动消失，不打开教学页")
+	check(not is_instance_valid(second), "倒计时走完自动消失，不打开教学页")
+	toast = main._gameplay_teaching_toast
 	main._escape_pause_menu.open_teaching(second_key)
 	check(main._escape_pause_menu.selected_teaching_key == second_key, "通知消失后仍可从Esc定位回看")
 	main._escape_pause_menu.close_menu()

@@ -19,7 +19,7 @@ const MISSION_ZEAL := &"secret_mission_zeal"
 enum MissionGoal { KILLS, FULL_SLOTS, PACKS, SPELLS, SCRAPERS, MINING }
 const MISSION_TARGETS := [10, 1, 5, 10, 15, 6] # 六种任务对应的完成门槛
 const MISSION_GOAL_TEXT := ["消灭10个敌人", "佩戴者纹章和符文全满", "打开5个卡包", "打出10次法术", "使用15次刮刀", "开采6张资源卡"]
-const MISSION_REWARD_TEXT := ["50金币", "10个纹章", "2个大卡包", "装备保留，+6/+10", "5个装备", "装备保留，-3行动值、+10热诚", "10个矿物及幽魂矿镐", "4个元素贴纸", "万能和混沌贴纸各一", "本局刮刀无限"]
+const MISSION_REWARD_TEXT := ["50金币", "10个纹章", "2个大卡包", "装备保留，+6/+10", "5个装备", "装备保留，-3攻击力、+10热诚", "10个矿物及幽魂矿镐", "4个元素贴纸", "万能和混沌贴纸各一", "本局刮刀无限"]
 const TEMPORARY_EQUIPMENT := &"temporary_equipment"
 const STAT_BASE_VALUE: StringName = &"base_value"
 const STAT_MAX_HEALTH: StringName = &"max_health"
@@ -70,6 +70,7 @@ func get_battlefield_card() -> CardData:
 @export var progress_by_source: Dictionary = {} # 种子等成长对象的实例进度；来源ID→数值
 @export var wound_battle_counters: Dictionary = {} # 持久伤势实例跨战计数，如骨折每场参战次数
 @export var resource_shape: Array[Vector2i] = [] # 资源卡实例获得时抽定的六边格形状；非资源卡为空
+var run_equipment_growth: Dictionary = {} # 由本局收藏绑定；迷宫事件保存奖励来源，卡实例无需重复存盘
 
 
 func initialize(
@@ -151,7 +152,7 @@ func roll_pack_appearance(source_rng: RandomNumberGenerator) -> void:
 
 
 func get_art_finish_key() -> StringName:
-	return Appearance.offset_key(surface_finish, art_finish)
+	return &"overframe" if art_finish == Appearance.Art.OVERFRAME else &"plain"
 
 
 func has_special_appearance() -> bool:
@@ -233,6 +234,10 @@ func apply_crystallization_health_loss(amount: int = 1) -> bool:
 
 func get_permanent_growth(stat: StringName) -> float:
 	return float(permanent_growth.get(stat, 0.0))
+
+
+func get_equipment_growth(stat: StringName) -> float:
+	return get_permanent_growth(stat) + float(run_equipment_growth.get(stat, 0))
 
 
 func get_effective_base_value() -> int:

@@ -67,7 +67,7 @@ func show_card(owned: OwnedCard) -> void:
 	if owned.card_data.card_type == CardData.CardType.MINION:
 		_card_view.set_squad_attribute_preview_from_squad(SquadData.from_owned_card(owned))
 	else: _card_view.set_squad_attribute_preview()
-	_card_view.set_attribute_source_state(true, true, true, 1.0)
+	_card_view.set_attribute_source_state(true, true, 1.0)
 	_card_view.reparent(_empty_outline.get_parent(), false)
 	_card_view.set_layout_position(CARD_POSITION)
 	_card_view.scale = Vector2.ONE

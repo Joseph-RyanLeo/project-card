@@ -1,6 +1,6 @@
 extends "res://tests/tutorial_action_guidance_test.gd"
 
-## 只验证事件／商店点开牌堆即收起提示，以及领奖后只有英雄对白。
+## 验证商店候选正常展开，以及领奖后只有英雄对白。
 const EVENT_PROMPT_DIR := "/private/tmp/project-card-event-prompts-test"
 
 
@@ -54,16 +54,23 @@ func _run() -> void:
 	while maze.run.step == maze.RunState.Step.CHOOSING: await process_frame
 	check(maze.choose_story_option(0), "打开钱袋")
 	if is_instance_valid(maze._story_roll): await maze._story_roll.finished
-	if is_instance_valid(maze._event_gold_flight): await maze._event_gold_flight.finished
+	var reveal_timeout := create_timer(12.0)
+	while maze._event_presentation_busy() and reveal_timeout.time_left > 0.0: await process_frame
 	check(maze.complete_event(true, true), "读取骰子结果后继续旅程")
 	var hint := await expected_hint("event_reward")
 	check(TaskCatalog.tutorial_hint("event_reward").instruction.is_empty() and hint.speech_only and not hint.panel.visible, "补给已收下不再出现浅色提示框")
 	check(is_instance_valid(hint.speech) and not hint.content.dialogue.is_empty(), "保留领奖后的伊奥恩对白")
+	await hint.tree_exited
 	check(maze.select_path(String(maze.run.paths[0].path_id)) and maze.complete_event(false, true), "正常走过付费事件到商店路线")
-	hint = await expected_hint("shop_route")
+	if is_instance_valid(maze._event_table._deck_arrival): await maze._event_table._deck_arrival.finished
+	await frames()
+	check(main.get_node_or_null("TaskHint") == null and TaskCatalog.tutorial_hint("shop_route").is_empty(), "商店牌堆旁不再弹前往商店教学")
+	main.profile_progress.profile.tutorial.read_hints.append("tutorial:step:shop_route")
+	main.profile_progress.profile.tutorial.hint_texts["tutorial:step:shop_route"] = "前往商店"
+	check(not main.task_help_text(true).contains("前往商店"), "旧存档读过的前往商店也不再显示在教学回看")
 	await click_control(maze._event_table._deck)
-	check(not is_instance_valid(hint) or (hint._teaching_done and hint._surface.modulate.a < 0.01), "点击商店牌堆后前往商店说明和目标框均已淡出")
-	check(main.profile_progress.profile.tutorial.read_hints.has("tutorial:step:shop_route") and maze._event_table.cards.size() == 3 and not main.ordinary_shop_open, "商店候选显示时已完成提示，不必等进入店铺")
+	if maze._event_table.busy: await maze._event_table.choices_ready
+	check(main.get_node_or_null("TaskHint") == null and maze._event_table.cards.size() == 3 and not main.ordinary_shop_open, "商店继续正常展开三家候选")
 	shell.free()
 	print("Event prompt dismissal: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

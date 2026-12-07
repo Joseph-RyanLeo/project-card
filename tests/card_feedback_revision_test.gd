@@ -1,6 +1,5 @@
 extends "res://tests/service_interaction_revision_20261020_test.gd"
 
-const Settings = preload("res://scripts/ui/card_text_display_settings.gd")
 const PREVIEWS := "res://docs/previews/card_feedback_20261102"
 
 func capture_feedback(name: String) -> void:
@@ -17,7 +16,6 @@ func _run() -> void:
 	main.run_save_path = "/private/tmp/project-card-feedback-revision.json"
 	root.add_child(shell)
 	shell.apply_display_mode(shell.DisplayMode.WINDOW_720P)
-	Settings.set_mode(self, Settings.Mode.POPUP, false)
 	for owned: OwnedCard in main.owned_card_collection.get_cards(): main.owned_card_collection.remove_by_instance_id(owned.instance_id)
 	var moon: OwnedCard = main.owned_card_collection.create_card(load("res://resources/cards/moon_hawk.tres"))
 	var gun: OwnedCard = main.owned_card_collection.create_card(load("res://resources/cards/musketeer.tres"))

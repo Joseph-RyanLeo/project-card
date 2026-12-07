@@ -53,9 +53,6 @@ func _update_cursor_and_tooltip() -> void:
 func can_show_effect_popup() -> bool:
 	return indicator_data != null
 
-func prefers_effect_popup() -> bool:
-	return true
-
 func get_effect_popup_title() -> String:
 	return CelestialIndicator.NAMES[indicator_data.kind]
 
@@ -69,8 +66,8 @@ func get_effect_popup_text() -> String:
 		return "%s\n进度 %d／%d" % [details[indicator_data.kind - CelestialIndicator.Kind.CLEANUP], indicator_data.task_progress, CelestialIndicator.TASK_TARGETS[indicator_data.kind]]
 	return [
 			"基础护甲+8、影蔽；行动时失去影蔽，3秒后恢复，期间再次行动不刷新。",
-			"数值+1、耀眼；遗愿转移给随机友军，并使其本场数值额外+1。",
-			"生命+6、数值+3、耀眼；除太阳携带者外，双方其他耀眼失效。",
+			"攻击力+1、耀眼；遗愿转移给随机友军，并使其本场攻击力额外+1。",
+			"生命+6、攻击力+3、耀眼；除太阳携带者外，双方其他耀眼失效。",
 		][indicator_data.kind]
 
 func _on_mouse_entered() -> void:

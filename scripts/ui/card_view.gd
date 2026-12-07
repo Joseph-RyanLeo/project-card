@@ -10,7 +10,6 @@ extends Panel
 
 signal card_clicked(card_data: CardData)
 signal click_carry_requested(data: Dictionary, pointer_global_position: Vector2)
-signal effect_display_changed(card_data: CardData, is_showing_effect: bool)
 signal inspection_requested(card_view: CardView, card_data: CardData, owned_card: OwnedCard)
 signal collection_return_requested(
 	card_view: CardView,
@@ -128,10 +127,8 @@ const DEFAULT_ART_BACKGROUND_TEXTURE: Texture2D = CardData.BACKGROUND_TEXTURES[C
 const CARD_NAME_FRAME_TEXTURE: Texture2D = preload(
 	"res://assets/card_ui/card_name_frame.png"
 )
-const CARD_TEXT_FONT: Font = preload("res://assets/fonts/chill_7.ttf")
 const TextDisplaySettings = preload("res://scripts/ui/card_text_display_settings.gd")
 const EffectPopup = preload("res://scripts/ui/card_effect_popup.gd")
-static var _gold_amount_pattern: RegEx
 const LAYOUT_TWEEN_DURATION: float = 0.15 # 卡牌让位、归位和飞入目标位置的动画时长（秒）
 const INTERACTION_TWEEN_DURATION: float = 0.10 # 悬停、按压时阴影移动的动画时长（秒）
 const BATTLE_NUMBER_TWEEN_DURATION: float = 0.24 # 战斗数值从旧值快速起跳、减速抵达新值的时长（秒）
@@ -199,7 +196,6 @@ static var _attachment_blocked_mask_cache: Dictionary = {}
 @export var bottom_area_size: Vector2 = Vector2(97, 28) # 底部描述叠放层尺寸；覆盖卡框底栏但不压住最外框
 @export var rune_area_position: Vector2 = Vector2(8, 108) # 符文行继续使用原来的卡面绝对坐标，不随文字框扩宽而移动
 @export var rune_area_size: Vector2 = Vector2(83, 23) # 三枚符文继续使用原来的布局尺寸
-@export var effect_text_inset: Vector2 = Vector2(3, 2) # 效果文字相对描述叠放层四周预留的内边距
 @export var health_icon_position: Vector2 = Vector2(84, 88) # 20×17生命图标在卡面上的绝对左上角坐标
 @export var health_badge_size: Vector2 = Vector2(20, 17) # 新版生命图标的原生逻辑尺寸
 @export var armor_icon_position: Vector2 = Vector2(87, 71) # 14×16护甲图标在卡面上的绝对左上角坐标
@@ -213,19 +209,11 @@ static var _attachment_blocked_mask_cache: Dictionary = {}
 @export var rune_spacing: int = 7 # 三个元素符文布局槽之间的水平间距
 
 @export_group("Card Font Sizes")
-@export var title_font_size: int = 8 # 寒蝉点阵 7px 在卡牌名字上使用的固定字号
 @export var title_font_min_size: int = 5 # 名字过长时允许缩小到的最小字号
 @export var stats_font_size: int = 8 # 受击权重等尚未替换为图片数字的辅助字号
-@export var effect_font_size: int = 8 # 寒蝉点阵 7px 在卡牌效果文字上使用的固定字号
-@export var effect_line_spacing: int = 0 # 卡牌效果文字多行之间增加或减少的像素间距
-@export var effect_text_color: Color = Color.WHITE # 卡牌效果文字的默认颜色
-@export var effect_text_outline_size: int = 2 # 效果文字外扩的像素描边宽度；2px保证复杂插画上仍清晰可读
-@export var effect_text_outline_color: Color = Color(0.03, 0.025, 0.02, 0.95) # 效果文字描边颜色；近黑但保留少量底色融合
 
-@export_group("Card Effect Transition")
-@export_range(0.0, 1.0, 0.05) var effect_rune_dim_alpha: float = 0.2 # 描述模式下符文背景透明度；0为完全透明，1为完全不透明
-@export_range(0.05, 1.0, 0.05) var hover_effect_delay_seconds: float = 0.25 # 悬停多久后显示卡面效果或独立弹窗（秒）
-@export_range(0.01, 1.0, 0.01) var effect_transition_duration: float = 0.2 # 符文与效果文字交叉淡化的动画时长（秒）
+@export_group("Card Effect Popup")
+@export_range(0.05, 1.0, 0.05) var hover_effect_delay_seconds: float = 0.25 # 悬停多久后显示卡牌说明弹窗（秒）
 
 @export var card_data: CardData:
 	set(value):
@@ -234,7 +222,6 @@ static var _attachment_blocked_mask_cache: Dictionary = {}
 		return _card_data
 
 var _card_data: CardData
-var showing_effect: bool = false
 # 拖拽来源信息由收藏或 SquadView 注入，CardView 不直接修改来源容器。
 var _drag_enabled: bool = false
 var _drag_source_type: StringName
@@ -250,9 +237,7 @@ var _layout_tween: Tween
 var _return_ghost: CardView
 var _hover_punch_tween: Tween
 var _shadow_tween: Tween
-var _effect_transition_tween: Tween
 var _hover_effect_delay_tween: Tween
-var _hover_effect_active: bool = false
 var _layout_resting_position: Vector2 = Vector2.ZERO
 var _mouse_hovered: bool = false
 var _snapshot_mode: bool = false
@@ -365,7 +350,6 @@ static var _active_rune_flow_initial_process_frame: int = -1
 @onready var priority_label: Label = %PriorityLabel
 @onready var bottom_panel: PanelContainer = %BottomPanel
 @onready var rune_row: HBoxContainer = %RuneRow
-@onready var effect_text_label: Label = %EffectTextLabel
 
 
 # --- 生命周期、鼠标输入与拖拽数据 ---
@@ -420,7 +404,7 @@ func _gui_input(event: InputEvent) -> void:
 		if mouse_event.button_index == MOUSE_BUTTON_LEFT:
 			if mouse_event.pressed:
 				# 左键进入拖拽/堆叠预览时，取消尚未完成的悬停描述切换，避免预览结束后回写旧状态。
-				_cancel_hover_effect_display(true)
+				_cancel_hover_effect_display()
 				_left_button_pressed = true
 				if (
 					_drag_enabled
@@ -453,12 +437,8 @@ func _gui_input(event: InputEvent) -> void:
 			mouse_event.button_index == MOUSE_BUTTON_RIGHT
 			and mouse_event.pressed
 		):
-			_cancel_hover_effect_display(true)
-			if inspection_requested.get_connections().is_empty():
-				# 独立 CardView 测试或工具没有检视宿主时，保留旧的效果面兼容入口。
-				toggle_effect_display()
-			else:
-				inspection_requested.emit(self, card_data, _owned_card)
+			_cancel_hover_effect_display()
+			inspection_requested.emit(self, card_data, _owned_card)
 			accept_event()
 
 
@@ -474,7 +454,7 @@ func _has_point(point: Vector2) -> bool:
 func _get_drag_data(at_position: Vector2) -> Variant:
 	if not _drag_enabled or card_data == null:
 		return null
-	_cancel_hover_effect_display(true)
+	_cancel_hover_effect_display()
 	_stop_collection_hover()
 
 	var drag_data := _build_drag_data(at_position)
@@ -526,7 +506,6 @@ func _build_drag_data(at_position: Vector2) -> Dictionary:
 		"grab_local_position": at_position,
 		"preview_offset": at_position * drag_source_scale,
 		"preview_scale": drag_source_scale,
-		"showing_effect": showing_effect,
 	}
 	if card_data.card_type == CardData.CardType.SPELL and card_data.get_spell_preparation_column() >= 0:
 		drag_data["spell_icon_texture"] = SpellPreparationIconStyle.get_texture(
@@ -584,7 +563,6 @@ static func create_drag_visual(drag_data: Dictionary) -> CardDragPreview:
 	var preview_card := card_view_scene.instantiate() as CardView
 	preview_card.modulate.a = 0.9
 	preview_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	preview_card.showing_effect = bool(drag_data.get("showing_effect", false))
 	preview_card.set_card_data(drag_data["card_data"] as CardData)
 	preview_card.set_owned_card(drag_data.get("owned_card") as OwnedCard)
 	var carried_single := drag_data.get("squad_data") as SquadData
@@ -762,7 +740,7 @@ func _on_mouse_exited() -> void:
 	update_finish_pointer(Vector2.ZERO, true)
 	_mouse_hovered = false
 	_refresh_priority_label()
-	_cancel_hover_effect_display(true)
+	_cancel_hover_effect_display()
 	if _drag_enabled and not _left_button_pressed:
 		_apply_visual_z(_resting_z_index)
 		_set_interaction_shadow_visible(false)
@@ -775,7 +753,7 @@ func clear_pointer_hover_feedback(preserve_effect: bool = false) -> void:
 	# 在同一帧切换反馈对象时把战场卡的入场轻晃截断。
 	if not preserve_effect:
 		_mouse_hovered = false
-		_cancel_hover_effect_display(true)
+		_cancel_hover_effect_display()
 	if not _left_button_pressed:
 		_apply_visual_z(_resting_z_index)
 		_set_interaction_shadow_visible(false)
@@ -784,7 +762,7 @@ func clear_pointer_hover_feedback(preserve_effect: bool = false) -> void:
 
 func _reset_interaction_visual() -> void:
 	_stop_collection_hover()
-	_cancel_hover_effect_display(true)
+	_cancel_hover_effect_display()
 	_apply_visual_z(_resting_z_index)
 	if _hover_punch_tween != null and _hover_punch_tween.is_valid():
 		_hover_punch_tween.kill()
@@ -906,7 +884,6 @@ func begin_return_ghost(ghost_parent: Control = null) -> void:
 	if ghost_parent == null: ghost_parent = get_parent() as Control
 	var ghost := (load("res://scenes/ui/CardView.tscn") as PackedScene).instantiate() as CardView
 	ghost.name = "OriginReturnGhost"
-	ghost.showing_effect = showing_effect
 	ghost.set_card_data(card_data)
 	ghost.set_owned_card(_owned_card)
 	ghost.copy_runtime_display_state_from(self)
@@ -939,7 +916,7 @@ func clear_return_ghost() -> void:
 
 
 func _exit_tree() -> void:
-	_cancel_hover_effect_display(false)
+	_cancel_hover_effect_display()
 	_stop_collection_hover()
 	clear_return_ghost()
 
@@ -1022,7 +999,6 @@ func _apply_visual_z(value: int) -> void:
 func set_attribute_source_state(
 	action_active: bool,
 	vitals_active: bool,
-	effect_active: bool,
 	inactive_alpha: float
 ) -> void:
 	var action_alpha := 1.0 if action_active else inactive_alpha
@@ -1035,7 +1011,6 @@ func set_attribute_source_state(
 	health_label.modulate.a = vitals_alpha
 	armor_icon.modulate.a = vitals_alpha
 	armor_label.modulate.a = vitals_alpha
-	effect_text_label.modulate.a = 1.0 if effect_active else inactive_alpha
 
 
 func set_squad_attribute_preview(
@@ -1213,20 +1188,9 @@ func set_battle_stat_baselines(baselines: Vector3i) -> void:
 		_refresh_vitals_text()
 
 
-func toggle_effect_display() -> bool:
-	if card_data == null or card_data.card_type != CardData.CardType.MINION:
-		return false
-	showing_effect = not showing_effect
-	_animate_effect_transition()
-	effect_display_changed.emit(card_data, showing_effect)
-	return true
-
-
 func _schedule_hover_effect_display() -> void:
 	if EffectPopup.interaction_blocked(get_tree()): return
-	var popup_mode := TextDisplaySettings.is_popup_mode()
-	var can_display_hover_effect := _drag_source_type in [&"collection", &"card_service"]
-	if popup_mode: can_display_hover_effect = mouse_filter != Control.MOUSE_FILTER_IGNORE
+	var can_display_hover_effect := mouse_filter != Control.MOUSE_FILTER_IGNORE
 	if (
 		_drag_source_type == &"board"
 		and is_instance_valid(_drag_source_slot)
@@ -1239,8 +1203,6 @@ func _schedule_hover_effect_display() -> void:
 		_snapshot_mode
 		or not can_display_hover_effect
 		or card_data == null
-		or (not popup_mode and card_data.card_type != CardData.CardType.MINION)
-		or (not popup_mode and showing_effect)
 		or _left_button_pressed
 	):
 		return
@@ -1258,7 +1220,6 @@ func _activate_hover_effect_display() -> void:
 		not _mouse_hovered
 		or _left_button_pressed
 		or _snapshot_mode
-		or (not TextDisplaySettings.is_popup_mode() and showing_effect)
 		or (
 			_drag_source_type == &"board"
 			and is_instance_valid(_drag_source_slot)
@@ -1267,37 +1228,16 @@ func _activate_hover_effect_display() -> void:
 		)
 	):
 		return
-	if TextDisplaySettings.is_popup_mode():
-		EffectPopup.shared(get_tree()).show_card(self)
-		return
-	_hover_effect_active = true
-	showing_effect = true
-	_animate_effect_transition()
+	show_effect_popup()
 
 
-func _cancel_hover_effect_display(restore: bool) -> void:
+func _cancel_hover_effect_display() -> void:
 	if is_inside_tree():
 		var popup := get_tree().get_first_node_in_group(&"card_effect_popup")
 		if popup != null: popup.hide_card(self)
 	if _hover_effect_delay_tween != null and _hover_effect_delay_tween.is_valid():
 		_hover_effect_delay_tween.kill()
 	_hover_effect_delay_tween = null
-	if not restore or not _hover_effect_active:
-		return
-	_hover_effect_active = false
-	showing_effect = false
-	if card_data != null and card_data.card_type == CardData.CardType.MINION:
-		_animate_effect_transition()
-
-
-func is_effect_transition_animating() -> bool:
-	return (
-		_effect_transition_tween != null
-		and _effect_transition_tween.is_valid()
-		and _effect_transition_tween.is_running()
-	)
-
-
 func is_layout_animating() -> bool:
 	return (
 		_layout_tween != null
@@ -1322,6 +1262,8 @@ func set_card_data(value: CardData) -> void:
 	_refresh_solo_stats_squad()
 
 	if is_node_ready():
+		if card_changed:
+			art_texture.flip_h = false
 		_refresh()
 
 
@@ -1343,6 +1285,9 @@ func set_owned_card(value: OwnedCard) -> void:
 		_refresh_cooldown_text()
 		refresh_status_slots()
 		_refresh_runes()
+		if card_data != null and card_data.card_type == CardData.CardType.EQUIPMENT:
+			_refresh_action_value_text()
+			_refresh_vitals_text()
 		if card_data != null: _refresh_art_tint()
 		_apply_art_offset()
 		_refresh_owned_appearance()
@@ -1364,7 +1309,6 @@ func copy_snapshot_from(source: CardView) -> void:
 	_card_data = source.card_data
 	_owned_card = source.get_owned_card()
 	_refresh_solo_stats_squad()
-	showing_effect = source.showing_effect
 	copy_runtime_display_state_from(source)
 	if is_node_ready(): _refresh_new_card_dot()
 
@@ -1407,24 +1351,25 @@ func get_sticker_tooltip(point: Vector2) -> String:
 	return get_sticker_help(point).get("text", "")
 
 
-func get_gamepad_inspection_help(point: Vector2) -> Dictionary:
-	var sticker := get_sticker_help(point)
-	if not sticker.is_empty() or card_data == null or showing_effect: return sticker
-	for index: int in card_data.runes.size():
-		var origin := rune_area_position + Vector2(index * (rune_slot_size.x + rune_spacing), 0)
-		var rect := Rect2(origin, rune_slot_size)
-		if not rect.has_point(point): continue
-		if not _is_display_rune_known(index): return {"rect": rect, "text": "符文未揭晓"}
-		var element := _get_display_rune_element(index)
-		var description := card_data.get_element_type_name(element) + "符文"
-		match element:
-			CardData.ElementType.FIRE: description += " · 牌型可产生持续效果"
-			CardData.ElementType.WATER: description += " · 牌型可向同排目标扩散"
-			CardData.ElementType.WOOD: description += " · 牌型可命中另一排目标"
-			CardData.ElementType.LIGHT: description += " · 牌型可向其他目标折射"
-			CardData.ElementType.DARK: description += " · 牌型可对原目标追加行动"
-		return {"rect": rect, "text": description}
-	return {}
+func get_inspection_help(point: Vector2, show_hidden: bool = false) -> Dictionary:
+	if card_data != null:
+		for index: int in card_data.runes.size():
+			var origin := rune_area_position + Vector2(index * (rune_slot_size.x + rune_spacing), 0)
+			var rect := Rect2(origin, rune_slot_size)
+			if not _rune_sticker_id(index).is_empty(): rect = Rect2(origin - Vector2(2, 2), Vector2(27, 27)) # 贴纸命中沿用27像素原图
+			if not rect.has_point(point): continue
+			if index in _battle_masked_rune_indices: return {}
+			if not _is_display_rune_known(index): return {"rect": rect, "text": "符文未揭晓"} if show_hidden else {}
+			var element := _get_display_rune_element(index)
+			var description := ""
+			match element:
+				CardData.ElementType.FIRE: description = "强化 +2，下一次行动后消耗。\n凑出的牌型触发火效果时，这次行动还会附带持续伤害、持续治疗或持续加护甲。"
+				CardData.ElementType.WATER: description = "生命 +2。\n凑出的牌型触发水效果时，这次行动还会向目标同排的邻近单位扩散。"
+				CardData.ElementType.WOOD: description = "护甲 +3。\n凑出的牌型触发木效果时，这次行动还可命中目标另一排同一位置的单位。"
+				CardData.ElementType.LIGHT: description = "生命 +1、护甲 +1、受击优先级 +1。\n凑出的牌型触发光效果时，这次行动还会折射到其他随机目标。"
+				CardData.ElementType.DARK: description = "热诚 +1、受击优先级 −1。\n凑出的牌型触发暗效果时，这次行动还会对原目标追加效果。"
+			if not description.is_empty(): return {"rect": rect, "text": card_data.get_element_type_name(element) + "元素 · " + description}
+	return get_sticker_help(point)
 
 
 func get_sticker_help(point: Vector2) -> Dictionary:
@@ -2098,7 +2043,7 @@ func _refresh() -> void:
 	_refresh_card_frame()
 	_refresh_art()
 	_refresh_race_icon()
-	_refresh_bottom_text()
+	_refresh_rune_row()
 	refresh_status_slots()
 	_refresh_owned_appearance()
 
@@ -2210,7 +2155,7 @@ func _refresh_action_value_text() -> void:
 	if card_data.card_type == CardData.CardType.EQUIPMENT:
 		var delta := EventPotionRules.equipment_display_deltas(card_data).x
 		if _owned_card != null and EventPotionRules.mask_for(card_data) == 0:
-			delta += roundi(_owned_card.get_permanent_growth(&"base_value"))
+			delta += roundi(_owned_card.get_equipment_growth(&"base_value"))
 		action_icon.texture = EQUIPMENT_ACTION_INCREASE_TEXTURE if delta >= 0 else EQUIPMENT_ACTION_DECREASE_TEXTURE
 		value_label.text = str(absi(delta))
 		_set_control_rect(value_label, _get_action_value_position(value_label.text) + EQUIPMENT_ACTION_VALUE_OFFSET, value_label.get_rendered_size())
@@ -2255,6 +2200,8 @@ func _refresh_vitals_text() -> void:
 		return
 	if card_data.card_type == CardData.CardType.EQUIPMENT:
 		var deltas := EventPotionRules.equipment_display_deltas(card_data)
+		if _owned_card != null and EventPotionRules.mask_for(card_data) == 0:
+			deltas.y += roundi(_owned_card.get_equipment_growth(&"max_health"))
 		health_label.text = str(deltas.y)
 		armor_label.text = str(deltas.z)
 		_layout_vitals_numbers()
@@ -2341,93 +2288,14 @@ static func format_cooldown_seconds(seconds: float) -> String:
 	return "%d.%d" % [tenths / 10, tenths % 10]
 
 
-static func format_gold_symbols(value: String) -> String:
-	if not value.contains("金币"):
-		return value
-	if _gold_amount_pattern == null:
-		_gold_amount_pattern = RegEx.new()
-		_gold_amount_pattern.compile("([+-]?[0-9]+(?:\\.[0-9]+)?)\\s*金币")
-	# 只替换实际金额，保留“金币／金币袋”等纹章名称。
-	return _gold_amount_pattern.sub(value, "$1¤", true)
-
-
-func _refresh_bottom_text() -> void:
-	if card_data == null:
-		return
-	_stop_effect_transition()
-	effect_text_label.text = format_gold_symbols(_get_instance_effect_text())
-	if TextDisplaySettings.is_popup_mode():
-		rune_row.visible = card_data.card_type == CardData.CardType.MINION
-		if rune_row.visible: _refresh_runes()
-		rune_row.modulate.a = 1.0
-		effect_text_label.visible = false
-		effect_text_label.self_modulate.a = 0.0
-		return
-	if card_data.card_type != CardData.CardType.MINION:
-		showing_effect = false
-		rune_row.visible = false
-		rune_row.modulate.a = 1.0
-		_sync_visual_processing()
-		effect_text_label.visible = true
-		effect_text_label.self_modulate.a = 1.0
-	else:
-		rune_row.visible = true
-		_refresh_runes()
-		rune_row.modulate.a = effect_rune_dim_alpha if showing_effect else 1.0
-		effect_text_label.visible = showing_effect
-		effect_text_label.self_modulate.a = 1.0 if showing_effect else 0.0
-
-
-func _animate_effect_transition() -> void:
-	if TextDisplaySettings.is_popup_mode():
-		_refresh_bottom_text()
-		return
-	_stop_effect_transition()
-	rune_row.visible = true
-	effect_text_label.visible = true
-	effect_text_label.text = format_gold_symbols(_get_instance_effect_text())
-	var target_rune_alpha := effect_rune_dim_alpha if showing_effect else 1.0
-	var target_text_alpha := 1.0 if showing_effect else 0.0
-	_effect_transition_tween = create_tween()
-	_effect_transition_tween.set_trans(Tween.TRANS_QUAD)
-	_effect_transition_tween.set_ease(Tween.EASE_IN_OUT)
-	_effect_transition_tween.set_parallel(true)
-	_effect_transition_tween.tween_property(
-		rune_row,
-		"modulate:a",
-		target_rune_alpha,
-		effect_transition_duration
-	)
-	_effect_transition_tween.tween_property(
-		effect_text_label,
-		"self_modulate:a",
-		target_text_alpha,
-		effect_transition_duration
-	)
-	_effect_transition_tween.chain().tween_callback(
-		_finish_effect_transition.bind(showing_effect)
-	)
-
-
-func _finish_effect_transition(expected_showing_effect: bool) -> void:
-	if showing_effect != expected_showing_effect:
-		return
-	rune_row.modulate.a = effect_rune_dim_alpha if showing_effect else 1.0
-	effect_text_label.self_modulate.a = 1.0 if showing_effect else 0.0
-	effect_text_label.visible = showing_effect
-	_effect_transition_tween = null
-
-
-func _stop_effect_transition() -> void:
-	if _effect_transition_tween != null and _effect_transition_tween.is_valid():
-		_effect_transition_tween.kill()
-	_effect_transition_tween = null
+func _refresh_rune_row() -> void:
+	rune_row.visible = card_data.card_type == CardData.CardType.MINION
+	if rune_row.visible: _refresh_runes()
 
 
 func _show_empty_card() -> void:
 	if is_instance_valid(_status_slot_layer):
 		_status_slot_layer.visible = false
-	_stop_effect_transition()
 	_active_rune_icons.clear()
 	_active_rune_join_cycles.clear()
 	_rune_scrape_cover_icons.clear()
@@ -2461,9 +2329,6 @@ func _show_empty_card() -> void:
 	cooldown_icon.visible = false
 	cooldown_label.visible = false
 	priority_label.visible = false
-	effect_text_label.visible = true
-	effect_text_label.self_modulate.a = 1.0
-	effect_text_label.text = "没有绑定 CardData"
 	rune_row.visible = false
 	rune_row.modulate.a = 1.0
 
@@ -2495,9 +2360,8 @@ func _refresh_art_tint() -> void:
 func _set_card_name(display_name: String) -> void:
 	name_label.text = display_name
 	var name_font := name_label.get_theme_font("font")
-	var popup_mode := TextDisplaySettings.is_popup_mode()
 	var profile := TextDisplaySettings.get_name_profile()
-	var fitted_size := int(profile.get("size", TextDisplaySettings.NAME_FONT_SIZE if popup_mode else title_font_size))
+	var fitted_size := int(profile.get("size", TextDisplaySettings.NAME_FONT_SIZE))
 	while bool(profile.get("fit", true)) and fitted_size > title_font_min_size:
 		var text_size := name_font.get_string_size(
 			display_name,
@@ -2505,11 +2369,7 @@ func _set_card_name(display_name: String) -> void:
 			-1.0,
 			fitted_size
 		)
-		if (
-			text_size.x <= title_area_size.x
-			and (not profile.is_empty() or popup_mode or name_font.get_height(fitted_size) <= title_area_size.y)
-		):
-			break
+		if text_size.x <= title_area_size.x: break
 		fitted_size -= 1
 	name_label.add_theme_font_size_override("font_size", fitted_size)
 	_layout_name_label()
@@ -2549,11 +2409,19 @@ func _apply_art_offset() -> void:
 		floori((art_area_size.x - texture_size.x) * 0.5),
 		floori((art_area_size.y - texture_size.y) * 0.5)
 	)
-	_set_control_rect(
-		art_texture,
-		art_area_position - art_panel.position + centered_position + Vector2(card_data.get_art_offset_for_finish(_owned_card.get_art_finish_key()) if _owned_card != null else card_data.art_offset),
-		texture_size
-	)
+	var offset := card_data.get_art_offset_for_finish(_owned_card.get_art_finish_key()) if _owned_card != null else card_data.art_offset
+	var origin := art_area_position - art_panel.position + centered_position + Vector2(offset)
+	# 关于裁切窗口中心对称，原图超出窗口时仍显示同一段立绘。
+	if art_texture.flip_h:
+		origin.x = art_panel.size.x - origin.x - texture_size.x
+	_set_control_rect(art_texture, origin, texture_size)
+
+
+func set_art_mirrored(mirrored: bool) -> void:
+	if not is_node_ready() or art_texture.flip_h == mirrored:
+		return
+	art_texture.flip_h = mirrored
+	_apply_art_offset()
 
 
 func _refresh_card_frame(overframe: bool = false) -> void:
@@ -2755,11 +2623,12 @@ func _get_spell_type_region(
 ) -> Rect2:
 	var visual_column_by_rarity := [4, 3, 2, 1, 0] # I、II、III、IV、V 对应图集 I、II、III、IV、V 的反向视觉列
 	var visual_column: int = visual_column_by_rarity[rarity]
+	var icon_row := CardData.SpellType.SUMMON if spell_type == CardData.SpellType.ELEMENT else spell_type
 	return Rect2(
 		SPELL_TYPE_ATLAS_X[visual_column],
-		SPELL_TYPE_ATLAS_Y[spell_type],
+		SPELL_TYPE_ATLAS_Y[icon_row],
 		SPELL_TYPE_ATLAS_W[visual_column],
-		SPELL_TYPE_ATLAS_H[spell_type],
+		SPELL_TYPE_ATLAS_H[icon_row],
 	)
 
 
@@ -3229,8 +3098,6 @@ func _apply_pixel_layout() -> void:
 		rune_area_position - bottom_area_position,
 		rune_area_size
 	)
-	var effect_text_size := bottom_area_size - effect_text_inset * 2.0
-	_set_control_rect(effect_text_label, effect_text_inset, effect_text_size)
 
 	art_panel.z_index = 0
 	card_frame.z_index = 5
@@ -3254,7 +3121,7 @@ func _apply_pixel_layout() -> void:
 	cooldown_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	cooldown_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_apply_action_layout(CardData.ActionType.MELEE)
-	_apply_card_typography()
+	name_label.add_theme_font_override("font", TextDisplaySettings.card_name_font())
 	name_label.add_theme_color_override(
 		"font_color",
 		Color("35251c")
@@ -3266,37 +3133,6 @@ func _apply_pixel_layout() -> void:
 	_layout_name_label()
 	priority_label.add_theme_font_size_override("font_size", stats_font_size)
 	rune_row.add_theme_constant_override("separation", rune_spacing)
-
-
-func _apply_card_typography() -> void:
-	name_label.add_theme_font_override("font", TextDisplaySettings.card_name_font(CARD_TEXT_FONT))
-	effect_text_label.add_theme_font_override("font", CARD_TEXT_FONT)
-	# WORD_SMART 在没有空格的中文长句中会退回逐字断行，避免 Windows
-	# 把整句当成一个单词撑出卡框；最多显示三行。
-	effect_text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	# 文字外框不裁切，2px黑色描边可以进入四周预留的空隙；行数仍限制为3行，
-	# 避免极长描述越过卡牌底边。
-	effect_text_label.clip_text = false
-	effect_text_label.max_lines_visible = 3
-	effect_text_label.custom_minimum_size = bottom_area_size - effect_text_inset * 2.0
-	name_label.add_theme_font_size_override("font_size", title_font_size)
-	effect_text_label.add_theme_font_size_override("font_size", effect_font_size)
-	effect_text_label.add_theme_color_override(
-		"font_color",
-		effect_text_color
-	)
-	effect_text_label.add_theme_color_override(
-		"font_outline_color",
-		effect_text_outline_color
-	)
-	effect_text_label.add_theme_constant_override(
-		"outline_size",
-		effect_text_outline_size
-	)
-	effect_text_label.add_theme_constant_override(
-		"line_spacing",
-		effect_line_spacing
-	)
 
 
 func _apply_action_layout(action_type: CardData.ActionType) -> void:
@@ -3487,15 +3323,9 @@ func _ignore_mouse_on_children(node: Node) -> void:
 
 func _refresh_new_card_dot() -> void:
 	if not is_instance_valid(_new_card_dot):
-		var dot := Panel.new()
+		var dot := make_new_content_dot()
 		dot.position = Vector2(91, 3) # 新卡绿点位于卡牌右上角
-		dot.size = Vector2(5, 5) # 绿点像素尺寸
-		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		dot.z_index = 90 # 绿点显示在卡框之上
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color("52e879") # 新获得卡牌的绿色标识
-		style.set_corner_radius_all(3) # 绿点圆角半径
-		dot.add_theme_stylebox_override("panel", style)
 		dot.hide()
 		add_child(dot)
 		_new_card_dot = dot
@@ -3506,10 +3336,26 @@ func _refresh_new_card_dot() -> void:
 func _sync_new_card_dot_breath() -> void:
 	if is_instance_valid(_new_card_dot_breath): _new_card_dot_breath.kill()
 	if not _new_card_dot.is_visible_in_tree(): return
-	_new_card_dot.modulate.a = 1.0
-	_new_card_dot_breath = _new_card_dot.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_new_card_dot_breath.tween_property(_new_card_dot, "modulate:a", NEW_DOT_MIN_ALPHA, NEW_DOT_PERIOD * 0.5)
-	_new_card_dot_breath.tween_property(_new_card_dot, "modulate:a", 1.0, NEW_DOT_PERIOD * 0.5)
+	_new_card_dot_breath = start_new_content_dot_breath(_new_card_dot)
+
+
+static func make_new_content_dot() -> Panel:
+	var dot := Panel.new()
+	dot.size = Vector2(5, 5) # 绿点像素尺寸
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("52e879") # 新获内容的绿色标识
+	style.set_corner_radius_all(3) # 绿点圆角半径
+	dot.add_theme_stylebox_override("panel", style)
+	return dot
+
+
+static func start_new_content_dot_breath(dot: Control) -> Tween:
+	dot.modulate.a = 1.0
+	var breath := dot.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	breath.tween_property(dot, "modulate:a", NEW_DOT_MIN_ALPHA, NEW_DOT_PERIOD * 0.5)
+	breath.tween_property(dot, "modulate:a", 1.0, NEW_DOT_PERIOD * 0.5)
+	return breath
 
 
 func get_displayed_stat_texts() -> Array[String]:
@@ -3518,7 +3364,6 @@ func get_displayed_stat_texts() -> Array[String]:
 
 func set_effect_row(row: StringName) -> void:
 	_effect_row = row
-	refresh_effect_text()
 
 
 func get_effect_row() -> StringName:
@@ -3532,26 +3377,9 @@ func get_effect_row() -> StringName:
 	return _effect_row
 
 
-func refresh_effect_text() -> void:
-	if is_node_ready() and card_data != null:
-		var text := format_gold_symbols(_get_instance_effect_text())
-		if effect_text_label.text != text: effect_text_label.text = text
-
-
-func apply_text_display_mode() -> void:
-	if not is_node_ready(): return
-	_cancel_hover_effect_display(true)
-	_apply_card_typography()
-	_refresh()
-	var surface := get_viewport().get_parent()
-	if surface != null and surface.has_method("refresh_text_resolution"):
-		surface.refresh_text_resolution()
-	if _mouse_hovered: _schedule_hover_effect_display()
-
-
 func apply_card_name_typography() -> void:
 	if not is_node_ready(): return
-	name_label.add_theme_font_override("font", TextDisplaySettings.card_name_font(CARD_TEXT_FONT))
+	name_label.add_theme_font_override("font", TextDisplaySettings.card_name_font())
 	_set_card_name(card_data.display_name if card_data != null else name_label.text)
 
 
@@ -3562,14 +3390,11 @@ func get_effect_popup_text() -> String:
 func can_show_effect_popup() -> bool:
 	return card_data != null
 
-func prefers_effect_popup() -> bool:
-	return TextDisplaySettings.is_popup_mode() or has_meta("inspection_hover_owner")
-
 func get_effect_popup_title() -> String:
 	return card_data.display_name if card_data != null else ""
 
 func show_effect_popup(anchor_control: Control = null) -> void:
-	if prefers_effect_popup() and can_show_effect_popup():
+	if can_show_effect_popup():
 		EffectPopup.shared(get_tree()).show_card(self, anchor_control)
 
 

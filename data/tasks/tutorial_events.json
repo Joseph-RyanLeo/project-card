@@ -10,6 +10,39 @@
     "reward": "tutorial_smith",
     "cost": 0
   },
+  "spell_fortuna": {
+    "path_id": "supply_first_fortuna",
+    "kind": "free_event",
+    "tutorial": true,
+    "task": "supply_first",
+    "first_day": 2,
+    "last_day": 2,
+    "name": "福尔图纳的馈赠",
+    "art": "res://assets/card_ui/status/emblems/金币袋.png",
+    "hint": "路旁有一个补给袋。",
+    "reward": "story",
+    "description": "路旁有一个补给袋，袋口露出了一角卡包。",
+    "supply": {
+      "kind": "card_pack",
+      "name": "灰烬证册 · 法术教学包",
+      "pack_id": "ash_ledger",
+      "size": "small",
+      "cards": ["musketeer", "town_priest", "return_to_battlefield"]
+    },
+    "options": [
+      {
+        "label": "捡起来打开",
+        "condition": "-",
+        "cost": 0,
+        "outcomes": [
+          {
+            "text": "袋子里有一包保存完好的卡牌。",
+            "effect_text": "获得1个灰烬证册卡包"
+          }
+        ]
+      }
+    ]
+  },
   "fortuna": {
     "path_id": "tutorial_fortuna",
     "kind": "free_event",

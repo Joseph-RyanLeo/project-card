@@ -482,6 +482,9 @@ func _test_card_art_tuner_preview() -> void:
 	var use_3d_check := tuner.get_node("%Use3DCheck") as CheckButton
 	var use_flash_check := tuner.get_node("%UseFlashCheck") as CheckButton
 	var flash_type_selector := tuner.get_node("%FlashTypeSelector") as OptionButton
+	var finish_selector := tuner.get_node("%FinishSelector") as OptionButton
+	finish_selector.select(CardFinishPreview.Finish.FOIL)
+	finish_selector.item_selected.emit(CardFinishPreview.Finish.FOIL)
 	_expect(
 		preview_material != null
 		and preview_material.shader.resource_path
@@ -1380,12 +1383,9 @@ func _test_phase_click_and_button_regressions() -> void:
 	var right_click := InputEventMouseButton.new()
 	right_click.button_index = MOUSE_BUTTON_RIGHT
 	right_click.pressed = true
-	var previous_effect_state: bool = second_collection_card_view.showing_effect
 	second_collection_card_view._gui_input(right_click)
-	_expect(
-		second_collection_card_view.showing_effect != previous_effect_state,
-		"右键仍可切换符文/效果显示"
-	)
+	_expect(is_instance_valid(main._inspection_overlay), "右键进入卡牌检视")
+	main._close_card_inspection(true)
 
 	_expect(
 		main._transfer_card(_collection_drag(original_cards[0]), &"board", front_row, 0),

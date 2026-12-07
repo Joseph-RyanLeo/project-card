@@ -26,20 +26,25 @@ func compare(a: Image, b: Image, card: CardView, surface: InspectionCardSurface)
 	var result := {"role": 0, "role_changed": 0, "background": 0, "frame": 0, "title": 0}
 	var art: Image = card.art_texture.texture.get_image()
 	var frame: Image = card.card_frame.texture.get_image()
+	var frame_rect := card.card_frame.get_rect()
+	var nameplate_rect := card.card_name_frame.get_rect() if card.card_name_frame.visible else Rect2()
 	for y: int in range(2, a.get_height() - 2, 4):
 		for x: int in range(2, a.get_width() - 2, 4):
 			var point := Vector2(x, y) / surface.render_scale - card.position
 			var color_delta := a.get_pixel(x, y) - b.get_pixel(x, y)
 			var changed := absf(color_delta.r) + absf(color_delta.g) + absf(color_delta.b) > 0.003
-			if Rect2(card.art_area_position, card.art_area_size).has_point(point):
+			var frame_alpha := 0.0
+			if frame_rect.has_point(point):
+				var frame_pixel := (point - frame_rect.position) / frame_rect.size * Vector2(frame.get_size())
+				frame_alpha = frame.get_pixelv(Vector2i(frame_pixel)).a
+			if card.art_panel.get_rect().has_point(point) and not nameplate_rect.has_point(point):
 				var art_point := Vector2i(point - card.art_panel.position - card.art_texture.position)
 				var alpha := art.get_pixelv(art_point).a if Rect2i(Vector2i.ZERO, art.get_size()).has_point(art_point) else 0.0
-				var frame_alpha := frame.get_pixelv(Vector2i(point)).a
 				if alpha > 0.99 and frame_alpha < 0.01:
 					result.role += 1
 					if changed: result.role_changed += 1
 				elif alpha < 0.01 and frame_alpha < 0.01 and changed: result.background += 1
-			if Rect2(1, 30, 2, 60).has_point(point) and changed: result.frame += 1
+			if frame_alpha > 0.99 and not nameplate_rect.has_point(point) and changed: result.frame += 1
 			if Rect2(card.title_area_position + Vector2(10, 2), card.title_area_size - Vector2(20, 4)).has_point(point) and changed: result.title += 1
 	return result
 

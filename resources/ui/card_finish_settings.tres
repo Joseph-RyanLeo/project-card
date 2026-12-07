@@ -1,6 +1,7 @@
 [gd_resource type="Resource" format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/card_finish_settings.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/card_ui/starsand_background_pattern_4x.png" id="2_starsand_4x"]
 
 [resource]
 script = ExtResource("1")
@@ -12,3 +13,9 @@ fractured_density = 8.0
 frosted_strength = 1.0
 frosted_density = 240.0
 frosted_shadow_visibility = 0.0
+starsand_core_coverage = 0.8
+starsand_band_core = 0.085
+starsand_band_feather = 0.405
+starsand_density = 1.0
+starsand_detail = 0.8500000000000001
+starsand_background_pattern_4x = ExtResource("2_starsand_4x")

@@ -25,6 +25,6 @@ background_overframe_offsets = Dictionary[int, Vector2i]({
 })
 art_texture = ExtResource("2_art")
 art_offset = Vector2i(-8, -5)
-effect_text = "均衡。前排时，数值+1。后排时，热诚+2。"
-front_effect_text = "均衡。前排时，数值+1。"
+effect_text = "均衡。前排时，攻击力+1。后排时，热诚+2。"
+front_effect_text = "均衡。前排时，攻击力+1。"
 back_effect_text = "均衡。后排时，热诚+2。"

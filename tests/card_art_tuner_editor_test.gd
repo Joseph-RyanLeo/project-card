@@ -44,6 +44,7 @@ func _run() -> void:
 	root.add_child(tuner)
 	await process_frame
 	await process_frame
+	check(tuner.finish_selector.get_selected_id() == CardFinishPreview.Finish.PLAIN, "打开调整器默认编辑关卡使用的普通卡取景")
 	for group: StringName in CardPackRegistry.CARD_GROUP_NAMES:
 		select_pack(group)
 		check(tuner.pack_selector.get_item_text(tuner.pack_selector.selected) == CardPackRegistry.CARD_GROUP_NAMES[group]
@@ -99,6 +100,7 @@ func _run() -> void:
 	fixture.cooldown_seconds = 6
 	fixture.content_effect = &"kept_effect"
 	fixture.keywords = [&"kept_keyword"]
+	fixture.art_texture = (load("res://resources/cards/militia.tres") as CardData).art_texture
 	check(ResourceSaver.save(fixture, FIXTURE_PATH) == OK, "保存独立编辑夹具")
 	tuner.card_data = load(FIXTURE_PATH)
 	var source := tuner.card_data
@@ -136,6 +138,7 @@ func _run() -> void:
 	tuner.value_spin_box.value = 7
 	tuner.health_spin_box.value = 12
 	tuner.armor_spin_box.value = 9
+	select_finish(CardFinishPreview.Finish.FOIL)
 	tuner.preview_art_offset = Vector2i(2, -3)
 	await process_frame
 	check(tuner.preview_card.card_data.display_name == "新的名称" and tuner.preview_card.card_data.base_value == 7 and tuner.preview_card.card_data.max_health == 12 and tuner.preview_card.card_data.armor == 9, "控件实时更新卡面草稿")
@@ -154,7 +157,7 @@ func _run() -> void:
 	check(tuner.preview_art_offset == Vector2i(1, -3), "无输入框焦点时方向键微调")
 	tuner.save_button.pressed.emit()
 	var persisted := ResourceLoader.load(FIXTURE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as CardData
-	check(persisted.display_name == "新的名称" and persisted.base_value == 7 and persisted.max_health == 12 and persisted.armor == 9 and persisted.get_art_offset_for_finish(&"foil") == Vector2i(1, -3) and persisted.art_offset == Vector2i.ZERO, "显式保存后磁盘读回五字段")
+	check(persisted.display_name == "新的名称" and persisted.base_value == 7 and persisted.max_health == 12 and persisted.armor == 9 and persisted.get_art_offset_for_finish(&"foil") == Vector2i(1, -3) and persisted.art_offset == Vector2i(1, -3), "从闪卡预览保存后磁盘读回非超框共用取景")
 	check(persisted.background_style == alley and persisted.get_background_offset(alley) == Vector2i(7, -5) and persisted.get_background_offset(plaza) == Vector2i(0, 4) and persisted.get_background_offset(original) == Vector2i(2, 0), "选中的背景和三组位置可从磁盘读回")
 	check(persisted.get_background_offset(plaza, true) == Vector2i(0, -4), "随从超框背景位置独立保存")
 	check(persisted.id == &"tuner_edit_fixture" and persisted.cooldown_seconds == 6 and persisted.content_effect == &"kept_effect" and persisted.keywords == [&"kept_keyword"], "保存保留稳定ID冷却效果与关键词")
@@ -182,7 +185,7 @@ func _run() -> void:
 	await process_frame
 	check(tuner.preview_card.card_data.equipment_action_delta == -2 and tuner.preview_card.card_data.equipment_health_delta == -3 and tuner.preview_card.card_data.equipment_armor_delta == 11, "装备编辑正确的修正字段")
 	check(equipment.equipment_action_delta == 1 and equipment.equipment_health_delta == 0 and equipment.equipment_armor_delta == 0, "装备预览不污染原资源")
-	check(tuner.value_title.text == "数值修正" and tuner.health_title.text == "生命修正", "装备字段标签明确")
+	check(tuner.value_title.text == "攻击力修正" and tuner.health_title.text == "生命修正", "装备字段标签明确")
 	await test_shared_overframe_background()
 	await test_main_save_refresh(source)
 	tuner.queue_free()
@@ -218,47 +221,52 @@ func test_shared_overframe_background() -> void:
 func test_finish_offsets(source: CardData) -> void:
 	var disk_before := FileAccess.get_file_as_bytes(FIXTURE_PATH)
 	var base := source.art_offset
+	var overframe_before := source.get_art_offset_for_finish(&"overframe")
 	select_finish(CardFinishPreview.Finish.OVERFRAME)
-	check(tuner.preview_art_offset == base, "旧资源未配置的工艺继承原取景")
+	check(tuner.preview_art_offset == overframe_before, "首次调整共用取景时保留超框原位置")
 	tuner.preview_art_offset = Vector2i(7, -9)
 	await process_frame
-	check(source.get_art_offset_for_finish(&"overframe") == base and FileAccess.get_file_as_bytes(FIXTURE_PATH) == disk_before, "特殊取景草稿不污染原资源字典或磁盘")
+	check(source.get_art_offset_for_finish(&"overframe") == overframe_before and FileAccess.get_file_as_bytes(FIXTURE_PATH) == disk_before, "超框取景草稿不污染原资源字典或磁盘")
 	select_finish(CardFinishPreview.Finish.FOIL)
-	check(tuner.preview_art_offset == Vector2i(1, -3), "切回闪卡恢复自己的取景")
+	check(tuner.preview_art_offset == base, "切回闪卡读取非超框共用取景")
 	tuner.preview_art_offset = Vector2i(2, 4)
+	for finish: int in CardFinishPreview.LABELS.size():
+		if finish == CardFinishPreview.Finish.OVERFRAME: continue
+		select_finish(finish)
+		check(tuner.preview_art_offset == Vector2i(2, 4), "非超框工艺 %d 共用本卡当前草稿" % finish)
 	select_finish(CardFinishPreview.Finish.PLAIN)
 	tuner.preview_art_offset = Vector2i(-2, 8)
 	select_finish(CardFinishPreview.Finish.OVERFRAME)
 	check(tuner.preview_art_offset == Vector2i(7, -9), "普通卡取景修改不带动超框卡")
 	tuner.save_button.pressed.emit()
 	var persisted := ResourceLoader.load(FIXTURE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as CardData
-	check(persisted.art_offset == Vector2i(-2, 8) and persisted.get_art_offset_for_finish(&"foil") == Vector2i(2, 4) and persisted.get_art_offset_for_finish(&"overframe") == Vector2i(7, -9), "普通卡、闪卡、超框卡分别写入真实资源")
-	for key: StringName in [&"holographic", &"embossed", &"fractured"]:
-		check(persisted.get_art_offset_for_finish(key) == base, "未调整的工艺保留原坐标：" + String(key))
+	check(persisted.art_offset == Vector2i(-2, 8) and persisted.art_finish_offsets == {&"overframe": Vector2i(7, -9)}, "磁盘只保存共用取景和超框取景")
+	for key: StringName in [&"foil", &"holographic", &"embossed", &"fractured", &"frosted", &"fingerprint"]:
+		check(persisted.get_art_offset_for_finish(key) == Vector2i(-2, 8), "从磁盘加载的非超框外观沿用共用坐标：" + String(key))
 	tuner.card_data = load("res://resources/cards/militia.tres")
 	tuner.card_data = source
 	tuner.reload_button.pressed.emit()
 	check(tuner.preview_art_offset == Vector2i(7, -9), "切卡和重新载入后，超框坐标恢复")
-	# 外部修改其他工艺后，只保存当前改动不能覆盖它。
-	persisted.set_art_offset_for_finish(&"holographic", Vector2i(31, 42))
+	# 外部调整超框后，保存非超框草稿应保留磁盘上的超框坐标。
+	persisted.set_art_offset_for_finish(&"overframe", Vector2i(31, 42))
 	ResourceSaver.save(persisted, FIXTURE_PATH)
 	select_finish(CardFinishPreview.Finish.FOIL)
 	tuner.preview_art_offset = Vector2i(-6, 3)
 	tuner.save_button.pressed.emit()
 	persisted = ResourceLoader.load(FIXTURE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as CardData
-	check(persisted.get_art_offset_for_finish(&"foil") == Vector2i(-6, 3) and persisted.get_art_offset_for_finish(&"holographic") == Vector2i(31, 42), "按工艺合并位置，保留磁盘上其他工艺的新坐标")
+	check(persisted.get_art_offset_for_finish(&"foil") == Vector2i(-6, 3) and persisted.get_art_offset_for_finish(&"overframe") == Vector2i(31, 42), "保存非超框时保留磁盘上独立修改的超框坐标")
 	select_finish(CardFinishPreview.Finish.OVERFRAME)
 	tuner.preview_art_offset = Vector2i(12, 13)
 	tuner.save_all_finishes_button.pressed.emit()
 	persisted = ResourceLoader.load(FIXTURE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as CardData
-	for key: StringName in CardData.ART_FINISH_KEYS:
-		check(persisted.get_art_offset_for_finish(key) == Vector2i(12, 13), "批量按钮将当前坐标写到全部工艺：" + String(key))
+	for key: StringName in CardData.ART_OFFSET_KEYS:
+		check(persisted.get_art_offset_for_finish(key) == Vector2i(12, 13), "批量按钮将当前坐标写到两类取景：" + String(key))
 	check(not tuner._has_unsaved_changes(source), "批量保存后清除脏标记")
 	select_finish(CardFinishPreview.Finish.PLAIN)
 	tuner.preview_art_offset = Vector2i(-11, -12)
 	tuner.save_button.pressed.emit()
 	persisted = ResourceLoader.load(FIXTURE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as CardData
-	check(persisted.art_offset == Vector2i(-11, -12) and persisted.get_art_offset_for_finish(&"overframe") == Vector2i(12, 13) and persisted.get_art_offset_for_finish(&"foil") == Vector2i(12, 13), "批量保存后仍可独立修改普通卡，其余工艺不变")
+	check(persisted.art_offset == Vector2i(-11, -12) and persisted.get_art_offset_for_finish(&"overframe") == Vector2i(12, 13) and persisted.get_art_offset_for_finish(&"foil") == Vector2i(-11, -12), "统一后仍可调整共用取景并保留超框位置")
 
 
 
@@ -271,12 +279,18 @@ func test_main_save_refresh(source: CardData) -> void:
 	await process_frame
 	var owned: OwnedCard = main.owned_card_collection.create_card(source)
 	main.front_row.add_squad(SquadData.from_owned_card(owned), 0)
+	var duplicate: OwnedCard = main.owned_card_collection.create_card(source)
+	var second_slot: BoardSlot = main.front_row.add_squad(SquadData.from_owned_card(duplicate), 1)
+	var second_card := second_slot.get_primary_card_view()
+	var art_origin := second_card.art_texture.position
+	var previous_offset := source.art_offset
 	main._refresh_preparation_effect_preview()
 	display.open_card_art_tuner()
 	var embedded: CardArtTuner = display._card_art_tuner
 	embedded.card_data = source
 	enter_text(embedded.name_input, "主场景新名称")
 	embedded.value_spin_box.value = 9
+	embedded.preview_art_offset = Vector2i(48, -23)
 	embedded.save_button.pressed.emit()
 	await process_frame
 	var matched := false
@@ -284,6 +298,9 @@ func test_main_save_refresh(source: CardData) -> void:
 		if main.is_ancestor_of(view) and view.get_owned_card() == owned:
 			matched = matched or view.card_data.display_name == "主场景新名称"
 	check(matched, "显示壳保存信号刷新真实主场景卡面")
+	check(second_card.card_data != source and second_card.card_data.art_offset == Vector2i(48, -23)
+		and second_card.art_texture.position == art_origin + Vector2(source.art_offset - previous_offset),
+		"普通卡取景保存后已部署的同名定义副本和实际立绘一起刷新")
 	var found := false
 	for state: BattleSquadState in main.battle_controller.player_states:
 		if state.get_action_source().id == source.id: found = state.get_display_action_value() == 9

@@ -68,6 +68,7 @@ var _rt_screen: Control
 var _rt_pressed_at := 0
 var _rt_can_charge := false
 var _rt_last_vibration := -RT_VIBRATION_UPDATE_MS
+var _held_shop_offer: ShopOfferView
 
 
 func setup(game_viewport: SubViewport, get_gameplay_screen: Callable, get_menu: Callable) -> void:
@@ -164,6 +165,8 @@ func _process(delta: float) -> void:
 		if menu != null: _clear_inspection_point()
 		_sync_focus(screen, menu)
 		if _stick_step(direction): _move_focus(screen, menu, _stick_nav)
+	if is_instance_valid(_held_shop_offer) and (_held_shop_offer != _focus_item or menu != null or popup_open or _has_free_movement(screen)):
+		_cancel_shop_offer_hold()
 	_update_focus_visual(popup_open or (menu == null and _has_free_movement(screen)), screen, right)
 
 
@@ -280,6 +283,8 @@ func _close_toolbox() -> void:
 
 func _dispatch_button(button: JoyButton, pressed: bool) -> void:
 	if not _active or not _window.has_focus(): return
+	if is_instance_valid(_held_shop_offer) and (not pressed and button == JOY_BUTTON_A or pressed and button != JOY_BUTTON_A):
+		_cancel_shop_offer_hold()
 	var screen := _get_gameplay_screen.call() as Control
 	var menu := _get_menu.call() as Control
 	if button == JOY_BUTTON_A and not pressed and _scrape_pressed:
@@ -811,6 +816,10 @@ func _activate_focus(screen: Control) -> void:
 					break
 		return
 	var target := _focus_item
+	if target is ShopOfferView and target.requires_purchase_hold():
+		_held_shop_offer = target
+		target.begin_purchase()
+		return
 	if is_instance_valid(screen) and target == screen.start_battle_button:
 		target.activate_with_press()
 		return
@@ -819,6 +828,11 @@ func _activate_focus(screen: Control) -> void:
 	if is_instance_valid(screen) and (not screen._click_carry_data.is_empty() or _is_indicator_carrying(screen)):
 		screen.gamepad_carry_position = _pointer
 		_action_screen = screen
+
+
+func _cancel_shop_offer_hold() -> void:
+	if is_instance_valid(_held_shop_offer): _held_shop_offer.cancel_purchase()
+	_held_shop_offer = null
 
 
 func _click_control(target: Control, button: MouseButton) -> void:
@@ -878,6 +892,7 @@ func _exit_tree() -> void:
 func _cancel_gamepad_actions() -> void:
 	if not _active: return
 	_active = false
+	_cancel_shop_offer_hold()
 	_cancel_right_trigger()
 	_rt_down = false
 	_lt_down = false

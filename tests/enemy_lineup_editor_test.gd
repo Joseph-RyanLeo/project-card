@@ -3,6 +3,7 @@ extends SceneTree
 const Catalog = preload("res://scripts/flow/enemy_lineup_catalog.gd")
 const Metrics = preload("res://scripts/tools/enemy_lineup_metrics.gd")
 const LineupEditor = preload("res://scripts/tools/enemy_lineup_editor.gd")
+const DisplayScene = preload("res://scenes/GameDisplay.tscn")
 const LabScene = preload("res://scenes/tools/BattleLab.tscn")
 const MainScene = preload("res://scenes/Main.tscn")
 const Builder = preload("res://scripts/flow/enemy_encounter_builder.gd")
@@ -23,6 +24,7 @@ func _run() -> void:
 	for path: String in [DRAFT, EXPORT, SAVE, SAVE + ".bak"]: DirAccess.remove_absolute(path)
 	root.size = Vector2i(1280, 720)
 	var levels := await _editor_workflow()
+	await _test_lineup_trial_playback()
 	await _real_encounter(levels)
 	for path: String in [DRAFT, EXPORT, SAVE, SAVE + ".bak"]: DirAccess.remove_absolute(path)
 	print("阵容调试专项：%d 项，%d 失败" % [assertions, failures])
@@ -106,7 +108,7 @@ func _editor_workflow() -> Dictionary:
 	table._close_toolbox_inspection(false)
 	var member: OwnedCard = variants.front()
 	var drops := {"kind": &"card", "source_type": &"collection", "card_data": member.card_data, "owned_card": member}
-	check(table._transfer_card(drops, &"board", table.front_row, 0), "用正式收藏到前排的摆放入口布置新小队")
+	check(table._transfer_card(drops, &"board", table.enemy_front_row, 0), "用正式收藏到前排的摆放入口布置新小队")
 	check(workspace._palette.any(func(owned: OwnedCard) -> bool: return owned != member and owned.card_data == member.card_data and owned.resolved_action_type == member.resolved_action_type), "用掉模板后补发同行动的无限副本")
 	var spell := _first_template(workspace, &"side_by_side")
 	check(table._on_spell_preparation_drop_requested({"owned_card": spell}, 0), "用正式法术栏入口加入法术")
@@ -119,15 +121,15 @@ func _editor_workflow() -> Dictionary:
 	await _check_resources(workspace, table)
 	var emblem := {"instance_id": "test_authored_fire", "emblem_id": "火贴纸", "element": 0, "temporary": false, "element_sticker": true}
 	member.set_rune_sticker(0, emblem)
-	var slot: BoardSlot = table.front_row.get_squads().front()
-	var returned := {"kind": &"card", "source_type": &"board", "source_row": table.front_row, "source_slot": slot, "card_data": slot.get_squad_data().get_action_source()}
+	var slot: BoardSlot = table.enemy_front_row.get_squads().front()
+	var returned := {"kind": &"card", "source_type": &"board", "source_row": table.enemy_front_row, "source_slot": slot, "card_data": slot.get_squad_data().get_action_source()}
 	table.collection_drop_zone.commit_card_drop(collection_point, returned)
 	check(_removed_from_editor(workspace, member) and not table.recently_returned_owned_cards.has(member), "随从拖回收藏后移除实例，蓝签不记录回收")
 	var replacement: Array = workspace._palette.filter(func(owned: OwnedCard) -> bool: return owned.card_data == member.card_data and owned.resolved_action_type == member.resolved_action_type)
 	check(replacement.size() == 1 and replacement[0].rune_stickers[0].is_empty(), "同行动模板只保留一张，卡面保持空白")
 	member = replacement[0]
 	drops["owned_card"] = member
-	check(table._transfer_card(drops, &"board", table.front_row, 0), "移除随从后仍可重新从模板取用")
+	check(table._transfer_card(drops, &"board", table.enemy_front_row, 0), "移除随从后仍可重新从模板取用")
 	member.set_rune_sticker(0, emblem)
 	member.set_rune_sticker(1, emblem.merged({"instance_id": "test_authored_chaos", "emblem_id": "混沌贴纸"}, true))
 	await create_timer(0.2).timeout
@@ -142,8 +144,8 @@ func _editor_workflow() -> Dictionary:
 	authored_member = editor._prepare(editor._working).formation[0].squad_data.get_action_source_instance()
 	check(member.rune_stickers[1].element == authored_member.resolved_runes[1] and editor._undo.size() == undo_steps, "改种子更新混沌卡面和试打，且不产生布置撤销步骤")
 	var authored := editor._working.visual.duplicate(true) as Dictionary
-	slot = table.front_row.get_squads().front()
-	var squad_drag := {"kind": &"squad", "source_type": &"board", "source_row": table.front_row, "source_slot": slot, "squad_data": slot.get_squad_data()}
+	slot = table.enemy_front_row.get_squads().front()
+	var squad_drag := {"kind": &"squad", "source_type": &"board", "source_row": table.enemy_front_row, "source_slot": slot, "squad_data": slot.get_squad_data()}
 	table.collection_drop_zone.commit_card_drop(collection_point, squad_drag)
 	check(_removed_from_editor(workspace, member), "整个小队拖回收藏也直接移除")
 	editor._undo_table()
@@ -164,16 +166,214 @@ func _editor_workflow() -> Dictionary:
 	check(editor.lineup_picker.item_count == 5, "从已保存的草稿恢复五套阵容")
 	editor.lineup_picker.select(3)
 	editor.lineup_picker.item_selected.emit(3)
+	var book := table.get_node("%BookPanel") as Control
+	var book_y := book.global_position.y
+	check(table.enemy_back_row.is_visible_in_tree() and not table.front_row.is_visible_in_tree()
+		and book_y > 360 and editor._switch_button.visible, "默认视图上方显示敌方战场，下方固定收藏")
+	var tab := InputEventKey.new()
+	tab.keycode = KEY_TAB
+	tab.pressed = true
+	root.push_input(tab)
+	await process_frame
+	check(workspace.player_view and editor._start_button.visible, "Tab 进入我方布阵并显示开始战斗")
+	await create_timer(0.18).timeout
+	check(is_equal_approx(book.global_position.y, book_y), "滑动途中收藏保持在同一屏幕位置")
+	await create_timer(0.35).timeout
+	check(table.front_row.is_visible_in_tree() and not table.enemy_front_row.is_visible_in_tree()
+		and table._find_board_row_at(table.front_row.placement_overlay.global_position + Vector2(30, 30)) == table.front_row,
+		"滑动结束后只有我方战场可点击和摆放")
+	check(not editor._start_trial(false), "空我方阵容无法开始试打")
+	editor._switch_button.pressed.emit()
+	check(workspace.editing_enemy() and not editor._start_button.visible, "切换按钮返回敌方编辑")
 	editor._request_trial()
-	var original := lab.battle_controller.enemy_states[0].get_action_source().id if not lab.battle_controller.enemy_states.is_empty() else &""
-	check(not editor.visible and original != &"" and lab.battle_controller._enemy_prepared_spell_instances.size() == 1 and lab.battle_controller.enemy_resource_states.size() == 2, "试打将正式随从、法术和手摆资源交给同一战斗控制器")
-	lab._start_battle()
-	check(not lab.battle_controller.enemy_states.is_empty() and lab.battle_controller.enemy_states[0].get_action_source().id == original, "重置同种子复用所选命名阵容")
-	editor.show()
+	await create_timer(0.5).timeout
+	var enemy_draft: Dictionary = workspace.capture_visual()
+	var ally := _first_template(workspace, &"ember_squire")
+	table._on_search_text_changed(ally.card_data.display_name)
+	await process_frame
+	var ally_view: CardView = table._find_collection_slot_for_owned_card(ally).get_child(0)
+	var card_point := ally_view.get_global_rect().get_center()
+	var field_panel: Control = table.front_row.placement_overlay
+	var deploy_point := field_panel.get_global_rect().get_center()
+	_pointer_motion(card_point, card_point, false)
+	_pointer_button(card_point, true)
+	_pointer_motion(card_point, card_point + Vector2(20, 0), true)
+	_pointer_motion(card_point + Vector2(20, 0), deploy_point, true)
+	await process_frame
+	_pointer_button(deploy_point, false)
+	check(table.front_row.get_squad_count() == 1 and workspace.capture_visual() == enemy_draft,
+		"鼠标从收藏拖入我方试打角色，敌方草稿保持一致")
+	table.clear_search()
+	await create_timer(0.45).timeout
+	await _capture_screen("trial-formation")
+	editor._start_button.pressed.emit()
+	var controller: BattleController = table.battle_controller
+	var original := controller.enemy_states[0].get_action_source().id if not controller.enemy_states.is_empty() else &""
+	check(editor.visible and not lab._lab_interface.visible and original != &"" and controller.player_states.size() == 1
+		and controller._enemy_prepared_spell_instances.size() == 1 and controller.enemy_resource_states.size() == 2,
+		"原桌开战并加载双方随从、敌方法术和手摆资源")
+	check(table.front_row.is_visible_in_tree() and table.enemy_front_row.is_visible_in_tree() and not book.is_visible_in_tree(),
+		"开战显示木桌上的双方战场")
+	check(controller.battle_resource_board.disabled_by_side.enemy.size() == 4 and controller.battle_resource_board.deployments.enemy.size() == 2,
+		"战斗资源棋盘保留手摆资源形状、格位和占位")
+	await create_timer(0.7).timeout
+	await _capture_screen("trial-fight")
+	table._on_battle_pause_button_pressed()
+	check(paused and editor._return_button.can_process(), "暂停时仍可返回布阵")
+	editor._return_button.pressed.emit()
+	check(workspace.player_view and table.front_row.get_squad_count() == 1 and workspace.capture_visual() == enemy_draft,
+		"返回布阵恢复双方开战前阵容")
+	check(editor._start_trial(false) and not controller.enemy_states.is_empty()
+		and controller.enemy_states[0].get_action_source().id == original, "在桌上重开复用同种子与所选命名阵容")
+	editor._return_button.pressed.emit()
+	editor._switch_button.pressed.emit()
+	await create_timer(0.5).timeout
 	await _capture_screen("desk")
 	lab.free()
 	await process_frame
 	return exported.get("levels", {})
+
+
+func _test_lineup_trial_playback() -> void:
+	var shell: Control = DisplayScene.instantiate()
+	var main: Control = shell.get_node("RenderContainer/InternalViewport/DesignCanvas/Main")
+	main.short_maze_enabled = false
+	root.add_child(shell)
+	await process_frame
+	shell.open_battle_lab(main)
+	var lab: BattleLab = shell._battle_lab
+	lab._open_lineup_editor()
+	var editor: EnemyLineupEditor = lab._lineup_editor
+	editor._drafts.clear()
+	editor._sessions.clear()
+	editor._select_level(0)
+	await _click_in_display(shell, editor._switch_button)
+	await create_timer(0.5).timeout
+	var table: Control = editor.workspace.table
+	var ally: OwnedCard
+	for owned: OwnedCard in editor.workspace._palette:
+		if owned.card_data.id == &"ember_squire":
+			ally = owned
+			break
+	ally.apply_permanent_growth(OwnedCard.STAT_MAX_HEALTH, 300)
+	table._transfer_card({"kind": &"card", "source_type": &"collection", "owned_card": ally, "card_data": ally.card_data}, &"board", table.front_row, 0)
+	await _click_in_display(shell, editor._start_button)
+	await create_timer(0.3).timeout
+	var controller: BattleController = table.battle_controller
+	check(controller.elapsed_seconds > 0.0, "显示壳内同桌试打正常推进")
+	var bar: Control = table.battle_speed_bar
+	await _click_in_display(shell, bar.buttons[0])
+	var frozen := controller.elapsed_seconds
+	await create_timer(0.30).timeout
+	check(paused and bar.selected_slot == 0 and controller.elapsed_seconds == frozen,
+		"同桌试打点击暂停会冻结实际战斗时间")
+	await _click_in_display(shell, bar.buttons[0])
+	await create_timer(0.1).timeout
+	check(not paused and controller.elapsed_seconds > frozen, "同桌试打再次点击暂停档继续")
+	await _press_trial_key(KEY_SPACE)
+	frozen = controller.elapsed_seconds
+	await create_timer(0.15).timeout
+	check(paused and controller.elapsed_seconds == frozen, "同桌试打按空格会冻结实际战斗时间")
+	await _press_trial_key(KEY_SPACE)
+	check(not paused and bar.selected_slot == 1, "同桌试打暂停时按空格恢复原速")
+	await _press_trial_key(KEY_SPACE)
+	await _press_trial_key(KEY_2)
+	check(not paused and controller.battle_speed_multiplier == 2.0, "同桌试打数字键按指定倍速继续")
+	await _click_in_display(shell, bar.buttons[0])
+	var slot: BoardSlot = table.front_row.get_squads().front()
+	await _click_in_display(shell, slot.get_primary_card_view(), MOUSE_BUTTON_RIGHT)
+	check(paused and is_instance_valid(table._inspection_overlay), "同桌试打暂停时仍可右键检视战场卡牌")
+	await _press_trial_key(KEY_ESCAPE)
+	await create_timer(0.45).timeout
+	check(paused and not is_instance_valid(table._inspection_overlay), "试打退出检视后保留手动暂停")
+	for state: BattleSquadState in controller.get_living_states(BattleSquadState.Side.PLAYER) + controller.get_living_states(BattleSquadState.Side.ENEMY):
+		state.apply_sleep(&"trial_storm_test", controller.fatigue_start_seconds + 3.0)
+	controller.advance_time(controller.fatigue_start_seconds - controller.elapsed_seconds - 0.34)
+	await process_frame
+	var warning_storm: ColorRect = table._fatigue_storm_visual
+	check(is_instance_valid(warning_storm) and table.battle_time_bar.remaining_ratio > 0.0
+		and table.battle_time_bar._storm_flash == 0.0 and not is_finite(warning_storm._damage_started_at),
+		"归零前已起风，扣血和倒计时红闪仍等到归零")
+	if is_instance_valid(warning_storm):
+		var bands: PackedVector4Array = warning_storm.material.get_shader_parameter("wind_bands")
+		check(bands.size() == 2 and bands[0].x - bands[1].x > 0.12,
+			"同一层两团风带各自推进，前缘在横向错开")
+	var ally_state: BattleSquadState = controller.get_living_states(BattleSquadState.Side.PLAYER)[0]
+	var health_before_storm := ally_state.current_health
+	controller.advance_time(controller.fatigue_start_seconds - controller.elapsed_seconds)
+	var storm: ColorRect = table._fatigue_storm_visual
+	check(is_instance_valid(storm) and storm == warning_storm and table.battle_time_bar.remaining_ratio == 0.0
+		and table.battle_time_bar._storm_flash == 1.0,
+		"首跳在已有风带上继续播放，空条短暂闪红")
+	if is_instance_valid(storm):
+		check(storm.size == table.battle_effect_layer.size and storm.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+			"风雾覆盖双方且鼠标透过特效")
+		var single_pixel_cores := true
+		var checked_sizes := {}
+		for mote in storm._mote_tracks:
+			var bitmap: Image = mote.texture.get_image()
+			var dimensions := bitmap.get_size()
+			if checked_sizes.has(dimensions): continue
+			checked_sizes[dimensions] = true
+			var opaque_pixels := 0
+			var data := bitmap.get_data()
+			for alpha_index: int in range(3, data.size(), 4):
+				if data[alpha_index] == 255: opaque_pixels += 1
+			var center := Vector2i(Vector2(dimensions) * 0.5)
+			single_pixel_cores = single_pixel_cores and opaque_pixels == 1 and bitmap.get_pixelv(center).a == 1.0
+		check(single_pixel_cores and checked_sizes.size() > 1 and storm._motes.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST,
+			"大小不同的柔光都只包含一个完全不透明的中心像素")
+		var far_mist: ColorRect = storm.get_node("FarMist")
+		var effects_z: int = table.battle_effect_layer.z_index
+		var near_mist_z := effects_z + storm.z_index
+		var top_card_z: int = table.front_row.z_index + SquadData.MAX_CARD_COUNT * CardView.CARD_LAYER_Z_STEP
+		check(not far_mist.z_as_relative and storm.z_as_relative
+			and far_mist.z_index < table.front_row.z_index and top_card_z < near_mist_z and near_mist_z < effects_z,
+			"后层雾在卡牌下方，前层雾在卡牌上方、命中特效下方")
+		check(ally_state.current_health < health_before_storm, "风暴首跳在归零时实际扣血")
+		var health_after_first_tick := ally_state.current_health
+		var frozen_storm_age: float = storm._elapsed
+		await create_timer(0.15).timeout
+		check(storm._elapsed == frozen_storm_age and table.battle_time_bar._storm_flash == 1.0, "暂停时红闪和风雾一起冻结")
+		await _press_trial_key(KEY_SPACE)
+		await create_timer(0.3).timeout
+		check(storm._elapsed > frozen_storm_age and table.battle_time_bar._storm_flash == 0.0, "继续后风雾推进，红条只闪一次")
+		await create_timer(0.86).timeout
+		check(storm.is_visible_in_tree() and storm.material.get_shader_parameter("progress") == 1.0,
+			"风带退出后，棋盘保留两层薄雾")
+		check(ally_state.current_health < health_after_first_tick and not storm.has_node("StormElectricity"),
+			"余雾期间继续结算扣血，战场只播放风雾和光点")
+		await _press_trial_key(KEY_SPACE)
+	await _click_in_display(shell, editor._return_button)
+	check(not paused and editor.workspace.player_view and not editor.workspace.trial_is_open(),
+		"同桌试打暂停时点击返回布阵会解除暂停")
+	check(not is_instance_valid(table._fatigue_storm_visual) and table.battle_time_bar._storm_flash == 0.0,
+		"返回布阵清除旧战斗的风雾和红闪")
+	shell.queue_free()
+	await process_frame
+
+
+func _click_in_display(shell: Control, control: Control, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
+	var point: Vector2 = shell.render_container.get_global_transform_with_canvas() * control.get_global_rect().get_center()
+	for pressed: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = point
+		event.global_position = point
+		event.button_index = button
+		event.pressed = pressed
+		root.push_input(event, true)
+		await process_frame
+
+
+func _press_trial_key(code: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = true
+	root.push_input(event)
+	await process_frame
+	event.pressed = false
+	root.push_input(event)
+	await process_frame
 
 
 func _first_template(workspace: Control, id: StringName) -> OwnedCard:
@@ -202,7 +402,7 @@ func _check_resources(workspace: Control, table: Control) -> void:
 			start = cell
 			next = valid.front()
 			break
-	var tray: Control = table.player_resource_tray
+	var tray: Control = table.enemy_resource_tray
 	var drop_point: Vector2 = tray.get_global_transform_with_canvas() * (tray.LAYOUT_ORIGIN + ResourceHexLayout.center(start))
 	table._on_search_text_changed(resource.card_data.display_name)
 	await process_frame
@@ -230,14 +430,14 @@ func _check_resources(workspace: Control, table: Control) -> void:
 	root.push_input(click)
 	check(not workspace._shape_confirm.disabled, "实际点击选够相连六边格后允许确认")
 	workspace.confirm_shape()
-	check(table.resource_board_state.deployments.player.has(String(resource.instance_id)) and resource.resource_shape.size() == 2, "保存资源形状和格位")
-	if not table.resource_board_state.deployments.player.has(String(resource.instance_id)):
+	check(table.resource_board_state.deployments.enemy.has(String(resource.instance_id)) and resource.resource_shape.size() == 2, "保存资源形状和格位")
+	if not table.resource_board_state.deployments.enemy.has(String(resource.instance_id)):
 		workspace.cancel_shape()
 		return
-	var placed: Dictionary = table.resource_board_state.deployments.player[String(resource.instance_id)].duplicate(true)
+	var placed: Dictionary = table.resource_board_state.deployments.enemy[String(resource.instance_id)].duplicate(true)
 	check(workspace._resource_context_click(start) and workspace.shape_is_open(), "右键手摆资源重新编辑形状")
 	workspace.cancel_shape()
-	check(table.resource_board_state.deployments.player[String(resource.instance_id)] == placed, "取消形状编辑保留原拼图")
+	check(table.resource_board_state.deployments.enemy[String(resource.instance_id)] == placed, "取消形状编辑保留原拼图")
 	var resource_template := _first_template(workspace, resource.card_data.id)
 	var resource_drag: Dictionary = tray._build_piece_drag_data(resource, start, tray.LAYOUT_ORIGIN + ResourceHexLayout.center(start))
 	table.collection_drop_zone.commit_card_drop(table.collection_drop_zone.get_global_rect().get_center(), resource_drag)
@@ -247,8 +447,8 @@ func _check_resources(workspace: Control, table: Control) -> void:
 	var blocker := _first_template(workspace, workspace.BLOCK_ID)
 	for cell: Vector2i in cells:
 		if workspace._cell_available(cell): workspace.begin_resource_drop(blocker, cell)
-		if table.resource_board_state.disabled_by_side.player.size() == 4: break
-	check(table.resource_board_state.disabled_by_side.player.size() == 4, "资源占位卡可标记超过自动禁用格上限的手摆格")
+		if table.resource_board_state.disabled_by_side.enemy.size() == 4: break
+	check(table.resource_board_state.disabled_by_side.enemy.size() == 4, "资源占位卡可标记超过自动禁用格上限的手摆格")
 
 
 func _capture_screen(page: String) -> void:

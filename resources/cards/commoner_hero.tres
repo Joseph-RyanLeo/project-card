@@ -12,4 +12,4 @@ content_effect = &"commoner_hero"
 card_type = 2
 spell_type = 0
 spell_trigger_kind = 1
-effect_text = "开战时：最上层随从为Ⅰ级的友军，本场行动数值+3、生命上限及当前生命+5。"
+effect_text = "开战时：最上层随从为Ⅰ级的友军，本场攻击力+3、生命上限及当前生命+5。"

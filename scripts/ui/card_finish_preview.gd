@@ -38,6 +38,8 @@ var finish: Finish = Finish.FOIL:
 			Finish.FROSTED: surface_finish = Appearance.Surface.FROSTED
 			Finish.FINGERPRINT: surface_finish = Appearance.Surface.FINGERPRINT
 var settings_source: Resource = SETTINGS # 正式卡面使用全局资源；纹理工具指定独立草稿
+var preview_film: StringName = &"" # 纹理调整器试样，独立于 OwnedCard 的卡面类型
+var starsand_inspection := false # 放大检视允许在光带中心使用 4× 手绘图
 var enabled := true
 var _card: CardView
 var _surface: ShaderMaterial
@@ -45,6 +47,7 @@ var _art_material: ShaderMaterial
 var _art_planes: Array[TextureRect] = []
 var _background_material: ShaderMaterial
 var _frame_material: ShaderMaterial
+var _preview_nameplate_material: ShaderMaterial
 var _background_source: Texture2D
 var _background_opaque: Texture2D
 var _badge_materials: Dictionary[TextureRect, ShaderMaterial] = {}
@@ -97,10 +100,12 @@ func refresh() -> void:
 	if not is_instance_valid(_card): return
 	var face := int(surface_finish) if enabled else Appearance.Surface.PLAIN
 	var art := int(art_finish) if enabled else Appearance.Art.PLAIN
+	var has_preview_film := enabled and not preview_film.is_empty()
+	var film_key := preview_film if has_preview_film else StringName(Appearance.SURFACE_KEYS[face])
 	_embossed_outline = face == Appearance.Surface.EMBOSSED
 	var overframe := art == Appearance.Art.OVERFRAME
 	_card._refresh_card_frame(overframe)
-	_card.card_frame.material = null if overframe else _frame_material
+	_card.card_frame.material = null if overframe and not has_preview_film else _frame_material
 	var face_key: StringName = &"fractured" if face == Appearance.Surface.FRACTURED else (&"embossed" if face == Appearance.Surface.EMBOSSED else &"plain")
 	var face_parameters: Vector3 = settings_source.parameters(face_key)
 	var art_parameters: Vector3 = settings_source.parameters(&"holographic")
@@ -112,10 +117,9 @@ func refresh() -> void:
 	var brightness: float = settings_source.fractured_brightness if face == Appearance.Surface.FRACTURED else 1.0
 	settings_source.apply_flash(_surface, brightness)
 	settings_source.apply_fractured_color(_surface)
-	var film_key := StringName(Appearance.SURFACE_KEYS[face])
 	for material: ShaderMaterial in [_art_material, _background_material, _frame_material]:
 		settings_source.apply_flash(material, brightness)
-		settings_source.apply_film(material, film_key)
+		settings_source.apply_film(material, film_key, starsand_inspection)
 		material.set_shader_parameter("card_size", _card.card_size)
 		material.set_shader_parameter("foil_padding", InspectionCardSurface.PADDING)
 	var special := face != Appearance.Surface.PLAIN or art != Appearance.Art.PLAIN
@@ -192,6 +196,7 @@ func refresh() -> void:
 	# 新法线工艺在人物层处理，避免外层再重复照亮一次。
 	_surface.set_shader_parameter("use_normal_texture", false)
 	_refresh_badges()
+	_refresh_preview_nameplate(preview_film if has_preview_film else &"")
 	refresh_detail_outlines()
 	_refresh_rest_flash(face, face_parameters)
 
@@ -224,11 +229,26 @@ func _number_layers() -> Array[Control]:
 	return [_card.value_label, _card.health_label, _card.armor_label, _card.cooldown_label]
 
 
+func _refresh_preview_nameplate(film_key: StringName) -> void:
+	if film_key.is_empty():
+		if _preview_nameplate_material != null and _card.card_name_frame.material == _preview_nameplate_material:
+			_card.card_name_frame.material = null
+		return
+	if _preview_nameplate_material == null:
+		_preview_nameplate_material = ShaderMaterial.new()
+		_preview_nameplate_material.shader = FRAME_FOIL_SHADER
+	settings_source.apply_film(_preview_nameplate_material, film_key, starsand_inspection)
+	_preview_nameplate_material.set_shader_parameter("card_size", _card.card_size)
+	_preview_nameplate_material.set_shader_parameter("layer_origin", _card.card_name_frame.position)
+	_apply_pointer(_preview_nameplate_material, _art_material.get_shader_parameter("pointer_force"))
+	_card.card_name_frame.material = _preview_nameplate_material
+
+
 func refresh_detail_outlines() -> void:
 	if not _embossed_outline:
 		# 复用悬停卡时符文节点可能已重建，用键的数组跳过已释放节点。
 		for layer: Variant in _detail_outlines.keys():
-			if is_instance_valid(layer): layer.material = null
+			if is_instance_valid(layer) and layer.material == _detail_outlines[layer]: layer.material = null
 		_detail_outlines.clear()
 		return
 	_detail_outlines.clear()
@@ -439,6 +459,8 @@ func update_pointer(force: Vector2, reset_direction: bool = false) -> void:
 	_surface.set_shader_parameter("flash_direction_force", _flash_direction_force)
 	for material: ShaderMaterial in [_art_material, _background_material, _frame_material]:
 		_apply_pointer(material, force)
+	if _preview_nameplate_material != null and _card.card_name_frame.material == _preview_nameplate_material:
+		_apply_pointer(_preview_nameplate_material, force)
 	for plane: TextureRect in _art_planes:
 		_apply_pointer(plane.material, force)
 	if is_instance_valid(_rest_flash):

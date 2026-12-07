@@ -39,6 +39,7 @@ const HEADER_CHARGE_SECONDS: float = 0.18 # 放下、移走或释放令牌后的
 const HEADER_CHARGE_HALF_COUNT: float = 3.0 # 三枚同类令牌时达到一半的常态提亮和增饱和
 const HEADER_RELEASE_RISE_RATIO: float = 0.72 # 单次释放演出中，边缘光增强所占的比例
 const HOVER_REVEAL_OFFSET: float = SPELL_ICON_SCRIPT.ICON_SIZE.y - ICON_STEP # 下方图标只补足悬停图标与半图标步长的差值
+const HOVER_CARD_Z_INDEX := 1000 # 法术预览盖在战场和托盘图标上方、商店和检视下方
 
 var _prepared_cards: Array[OwnedCard] = []
 var _icons_by_instance_id: Dictionary = {}
@@ -549,7 +550,9 @@ func _set_hovered_instance(instance_id: StringName) -> void:
 		_hover_card_popup.name = "SpellPreparationHoverCard"
 		_hover_card_popup.configure_drag_source(false)
 		_hover_card_popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_hover_card_popup.z_index = 1000
+		# 整张卡和它的子图层都浮在战场框及法术图标上；CardView重置交互时也保留此层级。
+		_hover_card_popup.z_as_relative = false
+		_hover_card_popup.set_resting_z_index(HOVER_CARD_Z_INDEX)
 		_hover_card_popup.set_meta("inspection_hover_owner", self)
 		add_child(_hover_card_popup)
 	_hover_card_popup.set_card_data(owned.card_data)

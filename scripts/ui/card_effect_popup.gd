@@ -81,7 +81,7 @@ func _make_label(color: Color) -> Label:
 
 
 func show_card(value: Control, anchor_control: Control = null, paused_battle: bool = false) -> void:
-	if not value.can_show_effect_popup() or (not paused_battle and not value.prefers_effect_popup()): return
+	if not value.can_show_effect_popup(): return
 	_show(value, anchor_control if anchor_control != null else value, &"paused_battle" if paused_battle else &"card")
 
 
@@ -129,7 +129,7 @@ func _process(_delta: float) -> void:
 	if interaction_blocked(get_tree()) or _menu_open() or not anchor.is_visible_in_tree() or anchor.get_viewport().gui_is_dragging():
 		hide_card()
 		return
-	if _context == &"card" and (not source.prefers_effect_popup() or get_tree().paused or not anchor.can_process()):
+	if _context == &"card" and (get_tree().paused or not anchor.can_process()):
 		hide_card()
 		return
 	if _context == &"paused_battle" and not get_tree().paused:

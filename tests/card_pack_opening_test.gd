@@ -32,7 +32,17 @@ func _run() -> void:
 	var before_count: int = main.owned_card_collection.get_cards().size()
 	var before_gold: int = main.run_reward_state.gold
 	await create_timer(0.2).timeout
-	await click(_tile(small_index).get_global_rect().get_center())
+	var pack_tile := _tile(small_index) as ShopOfferView
+	var pack_point := shop_pack_press_point(pack_tile)
+	if DisplayServer.get_name() != "headless": Input.warp_mouse(shell.render_container.get_global_transform_with_canvas() * pack_point)
+	await move(pack_point)
+	await _button(pack_point, true)
+	var shake_wait := create_timer(0.55)
+	while shake_wait.time_left > 0.0 and pack_tile._purchase_shake == Vector2.ZERO: await process_frame
+	check(pack_tile._purchase_shake != Vector2.ZERO and pack_tile.get_global_rect().has_point(pack_point) and main.run_reward_state.gold == before_gold, "按住时包装图面逐步颤抖，命中区域和余额保持稳定")
+	await _button(pack_point, false)
+	check(not is_instance_valid(main._inspection_overlay) and main.run_reward_state.gold == before_gold and main.owned_card_collection.size() == before_count, "提前松开卡包收回颤抖且不扣款")
+	await hold_shop_pack(pack_tile)
 	await create_timer(0.35).timeout
 	var sequence: CardPackOpening = main._card_pack_opening
 	check(sequence != null and sequence.phase == CardPackOpening.Phase.SEALED and sequence.cards.size() == 3 and not sequence.has_rare, "购买后停在正面包装等待撕开，不自动跳过")
@@ -93,7 +103,7 @@ func _run() -> void:
 	check(large_index >= 0, "真实抽取提供含IV卡的五张大包")
 	if large_index < 0: quit(1); return
 	await create_timer(0.2).timeout
-	await click(_tile(large_index).get_global_rect().get_center())
+	await hold_shop_pack(_tile(large_index))
 	await create_timer(0.35).timeout
 	sequence = main._card_pack_opening
 	check(sequence.cards.size() == 5 and sequence.has_rare, "含IV大包使用真实五张结果判断稀有金光")
@@ -108,9 +118,11 @@ func _run() -> void:
 	# 外部读档／还原所用的强制关闭必须停止动画并归还工具包。
 	var cancel_index := _find_generated_pack("small", false)
 	await create_timer(0.2).timeout
-	await click(_tile(cancel_index).get_global_rect().get_center())
+	await hold_shop_pack(_tile(cancel_index))
 	await create_timer(0.35).timeout
 	surface = main._inspection_surface
+	check(is_instance_valid(surface), "重进货架可通过长按购买另一包")
+	if not is_instance_valid(surface): quit(1); return
 	surface.tilt_locked = true
 	surface.force = Vector2.ZERO
 	await _button(_pointer_for_card_point(surface, Vector2(main._card_pack_opening.tear_art.size.x - 9, 7)), true)

@@ -26,4 +26,4 @@ background_overframe_offsets = Dictionary[int, Vector2i]({
 })
 art_texture = ExtResource("2_art")
 art_offset = Vector2i(1, 27)
-effect_text = "乡邻：本卡与相邻人类数值+1（同名不叠加）。"
+effect_text = "乡邻：本卡与相邻人类攻击力+1（同名不叠加）。"

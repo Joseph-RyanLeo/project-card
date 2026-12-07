@@ -16,6 +16,9 @@ func check_bottom_left(hint: Control, message: String) -> void:
 
 
 func _run() -> void:
+	if "context-only" in OS.get_cmdline_user_args():
+		await _run_context_teaching()
+		return
 	if "toolbox-only" in OS.get_cmdline_user_args():
 		await _run_toolbox_only()
 		return
@@ -24,7 +27,6 @@ func _run() -> void:
 	Effects.load_saved(LAYOUT_DIR.path_join("effects.cfg"))
 	Effects.reset_defaults()
 	TextSettings.load_settings(LAYOUT_DIR.path_join("card-text.cfg"))
-	TextSettings.set_mode(self, TextSettings.Mode.CARD, false)
 	root.gui_embed_subwindows = true
 	shell = SHELL.instantiate()
 	shell.run_slots.directory = LAYOUT_DIR
@@ -39,7 +41,7 @@ func _run() -> void:
 	while shell.screen_transition.busy: await process_frame
 	if is_instance_valid(maze._initial_pack_drop): await maze._initial_pack_drop.finished
 	check(main.save_profile_action(func():
-		for id: String in ["supplies", "event_reward", "shop_route", "shop_entered", "first_victory"]:
+		for id: String in ["supplies", "event_reward", "shop_entered", "first_victory"]:
 			main.profile_progress.record_hint_read("tutorial:step:" + id, TaskCatalog.tutorial_hint(id), {"story": true, "teaching": true})
 		return true), "夹具略过已验证的开包、选路对白")
 	check(maze.open_task_supply(), "通过初始包实际获得卡牌")
@@ -59,18 +61,19 @@ func _run() -> void:
 			check(main.get_node_or_null("TaskHint") == null, "首个事件不再显示点牌堆教学")
 			var before_gold: int = main.run_reward_state.gold
 			var cards_before: int = main.owned_card_collection.size()
-			await frames()
-			if is_instance_valid(maze._event_table._text_reveal) and maze._event_table._text_reveal.is_running(): await maze._event_table._text_reveal.finished
-			var choice: Button
-			for button: Node in maze._detail_body.find_children("*", "Button", true, false):
-				if button.text == "捡起来打开": choice = button
-			await click_control(choice)
+			var option_timeout := create_timer(12.0)
+			while not maze._event_table.gamepad_options_ready() and option_timeout.time_left > 0.0: await process_frame
+			var chose_fortuna: bool = maze.choose_story_option(0)
+			check(chose_fortuna, "用正式事件入口打开钱袋")
+			if not chose_fortuna: quit(1); return
 			var result: Dictionary = maze.run.selected_path.story_result
 			check(int(result.roll) in range(1, 9) and main.run_reward_state.gold == before_gold + 15 and main.owned_card_collection.size() == cards_before, "真实掷骰只出1到8，恰好发15金币")
 			check(is_instance_valid(maze._story_roll) and maze._story_roll._result == int(result.roll) and not maze.complete_event(true, true), "投掷演出使用已提交点数，播放时不能跳过结果")
 			await capture_pack("29_fortuna_dice")
 			if is_instance_valid(maze._story_roll): await maze._story_roll.finished
 			check(maze.validate_state(maze.capture_state()) and not maze.choose_story_option(0), "已掷点数通过存档校验且不能重复领奖")
+			var reveal_timeout := create_timer(12.0)
+			while maze._event_presentation_busy() and reveal_timeout.time_left > 0.0: await process_frame
 			check(maze.complete_event(true, true), "查看钱袋结果后正式继续")
 		else:
 			check(maze.complete_event(false, true), "正式完成其他前置事件")
@@ -99,9 +102,9 @@ func _run() -> void:
 	check(main.collection_viewport.get_global_rect().encloses(hint.panel.get_rect()), "民兵右侧空白处容纳完整提示")
 	await capture_pack("20_inspect_beside_militia")
 	await right_click(militia_view)
-	hint = await expected_hint("militia_keywords")
-	await frames()
-	check(is_equal_approx(hint.panel.get_rect().end.x, 1268.0) and is_equal_approx(hint.panel.get_rect().end.y, 708.0), "关键词介绍移到检视的右下角")
+	await expected_hint(ShortMazeController.MILITIA_CARD_HINT)
+	await capture_pack("20a_militia_card_face")
+	await read_militia_card_hint()
 	await key_escape()
 	hint = await expected_hint("militia_neighbor")
 	await frames()
@@ -143,11 +146,8 @@ func _run() -> void:
 	await key_escape()
 	check(not main._escape_pause_menu.is_teaching_book_open() and is_instance_valid(main._inspection_overlay), "首次Esc关闭教程并保留卡牌检视")
 	await key_escape()
-	hint = await expected_hint("battle_protection")
-	check(paused and hint.focus_rect == maze._status.life_track_rect(), "退出检视后高亮失败保护与生命值")
-	await click_control(main.front_row)
 	hint = await expected_hint("battle_playback")
-	check(paused and hint.focus_rect.encloses(main.battle_speed_bar.get_global_rect()) and is_equal_approx(battle_time, main.battle_controller.elapsed_seconds), "最后高亮播放条，教学期间战斗时间轴保持暂停")
+	check(paused and hint.focus_rect.encloses(main.battle_speed_bar.get_global_rect()) and is_equal_approx(battle_time, main.battle_controller.elapsed_seconds), "退出检视直接介绍播放条，战斗时间轴保持暂停")
 	await click_control(main.battle_speed_bar.buttons[2])
 	check(paused, "必须点击继续才结束首战教学")
 	await click_control(main.battle_speed_bar.buttons[1])
@@ -204,6 +204,11 @@ func _run() -> void:
 	await create_timer(0.55).timeout
 	check(main.current_world_view == main.WorldView.COLLECTION and flight.icon.position.x < margaret_view.global_position.x, "刮刀离开卡面后自动下移视角并向左侧工具栏飞行")
 	await capture_pack("24_scraper_handoff")
+	if main._can_park_tabletop_panels():
+		var park := await expected_hint("event_board_park")
+		var button := main._tabletop_park_button as Control
+		check(park.panel.position.y > button.get_global_rect().end.y and park._focus_material.get_shader_parameter("dim_opacity") > 0.5, "收板提示贴在按钮下并压暗其他区域")
+		await click_control(button)
 	hint = await expected_hint("smith_tools")
 	check(not is_instance_valid(maze._scraper_handoff) and main.emblem_library._scraper.visible and main.profile_progress.run.tasks.main.progress.tutorial_actions.get("smith_scraper_delivered", false), "刮刀落入工具栏后才提示检视，并保存交接完成")
 	check(maze.complete_event(true, true), "铁匠事件可继续，奖励不会重复领取")
@@ -237,6 +242,69 @@ func _verify_toolbox() -> void:
 	await capture_pack("23_toolbox_hint_and_card")
 	await click_control(main.emblem_library._scraper)
 	check(main._rune_scraper_mode and (not is_instance_valid(hint) or hint._teaching_done), "实际点击刮刀后教学自动淡出，无需确认按钮")
+
+
+func _run_context_teaching() -> void:
+	var directory := "/private/tmp/project-card-context-teaching-%d" % OS.get_process_id()
+	DirAccess.make_dir_recursive_absolute(directory)
+	shell = SHELL.instantiate()
+	shell.run_slots.directory = directory
+	root.add_child(shell)
+	await frames()
+	var started: bool = await shell.start_slot(0) and shell.slot_progress.select_catalog_tasks("tutorial", "") and await shell.start_new_slot_run()
+	check(started, "创建隔离档并开始营救铁匠教程")
+	if not started: quit(1); return
+	main = shell.main_screen
+	var maze = main.maze_controller
+	while shell.screen_transition.busy: await process_frame
+	# 情境专项从备战切入，开包入口与演出由本文件的完整流程覆盖。
+	main.profile_progress.run.supplies.clear()
+	maze._initial_pack_prompt.hide()
+	maze.run.round_index = ShortMazeRunState.ROUND_KINDS.find("battle")
+	maze.run.step = ShortMazeRunState.Step.CHOOSING
+	maze.run.paths.clear()
+	maze._generate_paths()
+	check(maze.select_path(maze.run.paths[0].path_id), "进入正式教程战斗准备")
+
+	var unit: OwnedCard = main.owned_card_collection.create_card(load("res://resources/cards/shieldwall_private.tres"))
+	var equipment: OwnedCard = main.owned_card_collection.create_card(load("res://resources/cards/emberbrand_sword.tres"))
+	var slot: BoardSlot = main.front_row.add_squad(SquadData.from_owned_card(unit), 0)
+	var drop := {"source_type": &"collection", "owned_card": equipment, "drop_intent": {"operation": &"equip_item", "target_slot": slot}}
+	check(main._equip_item_on_squad(main.front_row, drop), "通过正式入口装备卡牌")
+	await frames()
+	var hint := await expected_hint("equipment_equipped")
+	check(hint != null and hint.instruction_label.text.contains("指示物") and not is_instance_valid(main._inspection_overlay), "第一次装备成功即显示介绍")
+	if hint != null: await click_control(hint.instruction_label)
+	await create_timer(0.35).timeout
+	check(not maze._tutorial_node_pending("equipment_equipped"), "确认装备教学后归档")
+	var indicator := slot.get_equipment_indicator(equipment)
+	check(is_instance_valid(indicator) and indicator.inspect_at(indicator.size * 0.5), "通过战场装备指示物打开实际检视")
+	await create_timer(0.35).timeout
+	var current_hint := main.get_node_or_null("TaskHint") as Control
+	check(not is_instance_valid(current_hint) or current_hint.get_meta("hint_key", "") != "tutorial:step:equipment_equipped", "检视装备不会重复弹出教学")
+	main._close_card_inspection(true)
+	check(TaskCatalog.tutorial_hint("formation").is_empty(), "移除独立前后排遮挡教学")
+
+	for boss: bool in [false, true]:
+		# 两个用例各从尚未读过失败保护开始，交给相同的战败结算逻辑。
+		main.profile_progress.profile.tutorial.read_hints.erase("tutorial:step:battle_protection")
+		main.profile_progress.profile.tutorial.hint_texts.erase("tutorial:step:battle_protection")
+		maze.run.day = maze.run.route_days if boss else 1
+		maze.run.failure_protection = ShortMazeRunState.INITIAL_FAILURE_PROTECTION
+		maze.run.step = ShortMazeRunState.Step.BATTLE_ACTIVE
+		check(maze._battle_intro_step() != "battle_protection" and maze.run.settle_battle(false), "先结算真实失败保护和Boss失败状态")
+		main.current_phase = main.GamePhase.RESULT
+		var previous_hint := main.get_node_or_null("TaskHint") as Control
+		if is_instance_valid(previous_hint): previous_hint.free()
+		maze.show_task_hint()
+		hint = await expected_hint("battle_protection")
+		var consequence := "结束了本局" if boss else "消耗了一枚失败保护"
+		check(hint != null and hint.instruction_label.text.contains(consequence), "失败后显示对应结果：" + consequence)
+		if hint != null: hint.complete_teaching()
+		await create_timer(0.35).timeout
+		check(not maze._tutorial_node_pending("battle_protection"), "失败保护说明只需确认一次")
+	print("情境教学：%d 项，%d 失败" % [checks, failures])
+	quit(1 if failures else 0)
 
 
 func _run_toolbox_only() -> void:

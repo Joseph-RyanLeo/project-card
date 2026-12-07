@@ -12,4 +12,4 @@ content_effect = &"doorboard_toy"
 card_type = 1
 equipment_type = 1
 equipment_zeal_delta = -4
-effect_text = "热诚-4。发射时，每满5点当前生命，本次行动值+1。"
+effect_text = "热诚-4。发射时，每满5点当前生命，本次攻击力+1。"

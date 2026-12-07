@@ -43,7 +43,7 @@
           "parameters": {
             "content_effect": "walking_fighter"
           },
-          "reading": "无法堆叠。每次实际获得护甲，本场数值+1；回响切换近战／防御。",
+          "reading": "无法堆叠。每次实际获得护甲，本场攻击力+1；回响切换近战／防御。",
           "questions": []
         }
       ]
@@ -367,7 +367,7 @@
           "parameters": {
             "content_effect": "armament_apprentice"
           },
-          "reading": "突击：投1d10，=1摧毁携带装备，否则装备永久数值+1。",
+          "reading": "突击：投1d10，=1摧毁携带装备，否则装备永久攻击力+1。",
           "questions": []
         }
       ]
@@ -508,7 +508,7 @@
           "parameters": {
             "content_effect": "anvilbone_ledger"
           },
-          "reading": "获胜且存活后永久数值+1、生命+2。遗愿：击杀者受到的下3次行动伤害翻倍。",
+          "reading": "获胜且存活后永久攻击力+1、生命+2。遗愿：击杀者受到的下3次行动伤害翻倍。",
           "questions": []
         }
       ]

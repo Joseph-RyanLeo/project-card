@@ -10,12 +10,19 @@ const SHADOW_WIDTH := 46.0 # 纸页活动边的最大投影宽度
 const SHADOW_ALPHA := 0.29 # 纸页最高处的投影峰值透明度
 const PAGE_SHADE := 0.28 # 翻起的纸面最大压暗幅度
 const LEAF_DELAY := 0.16 # 相邻纸张开始翻动的间隔，占整段动画的比例
+const TURN_SECONDS := 0.40 # 普通翻页的持续时间
+const SECTION_SECONDS := 0.60 # 分类切换时多张纸错开翻动的总时长
+const SECTION_LEAVES := 3 # 点击分类书签时翻动的物理纸张数
+const MOVING_Z := 100 # 卷页盖住静止纸面及卡牌单独抬高的边框、数值和标记
 const PANEL_SHADOW := Color("352516")
+
+signal progress_changed(value: float)
 
 var progress := 0.0:
 	set(value):
 		progress = value
 		queue_redraw()
+		progress_changed.emit(value)
 var right_bookmark: TextureButton
 
 var _page_size: Vector2
@@ -23,6 +30,73 @@ var _direction: int
 var _face_count: int
 var _leaf_count: int
 var _faces: SubViewport
+var _reflection_faces: SubViewport
+var _edge_attachments: Dictionary = {}
+
+
+static func stack_bookmarks(bookmarks: Array[TextureButton], foreground: TextureButton, resting_z: int, foreground_z: int) -> void:
+	for bookmark: TextureButton in bookmarks:
+		bookmark.z_index = foreground_z if bookmark == foreground else resting_z
+
+
+static func mount(
+	overlay: Control, spine: Vector2, front: Control, back: Control,
+	forward: bool, leaves: int, blank_front: Texture2D, blank_back: Texture2D,
+	menu_spread: SubViewport = null
+) -> CollectionPageCurl:
+	var page := CollectionPageCurl.new()
+	page.name = "MovingPage"
+	page.position = spine
+	page.z_index = MOVING_Z
+	overlay.add_child(page)
+	page.setup(front, back, forward, leaves, blank_front, blank_back, menu_spread)
+	return page
+
+
+func animate(host: Node, complete: Callable, seconds: float) -> Tween:
+	var motion := host.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	motion.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	motion.tween_property(self, "progress", 1.0, seconds)
+	motion.tween_callback(complete)
+	return motion
+
+
+func attach_to_edge(leaf: int, draw_attachment: Callable) -> void:
+	var attachments: Array = _edge_attachments.get_or_add(leaf, [])
+	attachments.append(draw_attachment)
+	queue_redraw()
+
+
+func attach_bookmarks(tabs: Array[int], draw_bookmark: Callable) -> void:
+	var occupied_leaves := mini(tabs.size(), _leaf_count)
+	var first_leaf := 0 if _direction > 0 else _leaf_count - occupied_leaves
+	for index: int in tabs.size():
+		var tab := tabs[index] if _direction > 0 else tabs[tabs.size() - 1 - index]
+		# 跨过的签多于翻动的纸张时，把中间的签分到同一张纸上。
+		var offset := roundi(float(index * (occupied_leaves - 1)) / maxi(tabs.size() - 1, 1))
+		attach_to_edge(first_leaf + offset, draw_bookmark.bind(tab))
+
+
+func light_reflective_faces(shader: Shader, front: Control, back: Control) -> void:
+	# 遮罩与已合成的纸面使用同一份图集坐标。不带塑料的纸面和中间白页保持透明。
+	_reflection_faces = SubViewport.new()
+	_reflection_faces.name = "ReflectiveFaces"
+	_reflection_faces.size = _faces.size
+	_reflection_faces.disable_3d = true
+	_reflection_faces.transparent_bg = true
+	_reflection_faces.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	_reflection_faces.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(_reflection_faces)
+	if front != null: _reflection_faces.add_child(front)
+	if back != null:
+		back.position.x += _page_size.x
+		_reflection_faces.add_child(back)
+	var lighting := ShaderMaterial.new()
+	lighting.shader = shader
+	lighting.set_shader_parameter("page_atlas_size", _faces.size)
+	lighting.set_shader_parameter("pocket_reflection", _reflection_faces.get_texture())
+	material = lighting
+	queue_redraw()
 
 
 func setup(
@@ -85,10 +159,10 @@ func _draw() -> void:
 
 
 func _draw_numbered_leaf(leaf: int, at: float) -> void:
-	_draw_leaf(at, 0 if leaf == 0 else 2, 1 if leaf == _leaf_count - 1 else 3)
+	_draw_leaf(at, 0 if leaf == 0 else 2, 1 if leaf == _leaf_count - 1 else 3, _edge_attachments.get(leaf, []))
 
 
-func _draw_leaf(at: float, front_index: int, back_index: int) -> void:
+func _draw_leaf(at: float, front_index: int, back_index: int, attachments: Array) -> void:
 	var turn := PI * at
 	var bend := CURL_RADIANS * sin(turn)
 	var span := _page_size.x / STRIPS
@@ -124,13 +198,39 @@ func _draw_leaf(at: float, front_index: int, back_index: int) -> void:
 			points.append(Vector2(edge.x * _direction, _page_size.y - edge.y * BOTTOM_LIFT))
 			uvs.append(Vector2(u, 0))
 			uvs.append(Vector2(u, 1))
-			colors.append(Color(shade, shade, shade))
-			colors.append(Color(shade, shade, shade))
+			var vertex_color := Color(shade, shade, shade)
+			if _reflection_faces != null:
+				# 使用分片两端的法线，让灯光沿同一张纸连续移动。
+				var normal_angle := turn + bend * (offset * offset - 0.30)
+				var face_sign := 1.0 if front_visible else -1.0
+				var normal_x := -sin(normal_angle) * _direction * face_sign
+				var normal_z := cos(normal_angle) * face_sign
+				vertex_color = Color(shade, normal_x * 0.5 + 0.5, normal_z * 0.5 + 0.5, at)
+			colors.append(vertex_color)
+			colors.append(vertex_color)
 		indices.append_array(PackedInt32Array([first_vertex, first_vertex + 1, first_vertex + 2, first_vertex + 2, first_vertex + 1, first_vertex + 3]))
+	var edge_angle := angles[STRIPS - 1]
+	var edge_on_right := cos(edge_angle) * _direction >= 0.0
+	# 右边的签面盖住纸，翻到左边时先画签面再画纸。
+	if not attachments.is_empty() and not edge_on_right:
+		_draw_edge_attachments(attachments, columns[STRIPS], edge_angle, false)
 	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), indices, points, colors, uvs, PackedInt32Array(), PackedFloat32Array(), _faces.get_texture().get_rid())
+	if not attachments.is_empty() and edge_on_right:
+		_draw_edge_attachments(attachments, columns[STRIPS], edge_angle, true)
 	# 正翻时旧右页是第一张的正面，反翻时新右页是最后一张的背面。
 	if right_bookmark != null and (front_index == 0 if _direction > 0 else back_index == 1):
 		_draw_right_bookmark(columns[STRIPS].x * _direction)
+
+
+func _draw_edge_attachments(attachments: Array, edge: Vector2, angle: float, on_right: bool) -> void:
+	# 在纸边沿用最后一截的切线和抬升。背面改用从左到右的坐标，字仍可正读。
+	var tangent := Vector2(cos(angle) * _direction, -sin(angle) * TOP_LIFT)
+	var vertical := Vector2(0.0, 1.0 + edge.y * (TOP_LIFT - BOTTOM_LIFT) / _page_size.y)
+	var origin := Vector2(edge.x * _direction, -edge.y * TOP_LIFT)
+	draw_set_transform_matrix(Transform2D(tangent if on_right else -tangent, vertical, origin))
+	for attachment: Callable in attachments:
+		attachment.call(self, on_right)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 func _draw_right_bookmark(paper_edge_x: float) -> void:
@@ -141,7 +241,7 @@ func _draw_right_bookmark(paper_edge_x: float) -> void:
 		return
 	var visible_size := Vector2(width, texture.get_height())
 	# 固定书签坐标，只按这张纸卷边的位置改变露出的宽度。
-	draw_texture_rect_region(texture, Rect2(offset, visible_size), Rect2(Vector2.ZERO, visible_size))
+	draw_texture_rect_region(texture, Rect2(offset, visible_size), Rect2(Vector2.ZERO, visible_size), right_bookmark.self_modulate)
 
 
 func _draw_shadow(at: float) -> void:

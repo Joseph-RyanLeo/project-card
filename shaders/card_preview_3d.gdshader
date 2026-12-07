@@ -13,6 +13,7 @@ uniform float inset : hint_range(0.0, 1.0, 0.01);
 uniform vec2 pointer_force = vec2(0.0);
 uniform vec2 flash_direction_force = vec2(0.0); // 最近一次有效鼠标方向，中心附近保持上次光带角度
 uniform vec2 visual_offset = vec2(0.0); // 合成后平面的局部视觉位移，默认不偏移；不改变节点命中区域
+uniform float pocket_bend_px = 0.0; // 抽插卡袋时卡面上端的弯曲量，单位为逻辑像素
 
 uniform bool use_flash = false;
 uniform bool flash_in_layers = false; // 正式闪卡由背景和卡框分别反光，外层只做整体透视
@@ -78,8 +79,12 @@ void fragment() {
 		}
 	}
 
-	vec4 source = texture(TEXTURE, sample_uv);
 	vec2 card_pixel = sample_uv * card_texture_size_px;
+	if (pocket_bend_px != 0.0) {
+		card_pixel = card_pocket_sample(card_pixel, card_texture_size_px.y, pocket_bend_px);
+		sample_uv = card_pixel / card_texture_size_px;
+	}
+	vec4 source = texture(TEXTURE, sample_uv);
 	vec2 mask_uv = (card_pixel - mask_origin_px) / max(mask_size_px, vec2(1.0));
 	float inside_mask = (
 		step(0.0, mask_uv.x)

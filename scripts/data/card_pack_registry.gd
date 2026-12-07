@@ -27,6 +27,7 @@ const CARD_GROUP_NAMES := {
 	&"event_relics": "事件遗物",
 	&"event_supplies": "事件补给",
 	&"event_potions": "事件药剂",
+	&"crystal_dragon_boss": "碎晶地龙",
 	&"development_test": "开发测试",
 }
 

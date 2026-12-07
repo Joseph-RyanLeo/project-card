@@ -7,11 +7,12 @@ func _run() -> void:
 	shell = SHELL.instantiate()
 	shell.run_slots.directory = GALLERY_DIR
 	root.add_child(shell)
+	shell.apply_display_mode(shell.DisplayMode.WINDOW_720P)
 	await frames()
 	check(await shell.start_slot(0), "独立进程从磁盘恢复真实入藏档")
 	var before: Dictionary = shell.slot_progress.capture_state()
 	var disk := FileAccess.get_file_as_string(shell.run_slots.get_slot_path(0))
-	await click(button("GalleryButton"))
+	await open_gallery_from_hub()
 	while shell.screen_transition.busy: await process_frame
 	await frames()
 	var gallery = shell._gallery_panel
@@ -20,9 +21,9 @@ func _run() -> void:
 	for index: int in 3:
 		check(int(gallery.views[id + ":%d" % (index + 1)].get_owned_card().surface_finish) == index, "重启保留固定收藏位%d与外观" % (index + 1))
 	await click(gallery.views[id + ":3"], MOUSE_BUTTON_RIGHT)
-	await create_timer(0.9).timeout
+	await wait_inspection_opened(gallery)
 	var text := text_rows(gallery._inspection.find_child("CardDetails", true, false))
-	check(text.contains("数值 +3") and text.contains("123.5"), "重启检视读取第三位自身成长和战绩")
+	check(text.contains("攻击力 +3") and text.contains("123.5"), "重启检视读取第三位自身成长和战绩")
 	await key(KEY_ESCAPE)
 	await wait_inspection_closed(gallery)
 	await key(KEY_ESCAPE)

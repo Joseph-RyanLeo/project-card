@@ -165,8 +165,7 @@ func _run() -> void:
 	await finish_collection()
 	var before: int = main.profile_progress.profile.points
 	check(TaskCatalog.available(main.profile_progress, "supply_first"), "完成M1后开放M2购买")
-	shell._open_task_shop()
-	shell._task_panel.show_detail("supply_first")
+	shell._open_task_shop("supply_first")
 	check(main.profile_progress.profile.points == before, "浏览详情不扣分")
 	shell._task_panel._confirm_purchase("supply_first")
 	var dialog = shell._task_panel.get_node("TaskPurchaseConfirmation")

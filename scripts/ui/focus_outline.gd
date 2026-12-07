@@ -12,13 +12,7 @@ static func card_mask(card: Control) -> Dictionary:
 	var bounds := Rect2i()
 	for layer: TextureRect in [card.card_frame, card.action_icon, card.health_icon, card.armor_icon, card.race_icon, card.cooldown_icon]:
 		if not layer.visible or layer.texture == null: continue
-		var rect := Rect2(Vector2.ZERO, layer.size)
-		if layer.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED:
-			var pixels := layer.texture.get_size()
-			var fitted := pixels * minf(rect.size.x / pixels.x, rect.size.y / pixels.y)
-			rect = Rect2((rect.size - fitted) * 0.5, fitted)
-		rect = (inverse * layer.get_global_transform()) * rect
-		var pixels_rect := Rect2i(rect.position.round(), rect.size.round())
+		var pixels_rect := _texture_layer_bounds(layer, inverse)
 		if not pixels_rect.has_area(): continue
 		var texture := frame_mask(layer.texture) if layer == card.card_frame else layer.texture
 		parts.append({"texture": texture, "rect": pixels_rect})
@@ -26,6 +20,32 @@ static func card_mask(card: Control) -> Dictionary:
 		bounds = bounds.merge(pixels_rect) if bounds.has_area() else pixels_rect
 	if _card_masks.has(key): return _card_masks[key]
 	if parts.is_empty(): return {}
+	var mask := {"texture": _compose_mask(bounds, parts), "bounds": Rect2(bounds)}
+	_card_masks[key] = mask
+	return mask
+
+
+static func texture_layers_mask(card: Control, layers: Array[TextureRect], bounds: Rect2i) -> Texture2D:
+	var inverse := card.get_global_transform().affine_inverse()
+	var parts: Array[Dictionary] = []
+	for layer: TextureRect in layers:
+		if layer.visible and layer.texture != null:
+			var rect := _texture_layer_bounds(layer, inverse)
+			if rect.has_area(): parts.append({"texture": layer.texture, "rect": rect})
+	return _compose_mask(bounds, parts)
+
+
+static func _texture_layer_bounds(layer: TextureRect, inverse: Transform2D) -> Rect2i:
+	var rect := Rect2(Vector2.ZERO, layer.size)
+	if layer.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED:
+		var pixels := layer.texture.get_size()
+		var fitted := pixels * minf(rect.size.x / pixels.x, rect.size.y / pixels.y)
+		rect = Rect2((rect.size - fitted) * 0.5, fitted)
+	rect = (inverse * layer.get_global_transform()) * rect
+	return Rect2i(rect.position.round(), rect.size.round())
+
+
+static func _compose_mask(bounds: Rect2i, parts: Array[Dictionary]) -> Texture2D:
 	var image := Image.create_empty(bounds.size.x, bounds.size.y, false, Image.FORMAT_RGBA8)
 	for part: Dictionary in parts:
 		var pixels: Image = part.texture.get_image()
@@ -34,9 +54,7 @@ static func card_mask(card: Control) -> Dictionary:
 		pixels.convert(Image.FORMAT_RGBA8)
 		pixels.resize(destination.size.x, destination.size.y, Image.INTERPOLATE_NEAREST)
 		image.blit_rect_mask(pixels, pixels, Rect2i(Vector2i.ZERO, destination.size), destination.position - bounds.position)
-	var mask := {"texture": ImageTexture.create_from_image(image), "bounds": Rect2(bounds)}
-	_card_masks[key] = mask
-	return mask
+	return ImageTexture.create_from_image(image)
 
 
 static func set_transform(material: ShaderMaterial, target: Control) -> void:

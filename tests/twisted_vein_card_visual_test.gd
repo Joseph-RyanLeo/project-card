@@ -33,7 +33,6 @@ func _run() -> void:
 	var image := root.get_texture().get_image()
 	var error := image.save_png("/private/tmp/project-card-twisted-vein-cards.png")
 	print("矿脉36张卡面验收图保存：", error)
-	for view: CardView in views: view.showing_effect = true; view._refresh()
 	await process_frame
 	await RenderingServer.frame_post_draw
 	image = root.get_texture().get_image()

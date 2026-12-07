@@ -168,9 +168,9 @@ func _run() -> void:
 	main.front_row.add_squad(SquadData.from_owned_card(owned), 0)
 	await _click(main.start_battle_button)
 	check(main.current_phase == main.GamePhase.BATTLE, "真实点击素材开始按钮可开战")
-	main.battle_time_bar.update_time(15, 30)
-	check(is_equal_approx(main.battle_time_bar.remaining_ratio, 0.5), "蓝条按距疲劳剩余时间计算")
-	main.battle_time_bar.update_time(30, 26)
+	main.battle_time_bar.update_time(30, 60)
+	check(is_equal_approx(main.battle_time_bar.remaining_ratio, 0.5), "进度条按距疲劳剩余时间计算")
+	main.battle_time_bar.update_time(50, 49)
 	check(main.battle_time_bar.remaining_ratio == 0.0, "提前疲劳后保持空条")
 	var batches := 0
 	while main.battle_controller.current_result == main.BattleController.Result.NONE and batches < 1200:

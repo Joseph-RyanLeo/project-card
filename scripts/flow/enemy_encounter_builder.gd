@@ -117,12 +117,13 @@ func build(path: Dictionary, registry: Dictionary, revealed_count: int, emblem_c
 					}): return {}
 				var slots: Array[int] = []
 				for slot_index: int in owned.rune_revealed.size(): slots.append(slot_index)
-				for index: int in mini(revealed_count, slots.size()):
+				var fixed_boss_part := owned.card_data.pack_id == &"crystal_dragon_boss"
+				for index: int in (0 if fixed_boss_part else mini(revealed_count, slots.size())):
 					owned.rune_revealed[slots.pop_at(rng.randi_range(0, slots.size() - 1))] = true
 				var emblem_pool := EmblemLibraryData.get_basic_emblem_ids()
 				var empty_slots: Array[int] = []
 				for index: int in owned.emblem_slots.size(): empty_slots.append(index)
-				for index: int in mini(emblem_count, empty_slots.size()):
+				for index: int in (0 if fixed_boss_part else mini(emblem_count, empty_slots.size())):
 					if emblem_pool.is_empty(): break
 					var slot_index: int = empty_slots.pop_at(rng.randi_range(0, empty_slots.size() - 1))
 					owned.set_emblem_slot(slot_index, {"emblem_id": emblem_pool[rng.randi_range(0, emblem_pool.size() - 1)], "instance_id": StringName("%s:emblem:%d" % [owned.instance_id, slot_index]), "temporary": false, "source": "encounter_day"})

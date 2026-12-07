@@ -14,16 +14,25 @@ var acquisition_context: Dictionary = {}
 var enabled_acquisition_packs: Array = [] # 空数组沿用独立测试／旧档；D3新局按冻结卡包过滤获得时普通赠卡
 var recruiting_hero: String = ""
 var exclude_resource_related_cards := false
+var exclude_spell_cards := false
 
 signal card_removed(instance_id: StringName)
 
 var _cards: Array[OwnedCard] = []
 var _next_instance_sequence: int = 1
+var _equipment_growth: Dictionary = {}
+
+
+func set_run_equipment_growth(action: int, health: int) -> void:
+	# Dictionary按引用传递，现有装备与后续入库的装备读取同一份本局加成。
+	_equipment_growth[OwnedCard.STAT_BASE_VALUE] = action
+	_equipment_growth[OwnedCard.STAT_MAX_HEALTH] = health
 
 
 func create_card(card_data: CardData, instance_rng: RandomNumberGenerator = null, reserved_cards: Array[CardData] = [], pack_appearance: bool = false, source: Dictionary = {}, allow_resource_debug: bool = false) -> OwnedCard:
 	if card_data == null or (exclude_resource_related_cards and not allow_resource_debug and card_data.references_resource_rules()):
 		return null
+	if exclude_spell_cards and card_data.card_type == CardData.CardType.SPELL: return null
 	var owned_card := OwnedCard.new()
 	owned_card.initialize(
 		card_data,
@@ -33,6 +42,7 @@ func create_card(card_data: CardData, instance_rng: RandomNumberGenerator = null
 	)
 	owned_card.acquisition_source = (source if not source.is_empty() else acquisition_context).duplicate(true)
 	owned_card.recruited_by = recruiting_hero
+	_bind_equipment_growth(owned_card)
 	_assign_member_identity(owned_card, _cards)
 	if pack_appearance: owned_card.roll_pack_appearance(instance_rng)
 	_cards.append(owned_card)
@@ -62,6 +72,7 @@ func add_existing(owned_card: OwnedCard) -> bool:
 		return false
 	_assign_member_identity(owned_card, _cards)
 	_cards.append(owned_card)
+	_bind_equipment_growth(owned_card)
 	_next_instance_sequence = maxi(
 		_next_instance_sequence,
 		_extract_sequence(owned_card.instance_id) + 1
@@ -149,6 +160,7 @@ func restore_state(snapshot: Dictionary) -> bool:
 			return false
 		if owned_card == null:
 			return false
+		_bind_equipment_growth(owned_card)
 		_assign_member_identity(owned_card, restored_cards)
 		restored_cards.append(owned_card)
 		seen_ids[instance_id] = true
@@ -156,6 +168,11 @@ func restore_state(snapshot: Dictionary) -> bool:
 	_cards.assign(restored_cards)
 	_next_instance_sequence = maxi(int(snapshot.get("next_instance_sequence", 1)), 1)
 	return true
+
+
+func _bind_equipment_growth(owned_card: OwnedCard) -> void:
+	if owned_card.card_data.card_type == CardData.CardType.EQUIPMENT:
+		owned_card.run_equipment_growth = _equipment_growth
 
 
 func _take_next_instance_id() -> StringName:

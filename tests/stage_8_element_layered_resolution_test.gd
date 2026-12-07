@@ -740,7 +740,7 @@ func _test_formula_popup_ui() -> void:
 		[{"name": "装备加成", "value": 2.0}, {"name": "祝福加成", "value": 1.0}]
 	)
 	var detailed_size: Vector2 = main._measure_formula_popup_size(main._format_formula_popup(detailed_formula))
-	_expect(main.formula_popup.visible and main.formula_popup_text.text.contains("基础数值") and main.formula_popup_text.text.contains("牌型倍率") and main.formula_popup_text.text.contains("本次进入小数累计"), "日志完整结果短语悬停显示公式弹窗")
+	_expect(main.formula_popup.visible and main.formula_popup_text.text.contains("基础攻击力") and main.formula_popup_text.text.contains("牌型倍率") and main.formula_popup_text.text.contains("本次进入小数累计"), "日志完整结果短语悬停显示公式弹窗")
 	_expect(main.battle_log_text.meta_underlined, "日志中的完整结果链接始终显示下划线")
 	_expect(compact_size.y < 238.0 and detailed_size.y > compact_size.y, "公式弹窗按实际行数收缩并随详细条目自动增高")
 	_expect(main.formula_popup.position.x >= 0.0 and main.formula_popup.position.y >= 0.0 and popup_end.x <= viewport_size.x and popup_end.y <= viewport_size.y, "公式弹窗始终限制在窗口内")

@@ -144,6 +144,22 @@ func select_catalog_tasks(main_id: String, side_id: String) -> bool:
 	return select_tasks(main_id, side_id)
 
 
+func can_equip_cartridge_task(id: String) -> bool:
+	var task: Dictionary = profile.tasks.get(id, {})
+	return task.get("purchased", false) and not task.get("completed", false) and TaskCatalog.available(self, id)
+
+
+func cartridge_loadout() -> Dictionary:
+	var in_hub: bool = run.stage == "hub"
+	var loadout := {"hero": profile.get("hub_hero_cartridge", INITIAL_HERO) if in_hub else run.hero}
+	for category: String in ["main", "side"]:
+		var id := TaskCatalog.selected(self, category)
+		if in_hub and not can_equip_cartridge_task(id):
+			id = "tutorial" if category == "main" and can_equip_cartridge_task("tutorial") else ""
+		loadout[category] = id
+	return loadout
+
+
 func enabled(category: String, id: String) -> bool:
 	# 开局时冻结范围；本局新获得的永久奖励留待下一局生效。
 	return run.get("enabled_unlocks", {}).get(category, []).has(id)
@@ -182,13 +198,34 @@ func complete_task(id: String, rewards: Dictionary) -> bool:
 	return true
 
 
+func apply_debug_task_completion(changes: Dictionary) -> bool:
+	if run.stage != "hub": return false
+	var catalog := TaskCatalog.all()
+	for id: Variant in changes:
+		if not id is String or not catalog.get(id, {}).get("implemented", false) or not changes[id] is bool:
+			return false
+	for id: String in changes:
+		var task: Dictionary = profile.tasks.get(id, {})
+		if task.get("completed", false) == changes[id]: continue
+		if changes[id]:
+			# 调试授予资格仍写入正式任务记录，后续卡带和前置条件读取同一份数据。
+			if task.is_empty() and not purchase_task(id, 0): return false
+			if not complete_task(id, TaskCatalog.rewards_for(id)): return false
+		else:
+			task.completed = false
+			for selected: Dictionary in run.tasks.values():
+				if selected.id == id: selected.completed = false
+	return true
+
+
 func complete_tutorial(skipped: bool = false) -> bool:
-	if profile.tutorial.reward_claimed or not profile.tasks.has("tutorial") or profile.tasks.tutorial.completed or (skipped and (not profile.tutorial.skip_eligible_at_creation or run.stage != "hub")): return false
-	if not credit_once("tutorial_guidance", 1000): return false
-	profile.tutorial.actually_completed = not skipped
-	profile.tutorial.skipped = skipped
+	if not profile.tasks.has("tutorial") or profile.tasks.tutorial.completed or (skipped and (not profile.tutorial.skip_eligible_at_creation or run.stage != "hub")): return false
+	if not profile.tutorial.reward_claimed and not credit_once("tutorial_guidance", 1000): return false
+	# 开发档重新挑战教程时，保留已有引导积分和真实通关记录。
+	profile.tutorial.actually_completed = profile.tutorial.actually_completed or not skipped
+	profile.tutorial.skipped = skipped and not profile.tutorial.actually_completed
 	profile.tutorial.reward_claimed = true
-	return complete_task("tutorial", {"routes": ["eight_days"], "items": ["scraper"]})
+	return complete_task("tutorial", TaskCatalog.rewards_for("tutorial"))
 
 
 func remember_pack_choices(hero: String, ids: Array) -> bool:
@@ -327,6 +364,7 @@ func _selection_valid(choices: Variant) -> bool:
 
 func _valid_profile(p: Dictionary) -> bool:
 	if not _integer(p.get("created_at"), 0, 9007199254740991) or not p.get("legacy") is bool: return false
+	if not p.get("hub_hero_cartridge", INITIAL_HERO) is String: return false
 	if not _integer(p.get("points"), 0, 9007199254740991): return false
 	for key: String in ["tasks", "unlocks", "collection", "receipts", "pack_choices_by_hero", "tutorial"]:
 		if not p.get(key) is Dictionary: return false

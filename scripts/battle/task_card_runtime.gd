@@ -153,7 +153,7 @@ func execute_trigger(state: BattleSquadState, key: StringName, trigger: int) -> 
 			# 每点伤害独立分配，沿用当前存活敌军和既有伤害／弹道结算。
 			var amount: int = ally_deaths if state.side == BattleSquadState.Side.PLAYER else c._death_history.filter(func(entry: Dictionary): return entry.state.side == state.side).size()
 			for index: int in amount:
-				var targets: Array = c.get_living_states(1 - state.side)
+				var targets: Array = c.get_primary_target_candidates(1 - state.side)
 				if targets.is_empty(): break
 				c.ironwall.independent_damage(state, targets[c._random.randi_range(0, targets.size() - 1)], 1, CardData.ActionType.MAGIC, false, "炽烈青灯遗愿")
 		_:

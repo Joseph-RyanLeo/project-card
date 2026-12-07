@@ -1,7 +1,7 @@
 class_name GameDisplay
 extends Control
 
-## 静态游戏使用1280×720逻辑画布；收藏悬停动态层直接按窗口实际像素绘制。
+## 静态游戏使用1280×720逻辑画布；收藏悬停和卡带拖动按窗口实际像素绘制。
 ## Main、DesignCanvas与输入继续使用1×逻辑尺寸。
 
 enum DisplayMode {
@@ -27,13 +27,19 @@ const MAIN_SCENE: PackedScene = preload("res://scenes/Main.tscn")
 const CardEffectPopup = preload("res://scripts/ui/card_effect_popup.gd")
 const PROFILE_DATA = preload("res://scripts/data/profile_progress.gd")
 const GALLERY_SCRIPT = preload("res://scripts/ui/gallery_book.gd")
+const ARCADE_HUB_SCRIPT = preload("res://scripts/ui/arcade_hub.gd")
 const SLOT_HUB_SCRIPT = preload("res://scripts/ui/slot_hub.gd")
+const SLOT_TASK_DEBUG_SCRIPT = preload("res://scripts/ui/slot_task_debug_panel.gd")
 const SETTINGS_SCRIPT = preload("res://scripts/ui/game_settings_panel.gd")
+const SETTINGS_BOOK_SCRIPT = preload("res://scripts/ui/settings_book.gd")
 const PREFERENCES_SCRIPT = preload("res://scripts/data/game_preferences.gd")
 const PIXEL_EDGE_AA_SHADER = preload("res://shaders/pixel_edge_aa.gdshader")
 const CRT_SHADER = preload("res://shaders/crt_display.gdshader")
 const CrtProjection = preload("res://scripts/ui/crt_projection.gd")
 const CRT_LAYER := 1025 # Godot 内嵌窗口使用 1024，CRT 需要在整帧合成之后绘制
+const RESUME_REVEAL_SECONDS := 0.42 # 载入完成后三段画幅错开切换的时长
+const RESUME_PALETTE_HOLD_SECONDS := 1.0 # 画面稳定后保持九色的时间
+const RESUME_PALETTE_FADE_SECONDS := 1.0 # 从九色渐变至原色的时间
 const SAVE_SERVICE = preload("res://scripts/data/run_save_service.gd")
 const START_MENU_SCRIPT = preload("res://scripts/ui/start_menu.gd")
 const GAMEPAD_POINTER_SCRIPT := preload("res://scripts/ui/gamepad_pointer.gd")
@@ -83,6 +89,7 @@ var _collection_hover_surface: Control
 var last_startup_timings: Dictionary = {}
 var _gallery_panel: Control
 var _slot_progress_panel: Control
+var _slot_task_debug: Control
 var slot_progress: RefCounted
 var _slot_checkpoint: Dictionary = {}
 var _entering_slot := false
@@ -91,6 +98,7 @@ var _pixel_edge_aa_material := ShaderMaterial.new()
 var _crt_layer: CanvasLayer
 var _crt_material: ShaderMaterial
 var _crt_curvature := Vector2.ZERO
+var _resume_palette_tween: Tween
 var _settings_panel: Control
 var _return_to_tool_settings := false
 var _paused_hover_card: CardView
@@ -133,7 +141,6 @@ func _ready() -> void:
 		start_menu.name = "StartMenu"
 		start_menu.slots = run_slots
 		start_menu.start_requested.connect(_request_start_slot, CONNECT_DEFERRED)
-		start_menu.settings_requested.connect(open_settings)
 		start_menu.quit_requested.connect(_request_quit, CONNECT_DEFERRED)
 		design_canvas.add_child(start_menu)
 	else:
@@ -158,6 +165,8 @@ func _get_gamepad_gameplay_screen() -> Control:
 		return null
 	if main_screen._escape_pause_menu.blocks_gameplay():
 		return null
+	if is_instance_valid(main_screen.battle_reward_chest):
+		return null
 	if main_screen._task_dialogue_blocks_input():
 		return null
 	if is_instance_valid(main_screen._developer_console) and main_screen._developer_console.visible:
@@ -173,14 +182,18 @@ func _get_gamepad_menu() -> Control:
 	if screen_transition.busy: return null
 	if is_instance_valid(main_screen) and main_screen._escape_pause_menu.blocks_gameplay():
 		return main_screen._escape_pause_menu.active_overlay()
-	for menu: Control in [_card_art_tuner, _card_texture_tuner, _battle_lab, _attack_effect_lab, _pack_effect_tuner, _card_font_lab, _dice_model_viewer, _rare_shop, _settings_panel, _task_panel, _gallery_panel, _slot_progress_panel]:
+	if is_instance_valid(main_screen) and is_instance_valid(main_screen.battle_reward_chest):
+		return main_screen.battle_reward_chest
+	for menu: Control in [_card_art_tuner, _card_texture_tuner, _battle_lab, _attack_effect_lab, _pack_effect_tuner, _card_font_lab, _dice_model_viewer, _rare_shop, _settings_panel, _task_panel, _gallery_panel, _slot_task_debug, _slot_progress_panel]:
 		if is_instance_valid(menu) and menu.is_visible_in_tree(): return menu
 	if is_instance_valid(start_menu) and start_menu.is_visible_in_tree():
-		return start_menu._slot_overlay if start_menu._slot_overlay.visible else start_menu
+		return start_menu
 	return null
 
 
 func _connect_main_screen() -> void:
+	main_screen.visibility_changed.connect(_apply_crt_preference)
+	main_screen.visibility_changed.connect(_layout_render_container)
 	main_screen.profile_stage_changed.connect(_refresh_slot_progress_panel, CONNECT_DEFERRED)
 	main_screen.card_pack_presentation_changed.connect(_on_card_pack_presentation_changed)
 	main_screen._escape_pause_menu.modal_visibility_changed.connect(_on_card_pack_presentation_changed.bind(false))
@@ -216,10 +229,44 @@ func change_screen(action: Callable, show_loading: bool = false) -> void:
 
 
 func _request_start_slot(index: int) -> void:
-	await change_screen(start_slot.bind(index, true), true)
+	match start_menu.entry_stage(index):
+		"empty", "hub":
+			await screen_transition.play_in_place(start_slot.bind(index, true, true))
+		"active":
+			await screen_transition.play_in_place(_resume_slot.bind(index))
+		_:
+			await screen_transition.change(start_slot.bind(index, true), false, start_menu.play_entry.bind(index))
 
 
-func start_slot(index: int, staged: bool = false) -> bool:
+func _resume_slot(index: int) -> void:
+	await start_menu.play_entry(index)
+	var preview: ImageTexture
+	if DisplayServer.get_name() != "headless":
+		# 留住显像管实际绘制的最后一帧，用于与恢复后的局内画面作分段切换。
+		await RenderingServer.frame_post_draw
+		preview = ImageTexture.create_from_image(internal_viewport.get_texture().get_image())
+	if not await start_slot(index, true) or not is_instance_valid(main_screen):
+		return
+	_crt_material.set_shader_parameter("resume_preview", preview)
+	_set_resume_palette(1.0)
+	_set_resume_reveal(0.0)
+	_apply_crt_preference()
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		# 跨过首帧渲染对应的长帧步长，保证短转场有足够帧数呈现。
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+	var reveal := create_tween().set_ignore_time_scale(true)
+	reveal.tween_method(_set_resume_reveal, 0.0, 1.0, RESUME_REVEAL_SECONDS)
+	await reveal.finished
+	_crt_material.set_shader_parameter("resume_preview", null)
+	# 显像稳定后释放转场输入锁，调色在后台继续。
+	_resume_palette_tween = create_tween().set_ignore_time_scale(true)
+	_resume_palette_tween.tween_interval(RESUME_PALETTE_HOLD_SECONDS)
+	_resume_palette_tween.tween_method(_set_resume_palette, 1.0, 0.0, RESUME_PALETTE_FADE_SECONDS)
+
+
+func start_slot(index: int, staged: bool = false, animate_hub: bool = false) -> bool:
 	if slot_progress != null or is_instance_valid(main_screen) or _entering_slot or run_slots.get_slot_path(index).is_empty(): return false
 	_entering_slot = true
 	var path := run_slots.get_slot_path(index)
@@ -245,9 +292,14 @@ func start_slot(index: int, staged: bool = false) -> bool:
 		if not await _create_run_screen(path, true, staged): return _slot_entry_failed("本局无法读取，原文件已保留。")
 	var used_error := run_slots.mark_slot_used(index)
 	if used_error != OK: return _slot_entry_failed("无法记住当前存档（%d），请重试。" % used_error)
-	_entering_slot = false
+	var arrival_monitor: Control
+	if animate_hub and slot_progress.run.stage == "hub":
+		arrival_monitor = await start_menu.move_to_hub(index)
 	start_menu.hide()
-	_refresh_slot_progress_panel()
+	_refresh_slot_progress_panel(arrival_monitor)
+	if arrival_monitor != null:
+		await _slot_progress_panel.reveal_arrival()
+	_entering_slot = false
 	return true
 
 
@@ -261,6 +313,8 @@ func _create_run_screen(path: String, restore: bool, staged: bool) -> bool:
 	main_screen.frame_budgeted_startup = staged
 	main_screen.run_save_path = path
 	main_screen.profile_progress.restore_state(slot_progress.capture_state())
+	if restore:
+		main_screen.hide()
 	began = Time.get_ticks_usec()
 	design_canvas.add_child(main_screen)
 	if not main_screen.startup_complete:
@@ -291,10 +345,11 @@ func _slot_entry_failed(message: String) -> bool:
 	return false
 
 
-func start_new_slot_run(staged: bool = false) -> bool:
+func start_new_slot_run(staged: bool = false, tasks: Array[String] = []) -> bool:
 	if slot_progress == null or slot_progress.run.stage != "hub" or _entering_slot: return false
-	_entering_slot = true
 	var before: Dictionary = slot_progress.capture_state()
+	if not tasks.is_empty() and not slot_progress.select_catalog_tasks(tasks[0], tasks[1]): return false
+	_entering_slot = true
 	if is_instance_valid(main_screen):
 		main_screen.free()
 		main_screen = null
@@ -303,12 +358,9 @@ func start_new_slot_run(staged: bool = false) -> bool:
 	if not success:
 		slot_progress.restore_state(before)
 		_show_persistence_error("新一局保存失败，原局外进度已保留，请重试。")
-	_refresh_slot_progress_panel()
+	else:
+		_refresh_slot_progress_panel()
 	return success
-
-
-func _request_new_slot_run() -> void:
-	await change_screen(_open_task_shop.bind(true))
 
 
 func return_to_start_menu() -> void:
@@ -319,6 +371,7 @@ func return_to_start_menu() -> void:
 		main_screen.free()
 		main_screen = null
 	get_tree().paused = false
+	_close_slot_task_debug()
 	_close_task_shop()
 	_clear_gallery()
 	if is_instance_valid(_slot_progress_panel):
@@ -330,15 +383,21 @@ func return_to_start_menu() -> void:
 	_slot_checkpoint.clear()
 	_on_card_pack_presentation_changed(false)
 	start_menu.reset()
+	_apply_crt_preference()
+	_layout_render_container()
 
 
-func _save_active_run() -> bool:
+func _save_active_run(exiting: bool = false) -> bool:
 	if slot_progress == null and not is_instance_valid(main_screen): return true
 	var error: int
 	if is_instance_valid(main_screen):
 		if main_screen._developer_event_test.is_active():
 			var restore_error: String = main_screen._developer_event_test.stop()
 			if not restore_error.is_empty():
+				# 退出可保留磁盘上的原档和测试快照，测试局数据不能写回正式存档。
+				if exiting:
+					push_warning(restore_error)
+					return true
 				_show_persistence_error(restore_error)
 				return false
 			slot_progress = main_screen.profile_progress
@@ -365,7 +424,7 @@ func _show_persistence_error(message: String) -> void:
 func _request_quit() -> void:
 	if screen_transition.busy:
 		await screen_transition.finished
-	if _save_active_run():
+	if _save_active_run(true):
 		get_tree().quit()
 
 
@@ -379,15 +438,23 @@ func _on_card_pack_presentation_changed(active: bool) -> void:
 	)
 
 
+func _get_battle_table_for_paused_input() -> Control:
+	if is_battle_lab_open(): return _battle_lab.get_visible_trial_table()
+	if is_developer_tool_open(): return null
+	return main_screen
+
+
 func _process(delta: float) -> void:
 	var card: CardView
 	var spell_tray: Control
-	if _pointer_in_window.is_finite() and not _gamepad_pointer._active and is_instance_valid(main_screen) and main_screen.can_hover_paused_battle() and not screen_transition.busy and not is_developer_tool_open():
-		var pointer := render_container.get_global_transform_with_canvas().affine_inverse() * _pointer_in_window
-		var display_controls := display_mode_option.get_parent() as Control
-		if Rect2(Vector2.ZERO, render_container.size).has_point(pointer) and not (display_controls.visible and display_controls.get_global_rect().has_point(_pointer_in_window)):
-			spell_tray = main_screen.find_paused_spell_tray_at(pointer)
-			card = spell_tray.hover_at(pointer) if spell_tray != null else main_screen.find_battle_card_at(pointer)
+	if get_tree().paused and _pointer_in_window.is_finite() and not _gamepad_pointer._active and not screen_transition.busy:
+		var table := _get_battle_table_for_paused_input()
+		if is_instance_valid(table) and table.can_hover_paused_battle():
+			var pointer := render_container.get_global_transform_with_canvas().affine_inverse() * _pointer_in_window
+			var display_controls := display_mode_option.get_parent() as Control
+			if Rect2(Vector2.ZERO, render_container.size).has_point(pointer) and not (display_controls.visible and display_controls.get_global_rect().has_point(_pointer_in_window)):
+				spell_tray = table.find_paused_spell_tray_at(pointer)
+				card = spell_tray.hover_at(pointer) if spell_tray != null else table.find_battle_card_at(pointer)
 	if spell_tray != _paused_spell_tray:
 		if is_instance_valid(_paused_spell_tray): _paused_spell_tray.clear_hover_card()
 		_paused_spell_tray = spell_tray
@@ -403,13 +470,33 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if screen_transition.busy: return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F2:
+		if is_instance_valid(_slot_task_debug):
+			_close_slot_task_debug()
+			get_viewport().set_input_as_handled()
+			return
+		if _can_edit_slot_tasks():
+			_open_slot_task_debug()
+			get_viewport().set_input_as_handled()
+			return
+	var arcade := _slot_progress_panel if is_instance_valid(_slot_progress_panel) and _slot_progress_panel.is_visible_in_tree() and _slot_progress_panel.has_method("handle_cartridge_pointer") else null
 	if event is InputEventMouse:
 		_pointer_in_window = event.position
+		if arcade != null:
+			var point: Vector2 = render_container.get_global_transform_with_canvas().affine_inverse() * event.position
+			if arcade.handle_cartridge_pointer(event, point):
+				get_viewport().set_input_as_handled()
+				return
 	if event is InputEventMouseButton and event.pressed:
 		_paused_hover_time = 0.0
 	if event.is_action_pressed("ui_cancel"):
+		if is_instance_valid(_slot_task_debug):
+			_close_slot_task_debug()
+			get_viewport().set_input_as_handled()
+			return
 		if is_instance_valid(_settings_panel) and _settings_panel.visible:
-			if not _settings_panel.close_subpage(): _settings_panel.hide()
+			if not _settings_panel.close_subpage(): _request_close_settings()
 			get_viewport().set_input_as_handled()
 			return
 		if is_developer_tool_open():
@@ -425,26 +512,31 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if is_instance_valid(_gallery_panel):
-			if not _gallery_panel.close_inspection(): change_screen(_close_gallery)
+			if not _gallery_panel.dismiss_top(): _request_close_gallery()
 			get_viewport().set_input_as_handled()
 			return
 		if is_instance_valid(_slot_progress_panel) and _slot_progress_panel.visible:
-			if _slot_progress_panel.close_inspection():
+			if arcade != null and arcade.cancel_cartridge():
+				get_viewport().set_input_as_handled()
+				return
+			if slot_progress.run.stage != "hub" and _slot_progress_panel.close_inspection():
 				get_viewport().set_input_as_handled()
 				return
 			return_to_start_menu()
 			get_viewport().set_input_as_handled()
 			return
-	if not is_instance_valid(main_screen) or not get_tree().paused or not event is InputEventMouseButton:
+	if not get_tree().paused or not event is InputEventMouseButton:
 		return
 	var mouse_event := event as InputEventMouseButton
 	if mouse_event.button_index != MOUSE_BUTTON_RIGHT or not mouse_event.pressed:
 		return
+	var table := _get_battle_table_for_paused_input()
+	if not is_instance_valid(table): return
 	var internal_position := (
 		render_container.get_global_transform_with_canvas().affine_inverse()
 		* mouse_event.position
 	)
-	if main_screen.open_paused_card_inspection_at(internal_position):
+	if table.open_paused_card_inspection_at(internal_position):
 		get_viewport().set_input_as_handled()
 
 
@@ -577,25 +669,24 @@ func _on_root_control_resized() -> void:
 func _layout_render_container() -> void:
 	if not is_instance_valid(render_container):
 		return
-	# 根窗口使用 disabled stretch，因此这里的 size 就是真实客户区像素尺寸；
-	# 固定 1×内部纹理一次性缩放到客户区。分数倍率默认平滑，也可只在边缘混色。
+	# 固定 1× 内部画布。选档和局外页等比居中，在非 16:9 窗口保留黑边。
 	render_container.size = Vector2(INTERNAL_RENDER_SIZE)
-	var render_scale := Vector2(
-		size.x / float(INTERNAL_RENDER_SIZE.x),
-		size.y / float(INTERNAL_RENDER_SIZE.y)
-	)
+	var render_scale := size / Vector2(INTERNAL_RENDER_SIZE)
+	var in_game := is_instance_valid(main_screen) and main_screen.is_visible_in_tree()
+	if not in_game: render_scale = Vector2.ONE * minf(render_scale.x, render_scale.y)
 	render_container.scale = render_scale
+	render_container.position = (size - render_container.size * render_scale) * 0.5
 	# 外层窗口控件与逻辑画布保持相同位置和倍率，2K 时也不会压住资源板。
-	display_mode_option.get_parent().position = DISPLAY_MODE_POSITION * render_scale
+	display_mode_option.get_parent().position = render_container.position + DISPLAY_MODE_POSITION * render_scale
 	display_mode_option.get_parent().scale = render_scale
-	display_mode_feedback.position = DISPLAY_FEEDBACK_POSITION * render_scale
+	display_mode_feedback.position = render_container.position + DISPLAY_FEEDBACK_POSITION * render_scale
 	display_mode_feedback.scale = render_scale
 	render_container.texture_filter = (
 		CanvasItem.TEXTURE_FILTER_NEAREST
-		if _is_uniform_integer_scale(render_scale)
+		if not in_game or _is_uniform_integer_scale(render_scale)
 		else CanvasItem.TEXTURE_FILTER_LINEAR
 	)
-	var use_edge_aa := _preferences.pixel_edge_aa and not render_scale.is_equal_approx(render_scale.round())
+	var use_edge_aa := in_game and _preferences.pixel_edge_aa and not render_scale.is_equal_approx(render_scale.round())
 	render_container.material = _pixel_edge_aa_material if use_edge_aa else null
 	_crt_material.set_shader_parameter("output_scale", render_scale.y)
 
@@ -609,6 +700,8 @@ func _setup_crt_overlay() -> void:
 	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_crt_material = ShaderMaterial.new()
 	_crt_material.shader = CRT_SHADER
+	_crt_material.set_shader_parameter("resume_palette", 0.0)
+	_set_resume_reveal(1.0)
 	surface.material = _crt_material
 	_crt_layer.add_child(surface)
 	surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -616,11 +709,27 @@ func _setup_crt_overlay() -> void:
 
 
 func _apply_crt_preference() -> void:
-	var strength: float = _preferences.crt_strength * 0.01 if _preferences.crt_enabled else 0.0
+	var in_game := is_instance_valid(main_screen) and main_screen.is_visible_in_tree()
+	if not in_game and _resume_palette_tween != null:
+		_resume_palette_tween.kill()
+		_resume_palette_tween = null
+		_crt_material.set_shader_parameter("resume_palette", 0.0)
+	var strength: float = _preferences.crt_strength * 0.01 if _preferences.crt_enabled and in_game else 0.0
 	_crt_curvature = CrtProjection.MAX_CURVATURE * strength
-	_crt_layer.visible = strength > 0.0
+	_crt_layer.visible = in_game and (strength > 0.0 or _crt_material.get_shader_parameter("resume_palette") > 0.0)
 	_crt_material.set_shader_parameter("scanline_strength", strength)
 	_crt_material.set_shader_parameter("curvature", _crt_curvature)
+
+
+func _set_resume_reveal(progress: float) -> void:
+	_crt_material.set_shader_parameter("resume_reveal", progress)
+
+
+func _set_resume_palette(amount: float) -> void:
+	_crt_material.set_shader_parameter("resume_palette", amount)
+	if amount == 0.0:
+		_resume_palette_tween = null
+		_apply_crt_preference()
 
 
 static func _is_uniform_integer_scale(render_scale: Vector2) -> bool:
@@ -706,6 +815,8 @@ func _on_card_resource_saved(card: CardData) -> void:
 			view.card_data.display_name = card.display_name
 			view.card_data.background_style = card.background_style
 			view.card_data.background_offsets = card.background_offsets.duplicate()
+			view.card_data.art_offset = card.art_offset
+			view.card_data.art_finish_offsets = card.art_finish_offsets.duplicate()
 		view.set_card_data(view.card_data)
 	if main_screen.current_phase == main_screen.GamePhase.PREPARE:
 		main_screen._refresh_preparation_effect_preview()
@@ -809,7 +920,7 @@ func _restore_tuner_source() -> void:
 	_on_card_pack_presentation_changed(false)
 	if _return_to_tool_settings:
 		_return_to_tool_settings = false
-		open_settings()
+		_show_settings()
 
 
 func is_pack_effect_tuner_open() -> bool:
@@ -912,7 +1023,8 @@ func _center_window() -> void:
 	)
 
 
-func _refresh_slot_progress_panel() -> void:
+func _refresh_slot_progress_panel(arrival_monitor: Control = null) -> void:
+	_close_slot_task_debug()
 	_clear_gallery()
 	if start_menu == null or slot_progress == null: return
 	if is_instance_valid(main_screen): slot_progress = main_screen.profile_progress
@@ -926,85 +1038,164 @@ func _refresh_slot_progress_panel() -> void:
 		main_screen.process_mode = Node.PROCESS_MODE_PAUSABLE if active else Node.PROCESS_MODE_DISABLED
 		main_screen._escape_pause_menu.set_process_input(active)
 	_on_card_pack_presentation_changed(false)
+	_apply_crt_preference()
+	_layout_render_container()
 	if active: return
-	_slot_progress_panel = SLOT_HUB_SCRIPT.new()
+	_slot_progress_panel = ARCADE_HUB_SCRIPT.new() if slot_progress.run.stage == "hub" else SLOT_HUB_SCRIPT.new()
 	_slot_progress_panel.name = "SlotProgressPanel"
 	_slot_progress_panel.progress = slot_progress
-	_slot_progress_panel.slot_index = run_slots.selected_slot
-	_slot_progress_panel.new_run_requested.connect(_request_new_slot_run, CONNECT_DEFERRED)
 	_slot_progress_panel.return_requested.connect(change_screen.bind(return_to_start_menu), CONNECT_DEFERRED)
-	_slot_progress_panel.shop_requested.connect(change_screen.bind(_open_task_shop), CONNECT_DEFERRED)
-	_slot_progress_panel.gallery_requested.connect(change_screen.bind(_open_gallery), CONNECT_DEFERRED)
-	_slot_progress_panel.settings_requested.connect(open_settings)
-	_slot_progress_panel.collection_action_requested.connect(_apply_collection_action)
-	_slot_progress_panel.selection_requested.connect(_apply_collection_selection)
+	if slot_progress.run.stage == "hub":
+		_slot_progress_panel.monitor = arrival_monitor
+		_slot_progress_panel.save_loadout = _save_hub_loadout
+		_slot_progress_panel.play_requested.connect(_begin_selected_run, CONNECT_DEFERRED)
+		_slot_progress_panel.task_requested.connect(_open_task_shop, CONNECT_DEFERRED)
+		_slot_progress_panel.gallery_requested.connect(_request_open_gallery, CONNECT_DEFERRED)
+		_slot_progress_panel.settings_requested.connect(open_settings.bind(true))
+	else:
+		_slot_progress_panel.slot_index = run_slots.selected_slot
+		_slot_progress_panel.collection_action_requested.connect(_apply_collection_action)
+		_slot_progress_panel.selection_requested.connect(_apply_collection_selection)
 	design_canvas.add_child(_slot_progress_panel)
 
 
 var _task_panel: Control
 
 
-func _open_task_shop(selecting: bool = false) -> void:
-	if slot_progress == null or slot_progress.run.stage != "hub" or is_instance_valid(_task_panel): return
-	_slot_progress_panel.hide()
+func _can_edit_slot_tasks() -> bool:
+	return (
+		OS.is_debug_build() and slot_progress != null and slot_progress.run.stage == "hub"
+		and is_instance_valid(_slot_progress_panel) and _slot_progress_panel.is_visible_in_tree()
+		and not _entering_slot and not is_developer_tool_open()
+		and not is_instance_valid(_gallery_panel) and not is_instance_valid(_task_panel)
+		and not (is_instance_valid(_settings_panel) and _settings_panel.visible)
+		and not (is_instance_valid(_persistence_dialog) and _persistence_dialog.visible)
+	)
+
+
+func _open_slot_task_debug() -> void:
+	_slot_progress_panel.cancel_cartridge()
+	internal_viewport.gui_release_focus()
+	_slot_task_debug = SLOT_TASK_DEBUG_SCRIPT.new()
+	_slot_task_debug.name = "SlotTaskDebugPanel"
+	_slot_task_debug.z_index = 20 # 局外任务清单压住货架上正在归位的卡带
+	var slot := run_slots.selected_slot
+	_slot_task_debug.slot_index = slot
+	_slot_task_debug.task_records = slot_progress.profile.tasks.duplicate(true)
+	_slot_task_debug.apply_requested.connect(_save_slot_task_debug.bind(slot))
+	_slot_task_debug.close_requested.connect(_close_slot_task_debug)
+	design_canvas.add_child(_slot_task_debug)
+
+
+func _close_slot_task_debug() -> void:
+	if not is_instance_valid(_slot_task_debug): return
+	_slot_task_debug.hide()
+	_slot_task_debug.queue_free()
+	_slot_task_debug = null
+
+
+func _save_slot_task_debug(changes: Dictionary, slot: int) -> void:
+	if not _can_edit_slot_tasks() or slot != run_slots.selected_slot or changes.is_empty(): return
+	var before: Dictionary = slot_progress.capture_state()
+	var saved: bool = slot_progress.apply_debug_task_completion(changes) and _save_active_run()
+	if saved:
+		_slot_progress_panel.refresh_tasks()
+		_slot_task_debug.sync_records(slot_progress.profile.tasks)
+	else:
+		slot_progress.restore_state(before)
+	_slot_task_debug.show_save_result(saved)
+
+
+func _save_hub_loadout(loadout: Dictionary) -> bool:
+	if slot_progress == null or slot_progress.run.stage != "hub": return false
+	var before: Dictionary = slot_progress.capture_state()
+	if not slot_progress.select_catalog_tasks(loadout.main, loadout.side): return false
+	slot_progress.profile.hub_hero_cartridge = loadout.hero
+	if _save_active_run(): return true
+	slot_progress.restore_state(before)
+	return false
+
+
+func _open_task_shop(id: String) -> void:
+	if slot_progress == null or slot_progress.run.stage != "hub" or is_instance_valid(_task_panel) or not TaskCatalog.available(slot_progress, id): return
 	_task_panel = preload("res://scripts/ui/task_shop.gd").new()
-	_task_panel.name = "TaskSelection" if selecting else "TaskShop"
+	_task_panel.name = "TaskShop"
 	_task_panel.progress = slot_progress
-	_task_panel.selecting = selecting
+	_task_panel.task_id = id
 	_task_panel.return_requested.connect(_close_task_shop, CONNECT_DEFERRED)
 	_task_panel.purchase_requested.connect(_purchase_task)
 	_task_panel.skip_requested.connect(_skip_tutorial)
-	_task_panel.selection_requested.connect(_begin_selected_run, CONNECT_DEFERRED)
 	design_canvas.add_child(_task_panel)
 
 
 func _close_task_shop() -> void:
-	if is_instance_valid(_task_panel):
-		_task_panel.hide()
-		_task_panel.queue_free()
+	if not is_instance_valid(_task_panel): return
+	_task_panel.hide()
+	_task_panel.queue_free()
 	_task_panel = null
-	if is_instance_valid(_slot_progress_panel):
-		_slot_progress_panel.refresh_balance()
-		_slot_progress_panel.show()
+	if is_instance_valid(_slot_progress_panel) and slot_progress.run.stage == "hub":
+		_slot_progress_panel.refresh_tasks()
 
 
 func _purchase_task(id: String) -> void:
 	if slot_progress == null or slot_progress.run.stage != "hub": return
 	var before: Dictionary = slot_progress.capture_state()
 	if not slot_progress.purchase_catalog_task(id): return
-	if not _save_active_run(): slot_progress.restore_state(before)
+	if not _save_active_run():
+		slot_progress.restore_state(before)
+		return
 	if is_instance_valid(_task_panel): _task_panel.refresh()
 
 
 func _skip_tutorial() -> void:
 	var before: Dictionary = slot_progress.capture_state()
 	if not slot_progress.complete_tutorial(true): return
-	if not _save_active_run(): slot_progress.restore_state(before)
+	if not _save_active_run():
+		slot_progress.restore_state(before)
+		return
 	_close_task_shop()
 	_refresh_slot_progress_panel()
 
 
 func _begin_selected_run(main_id: String, side_id: String) -> void:
-	if slot_progress == null: return
-	var before: Dictionary = slot_progress.capture_state()
-	if not slot_progress.select_catalog_tasks(main_id, side_id): return
-	if not _save_active_run():
-		slot_progress.restore_state(before)
-		return
-	_close_task_shop()
-	await change_screen(start_new_slot_run.bind(true), true)
+	if slot_progress == null or slot_progress.run.stage != "hub" or _entering_slot or screen_transition.busy: return
+	await change_screen(_start_from_arcade.bind(main_id, side_id), true)
+
+
+func _start_from_arcade(main_id: String, side_id: String) -> void:
+	var tasks: Array[String] = [main_id, side_id]
+	if not await start_new_slot_run(true, tasks): return
+	if main_id == "tutorial":
+		# 新的街机入口直接进入原有撕包体验；老存档恢复仍走原状态。
+		if not main_screen.maze_controller.open_task_supply():
+			_show_persistence_error("教程开包暂未进入，请点击画面中的初始包重试。")
+
+
+func _request_open_gallery() -> void:
+	await screen_transition.play_in_place(_open_gallery)
 
 
 func _open_gallery() -> void:
 	if slot_progress == null or slot_progress.run.stage != "hub" or is_instance_valid(_gallery_panel): return
 	get_collection_hover_surface().release_collection()
-	_slot_progress_panel.hide()
+	internal_viewport.gui_release_focus()
 	_gallery_panel = GALLERY_SCRIPT.new()
 	_gallery_panel.name = "GalleryBook"
 	_gallery_panel.progress = slot_progress
-	_gallery_panel.slot_index = run_slots.selected_slot
-	_gallery_panel.return_requested.connect(change_screen.bind(_close_gallery), CONNECT_DEFERRED)
+	_gallery_panel.z_index = 10 # 暗幕覆盖局外主机和货架上的所有按钮
+	_gallery_panel.return_requested.connect(_request_close_gallery, CONNECT_DEFERRED)
 	design_canvas.add_child(_gallery_panel)
+	await _gallery_panel.animate_book(true)
+
+
+func _request_close_gallery() -> void:
+	await screen_transition.play_in_place(_animate_gallery_close)
+
+
+func _animate_gallery_close() -> void:
+	if not is_instance_valid(_gallery_panel): return
+	await _gallery_panel.animate_book(false)
+	_close_gallery()
 
 
 func _clear_gallery() -> void:
@@ -1052,14 +1243,20 @@ func text_settings_path() -> String:
 	return run_slots.directory.path_join("card_text_display.cfg")
 
 
-func open_settings() -> void:
+func open_settings(use_book := false) -> void:
+	if screen_transition.busy: return
+	var layout := SETTINGS_BOOK_SCRIPT if use_book else SETTINGS_SCRIPT
+	if is_instance_valid(_settings_panel) and _settings_panel.get_script() != layout:
+		_settings_panel.hide()
+		_settings_panel.queue_free()
+		_settings_panel = null
 	if not is_instance_valid(_settings_panel):
-		_settings_panel = SETTINGS_SCRIPT.new()
+		_settings_panel = layout.new()
 		_settings_panel.name = "GameSettings"
 		_settings_panel.developer_tools_enabled = true
 		_settings_panel.tool_requested.connect(_on_settings_tool_requested)
 		_settings_panel.text_settings_path = text_settings_path()
-		_settings_panel.closed.connect(func(): _settings_panel.hide())
+		_settings_panel.closed.connect(_request_close_settings)
 		_settings_panel.volume_changed.connect(func(value: float): _settings_panel.show_save_result(set_volume_preference(value)))
 		_settings_panel.display_changed.connect(func(mode: int): _settings_panel.show_save_result(change_display_preference(mode)))
 		_settings_panel.pixel_edge_aa_changed.connect(func(enabled: bool):
@@ -1067,6 +1264,28 @@ func open_settings() -> void:
 		_settings_panel.crt_changed.connect(func(enabled: bool, strength: float):
 			_settings_panel.show_save_result(set_crt_preference(enabled, strength)))
 		design_canvas.add_child(_settings_panel)
+	if use_book:
+		_slot_progress_panel.cancel_cartridge()
+		_settings_panel.reset_chapter()
+	internal_viewport.gui_release_focus()
+	_show_settings()
+	if use_book:
+		await screen_transition.play_in_place(_settings_panel.animate_book.bind(true))
+
+
+func _request_close_settings() -> void:
+	if _settings_panel.get_script() == SETTINGS_BOOK_SCRIPT:
+		await screen_transition.play_in_place(_animate_settings_close)
+	else:
+		_settings_panel.hide()
+
+
+func _animate_settings_close() -> void:
+	await _settings_panel.animate_book(false)
+	_settings_panel.hide()
+
+
+func _show_settings() -> void:
 	_settings_panel.sync_values(_preferences.volume, current_display_mode, _preferences.pixel_edge_aa)
 	_settings_panel.sync_crt(_preferences.crt_enabled, _preferences.crt_strength)
 	_settings_panel.show()

@@ -21,4 +21,4 @@ art_offset = Vector2i(0, 27)
 art_finish_offsets = Dictionary[StringName, Vector2i]({
 &"overframe": Vector2i(-1, 12)
 })
-effect_text = "所有友方混沌小队的基础行动数值+100%，包括自身。多个罗兰的加成相加。"
+effect_text = "所有友方混沌小队的基础攻击力+100%，包括自身。多个罗兰的加成相加。"

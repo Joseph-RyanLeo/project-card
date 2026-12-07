@@ -1,7 +1,6 @@
 extends SceneTree
 
 const MAIN_SCENE: PackedScene = preload("res://scenes/Main.tscn")
-const CARD_TEXT_FONT: Font = preload("res://assets/fonts/chill_7.ttf")
 const NAME_FRAME_TEXTURE: Texture2D = preload("res://assets/card_ui/card_name_frame.png")
 const ART_BACKGROUND_TEXTURE: Texture2D = preload(
 	"res://assets/card_backgrounds/card_background_placeholder.png"
@@ -32,13 +31,7 @@ func _run() -> void:
 		"10秒以下向上显示一位小数，达到10秒后舍去小数且允许显示到99"
 	)
 	if card != null:
-		_expect(
-			card.name_label.get_theme_font("font") == CARD_TEXT_FONT
-			and card.effect_text_label.get_theme_font("font") == CARD_TEXT_FONT
-			and card.name_label.get_theme_font_size("font_size") <= 8
-			and card.effect_text_label.get_theme_font_size("font_size") == 8,
-			"卡名与效果文字固定使用寒蝉点阵 7px，首选字号为 8"
-		)
+		_expect(card.name_label.get_theme_font("font") == CardView.TextDisplaySettings.card_name_font(), "卡名复用统一字体预设")
 		_expect(
 			card.card_name_frame.texture == NAME_FRAME_TEXTURE
 			and NAME_FRAME_TEXTURE.get_size() == Vector2(83, 13)
@@ -167,83 +160,11 @@ func _run() -> void:
 			and card.armor_icon.size == Vector2(14, 16),
 			"新版生命和护甲图标使用纠正后的绝对坐标与原生尺寸"
 		)
-		_expect(
-			card.effect_text_label.get_theme_constant("line_spacing") == card.effect_line_spacing
-			and card.effect_text_label.get_theme_color("font_color").is_equal_approx(
-				card.effect_text_color
-			)
-			and card.effect_text_label.get_theme_constant("outline_size")
-			== card.effect_text_outline_size
-			and card.effect_text_label.get_theme_color(
-				"font_outline_color"
-			).is_equal_approx(card.effect_text_outline_color),
-			"效果文字使用正式行距、颜色与2px近黑描边，不再经过运行时调试状态"
-		)
-		_expect(
-			card.rune_row.visible
-			and is_equal_approx(card.rune_row.modulate.a, 1.0)
-			and not card.effect_text_label.visible,
-			"随从卡默认完整显示符文并隐藏效果文字"
-		)
-		_expect(
-			card.toggle_effect_display()
-			and card.rune_row.visible
-			and card.effect_text_label.visible
-			and card.is_effect_transition_animating(),
-			"首次右键状态会启动符文与效果文字的并行动画"
-		)
-		await create_timer(card.effect_transition_duration * 0.5).timeout
-		_expect(
-			card.rune_row.modulate.a < 1.0
-			and card.rune_row.modulate.a > card.effect_rune_dim_alpha
-			and card.effect_text_label.self_modulate.a > 0.0
-			and card.effect_text_label.self_modulate.a < 1.0,
-			"动画中段同时存在逐渐变淡的符文和逐渐显现的文字"
-		)
-		await create_timer(card.effect_transition_duration * 0.6).timeout
-		_expect(
-			is_equal_approx(card.rune_row.modulate.a, card.effect_rune_dim_alpha)
-			and is_equal_approx(card.effect_text_label.self_modulate.a, 1.0),
-			"首次切换完成后符文停在20%且文字完全显示"
-		)
-		card.toggle_effect_display()
-		await create_timer(card.effect_transition_duration + 0.05).timeout
-		_expect(
-			not card.showing_effect
-			and card.rune_row.visible
-			and is_equal_approx(card.rune_row.modulate.a, 1.0)
-			and not card.effect_text_label.visible,
-			"再次切换完成后文字隐藏且符文恢复100%"
-		)
-		var original_card_data := card.card_data
-		var wrapping_card_data := original_card_data.duplicate() as CardData
-		wrapping_card_data.effect_text = (
-			"行动时对目标造成伤害并为相邻友军提供护盾，随后恢复生命并增加临时护甲"
-		)
-		card.set_card_data(wrapping_card_data)
-		card.showing_effect = true
-		card._refresh_bottom_text()
-		await process_frame
-		_expect(
-			card.effect_text_label.autowrap_mode
-			== TextServer.AUTOWRAP_WORD_SMART
-			and not card.bottom_panel.clip_contents
-			and not card.effect_text_label.clip_text
-			and card.effect_text_label.max_lines_visible == 3
-			and card.effect_text_label.position == card.effect_text_inset
-			and card.effect_text_label.size
-			== card.bottom_area_size - card.effect_text_inset * 2.0
-			and card.effect_text_label.get_line_count() >= 3
-			and card.effect_text_label.get_visible_line_count() == 3
-			and card.bottom_panel.position + card.rune_row.position
-			== card.rune_area_position
+		_expect(card.rune_row.visible and card.rune_row.modulate.a == 1.0
 			and card.rune_row.size == card.rune_area_size
-			and card.rune_row.visible
-			and is_equal_approx(card.rune_row.modulate.a, card.effect_rune_dim_alpha)
-			and card.effect_text_label.visible
-			and is_equal_approx(card.effect_text_label.self_modulate.a, 1.0),
-			"文字扩到卡框底栏并保留描边内距，最多显示三行且符文位置不变"
-		)
+			and card.bottom_panel.position + card.rune_row.position == card.rune_area_position
+			and card.find_child("EffectTextLabel", true, false) == null,
+			"随从卡持续完整展示符文，卡牌说明移至弹窗")
 
 	_expect(
 		main.get_node_or_null("%CardTextDebugPanel") == null

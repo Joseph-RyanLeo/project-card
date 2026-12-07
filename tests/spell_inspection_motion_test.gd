@@ -39,6 +39,8 @@ func _run() -> void:
 	var entered: bool = not path_id.is_empty() and maze.select_path(path_id)
 	check(entered, "进入包含真实敌方法术的遭遇")
 	if not entered: quit(1); return
+	check(not main.enemy_spell_preparation_tray.visible and not main.enemy_resource_tray.visible,
+		"已选择真实敌方遭遇，开战前仍完全隐藏敌方双托盘")
 	var spell: OwnedCard = main.owned_card_collection.create_card(load("res://resources/cards/damage_fireball.tres"))
 	main.prepared_spell_instance_ids.append(spell.instance_id)
 	main._refresh_spell_preparation_tray()
@@ -50,11 +52,23 @@ func _run() -> void:
 		check(not tray._icons_by_instance_id.is_empty(), "真实法术托盘具有可检视令牌")
 		if tray._icons_by_instance_id.is_empty(): continue
 		var icon: Control = tray._icons_by_instance_id.values()[0]
-		await move_pointer(icon.get_global_rect().get_center())
-		await create_timer(0.1).timeout
-		var source: CardView = tray._hover_card_popup
+		var headless := DisplayServer.get_name() == "headless"
+		var source: CardView
+		if headless:
+			source = tray.hover_at(icon.get_global_rect().get_center())
+		else:
+			await move_pointer(icon.get_global_rect().get_center())
+			await create_timer(0.1).timeout
+			source = tray._hover_card_popup
 		check(is_instance_valid(source) and source.visible, "右键前显示真实悬停法术卡")
 		if not is_instance_valid(source): continue
+		source.configure_drag_source(false)
+		check(not source.z_as_relative and source.z_index == source._resting_z_index and source.z_index > 0,
+			"清理卡片拖拽反馈后，预览仍在战场框和托盘图标上方")
+		if headless:
+			tray.clear_hover_card()
+			check(not source.visible, "清理悬停后收起预览")
+			continue
 		await right_click_at(icon.get_global_rect().get_center())
 		check(main._inspection_source_view == source and not source.visible and main._inspection_tween.is_running(), "右键令牌从对应悬停卡平滑移动放大，不直接出现在中央")
 		check(paused and not main._inspection_tools_enabled(), "检视冻结真实战斗并保持只读")
@@ -95,6 +109,10 @@ func _run() -> void:
 		check(paused and main._manual_pause_requested and main.battle_controller.elapsed_seconds == clock_before and preview.visible,
 			"关闭敌方法术检视后保留手动暂停、战斗时间与悬停来源")
 		main._on_battle_pause_button_pressed()
+	main._present_battle_result(BattleController.Result.PLAYER_VICTORY)
+	await create_timer(main.ENEMY_TRAY_SLIDE_SECONDS + 0.05).timeout
+	check(is_instance_valid(main.battle_reward_chest) and not main.enemy_spell_preparation_tray.visible and not main.enemy_resource_tray.visible,
+		"领奖宝箱出现后，敌方双托盘连把手一起收起")
 	shell.queue_free()
 	await process_frame
 	print("Spell inspection motion: ", assertions, " checks, ", failures, " failures")

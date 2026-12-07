@@ -1,10 +1,16 @@
 extends Node2D
 
-## 已结算的事件金币共用一个绘制节点和一个多音轨播放器。
+## 事件收款和商店付款共用金币绘制、轨迹和多音轨播放器。
 signal coin_landed(remaining: int)
+signal coin_emitted(remaining: int)
+signal coin_returned
+signal payment_ready
 signal finished
-const COIN: Texture2D = preload("res://assets/ui/board_revision_20261019/gold_icon.png")
-const COIN_EDGE: Texture2D = preload("res://assets/ui/currency/gold_coin_edge.jpg")
+const COIN_SPIN: Texture2D = preload("res://assets/ui/currency/gold_coin_spin.png")
+const COIN_FRAME_SIZE := Vector2i(25, 27) # GIF 的原生帧尺寸
+const COIN_FRAME_SECONDS := 0.01 # GIF 每帧的原始间隔
+const COIN_FRAME_WIDTHS := [25, 25, 22, 20, 19, 19, 18, 18, 17, 15, 11, 9, 8,
+	9, 11, 15, 17, 18, 18, 19, 19, 20, 22, 25, 25] # 每帧不透明轮廓的宽度，供阴影跟随
 const CLINK: AudioStream = preload("res://assets/audio/ui/event_coin.mp3")
 const REST_OFFSET := Vector2(89, 35) # 散布增大后把中心略往右放，给金额文字留出原有空间
 const SPREAD := Vector2(45, 19) # 金币围绕金额散开的横纵范围
@@ -19,7 +25,6 @@ const HOVER_BOB := 4.0 # 悬浮期间金币上下漂动的像素幅度
 const HOVER_RATE := 1.75 # 悬浮期间每秒上下漂动的次数
 const FLIGHT_CONTROL_POSITION := 0.45 # 弧线控制点位于起点到终点的水平比例
 const FLIGHT_CONTROL_RISE := 32.0 # 弧线控制点比余额图标高出的像素数
-const TURN_SPEEDS := Vector2(2.3, 3.1) # 从金额处飞出后绕竖轴翻转的每秒圈数范围
 const SHADOW_RADIUS := 9.0 # 金币正面朝向镜头时的投影半宽
 const SHADOW_DEPTH := 0.31 # 投影纵向为半径的比例
 const SHADOW_COLOR := Color(0.15, 0.07, 0.04, 0.33) # 悬浮金币在纸面上的阴影色
@@ -35,15 +40,32 @@ const BURST_SPARKS := 12 # 每次爆开的碎光数，与实际奖励枚数独�
 const PITCH_STEP := 0.08 # 每枚连续抵达后提高的音调倍率
 const PITCH_MAX := 1.52 # 连续金币声的音调上限
 const COIN_VOLUME_DB := -10.0 # 单次钱币声响度，给连续叠音留出余量
+const PURCHASE_OFFSET := Vector2(-13, 15) # 付费金币从余额图标附近跳出
+const PURCHASE_SPREAD := Vector2(12, 10) # 付费金币在图标周围的散开范围
+const PURCHASE_HOVER_HEIGHT := 6.0 # 余额在画面上沿，跳出时只做小幅上抬
+const PURCHASE_FLIGHT_DIP := 64.0 # 商店金币的弧线向下偏离直线的控制点距离
+const PURCHASE_EMISSION_WINDOW := 1.4 # 付款时首尾两枚金币出发的最长间隔
+const RETURN_PAUSE := 0.16 # 取消后在空中浮动再起飞的最短等待时间
+const RETURN_POP_SECONDS := 0.15 # 已入包的金币重新跃出包装的时长
+const RETURN_STAGGER := 0.075 # 退回的金币逐枚起飞的间隔
+const RETURN_POP_SPREAD := Vector2(18, 7) # 已入包的金币重新跳出时的纵横散布
+const RETURN_POP_HEIGHT := 25.0 # 已入包的金币重新跳离包装的高度
 
 var _origin := Vector2.ZERO
 var _target: Callable
 var _positions := PackedVector2Array()
 var _launches := PackedFloat32Array()
 var _landed := 0
+var _emitted := 0
+var _spending := false
 var _elapsed := 0.0
 var _completed := false
 var _audio: AudioStreamPlayer
+var _awaiting_payment := false
+var _return_elapsed := -1.0
+var _return_from := PackedVector2Array()
+var _return_pack := Vector2.ZERO
+var _returned := 0
 
 
 func _ready() -> void:
@@ -51,16 +73,17 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
-func play(amount: int, origin: Vector2, target: Callable) -> void:
+func play(amount: int, origin: Vector2, target: Callable, spending: bool = false) -> void:
 	_origin = origin
 	_target = target
-	_elapsed = -REWARD_PAUSE # 以第一枚飞出时为零点，停顿期间只显示奖励文字。
-	var emission_window := minf((amount - 1) * EMISSION_INTERVAL, MAX_EMISSION_WINDOW)
+	_spending = spending
+	_elapsed = 0.0 if spending else -REWARD_PAUSE
+	var emission_window := minf((amount - 1) * EMISSION_INTERVAL, PURCHASE_EMISSION_WINDOW if spending else MAX_EMISSION_WINDOW)
 	for index: int in amount:
 		# 等角递进避免金币只落成一条线；表现不消耗迷宫随机数。
 		var angle := index * 2.399963
 		var spread := sqrt((index + 0.5) / amount)
-		_positions.append(origin + REST_OFFSET + Vector2(cos(angle), sin(angle)) * SPREAD * spread)
+		_positions.append(origin + (PURCHASE_OFFSET if spending else REST_OFFSET) + Vector2(cos(angle), sin(angle)) * (PURCHASE_SPREAD if spending else SPREAD) * spread)
 		var fraction := float(index) / maxi(1, amount - 1)
 		_launches.append(HOVER_END + emission_window * (1.0 - pow(1.0 - fraction, 1.85)))
 	_audio = AudioStreamPlayer.new()
@@ -74,29 +97,83 @@ func play(amount: int, origin: Vector2, target: Callable) -> void:
 
 
 func _process(delta: float) -> void:
+	if _return_elapsed >= 0.0:
+		_return_elapsed += delta
+		while _returned < _emitted and _return_flight_age(_returned) >= FLIGHT_TIME:
+			_play_clink(_returned)
+			_returned += 1
+			coin_returned.emit()
+		queue_redraw()
+		if _returned == _emitted: _finish()
+		return
 	_elapsed += delta
+	if _spending:
+		while _emitted < _positions.size() and _elapsed >= _emission_time(_emitted):
+			_emitted += 1
+			coin_emitted.emit(_positions.size() - _emitted)
+			if _return_elapsed >= 0.0: return
 	while _landed < _positions.size() and _elapsed >= _launches[_landed] + FLIGHT_TIME:
-		var pitch := minf(1.0 + _landed * PITCH_STEP, PITCH_MAX)
-		var playback := _audio.get_stream_playback() as AudioStreamPlaybackPolyphonic
-		if playback != null: playback.play_stream(CLINK, 0.0, COIN_VOLUME_DB - (pitch - 1.0) * 2.0, pitch)
+		_play_clink(_landed)
 		_landed += 1
 		coin_landed.emit(_positions.size() - _landed)
 	queue_redraw()
-	if not _completed and _landed == _positions.size():
-		_completed = true
-		# 余额已到位，让最后的碎光和音符自然结束，再释放演出节点。
-		get_tree().create_timer(maxf(SPARK_LIFETIME, CLINK.get_length())).timeout.connect(queue_free, CONNECT_ONE_SHOT)
-		finished.emit()
+	if _completed or _awaiting_payment or _landed < _positions.size(): return
+	if _spending:
+		_awaiting_payment = true
+		payment_ready.emit()
+	else:
+		_finish()
+
+
+func confirm_payment() -> void:
+	_finish()
+
+
+func return_payment() -> void:
+	if _completed or _return_elapsed >= 0.0: return
+	if _emitted == 0:
+		_return_elapsed = 0.0
+		set_process(false)
+		_finish()
+		return
+	_return_pack = _target.call()
+	# 记住每枚金币松手那一刻的位置，退回时不跳到路径起点。
+	for index: int in _emitted:
+		if index < _landed:
+			var angle := index * 2.399963
+			_return_from.append(_return_pack - Vector2(0, RETURN_POP_HEIGHT) + Vector2(cos(angle), sin(angle)) * RETURN_POP_SPREAD)
+		else:
+			var progress := _flight_progress(_elapsed - _launches[index])
+			_return_from.append(_flight_position(_outbound_start(index), _return_pack, progress))
+	_return_elapsed = 0.0
+	queue_redraw()
+
+
+func _finish() -> void:
+	if _completed: return
+	_completed = true
+	# 最后一声金币音和余下的碎光仍有时间播放。
+	get_tree().create_timer(maxf(SPARK_LIFETIME, CLINK.get_length())).timeout.connect(queue_free, CONNECT_ONE_SHOT)
+	finished.emit()
+
+
+func _play_clink(index: int) -> void:
+	var pitch := minf(1.0 + index * PITCH_STEP, PITCH_MAX)
+	var playback := _audio.get_stream_playback() as AudioStreamPlaybackPolyphonic
+	if playback != null: playback.play_stream(CLINK, 0.0, COIN_VOLUME_DB - (pitch - 1.0) * 2.0, pitch)
 
 
 func _draw() -> void:
+	if _return_elapsed >= 0.0:
+		_draw_returning_coins()
+		return
 	if _elapsed < 0.0 or not _target.is_valid(): return
 	var destination: Vector2 = _target.call()
 	for index: int in range(_landed, _positions.size()):
 		var coin_age := _elapsed - _emission_time(index)
-		if coin_age >= 0.0 and _elapsed < _launches[index]:
+		if not _spending and coin_age >= 0.0 and _elapsed < _launches[index]:
 			_draw_coin_shadow(index, coin_age)
-	if _elapsed < BURST_TIME: _draw_reward_burst(_elapsed / BURST_TIME)
+	if not _spending and _elapsed < BURST_TIME: _draw_reward_burst(_elapsed / BURST_TIME)
 	for index: int in _launches.size():
 		var age := _elapsed - _launches[index]
 		if age > 0.0 and age < FLIGHT_TIME + SPARK_LIFETIME:
@@ -106,51 +183,82 @@ func _draw() -> void:
 		if coin_age < 0.0: continue
 		var age := _elapsed - _launches[index]
 		# 起飞后固定使用该枚金币上一阶段最后的悬浮位置，避免飞行时起点继续摆动。
-		var start := _hover_position(index, minf(coin_age, HOVER_END))
+		var start := _outbound_start(index)
 		var flight := _flight_progress(age)
 		var point := _flight_position(start, destination, flight)
 		if age > 0.0:
 			var previous := _flight_position(start, destination, _flight_progress(age - TRAIL_SAMPLE_TIME))
 			_draw_trail(point, previous)
-		_draw_turning_coin(point, _coin_face_width(index, coin_age))
+		_draw_turning_coin(point, coin_age)
+
+
+func _outbound_start(index: int) -> Vector2:
+	return _hover_position(index, minf(_elapsed - _emission_time(index), HOVER_END))
+
+
+func _return_flight_age(index: int) -> float:
+	return _return_elapsed - RETURN_PAUSE - RETURN_POP_SECONDS - index * RETURN_STAGGER
+
+
+func _draw_returning_coins() -> void:
+	for index: int in range(_returned, _emitted):
+		var age := _return_flight_age(index)
+		var start := _return_from[index]
+		if index < _landed and age < 0.0:
+			if age < -RETURN_POP_SECONDS: continue
+			var pop := smoothstep(-RETURN_POP_SECONDS, 0.0, age)
+			_draw_turning_coin(_return_pack.lerp(start, pop), age + RETURN_POP_SECONDS)
+		else:
+			var point := _returning_position(index)
+			if age > 0.0:
+				var previous := _flight_position(start, _origin, _flight_progress(age - TRAIL_SAMPLE_TIME))
+				_draw_trail(point, previous)
+			_draw_turning_coin(point, _return_turning_age(index))
+
+
+func _returning_position(index: int) -> Vector2:
+	var start := _return_from[index]
+	var age := _return_flight_age(index)
+	if age < 0.0:
+		# 从松手的位置完成一次上下浮动，再回到同一点起飞，位置不跳变。
+		var phase := _return_elapsed / (_return_elapsed - age)
+		return Vector2(start.x, maxf(_origin.y, start.y - sin(TAU * phase) * HOVER_BOB))
+	return _flight_position(start, _origin, _flight_progress(age))
+
+
+func _return_turning_age(index: int) -> float:
+	if index < _landed: return _return_flight_age(index) + RETURN_POP_SECONDS
+	# 松手后换用退款的计时，保留松手前的朝向并继续自转。
+	return _elapsed - _emission_time(index) + _return_elapsed
 
 
 func _emission_time(index: int) -> float:
 	return _launches[index] - HOVER_END
 
 
-func _shadow_width_scale(face_width: float) -> float:
-	return maxf(face_width, COIN_EDGE.get_width()) / COIN.get_width()
+func _shadow_width_scale(coin_age: float) -> float:
+	return float(COIN_FRAME_WIDTHS[_turn_frame_index(coin_age)]) / COIN_FRAME_SIZE.x
 
 
 func _draw_coin_shadow(index: int, coin_age: float) -> void:
 	var scatter := _scatter_progress(coin_age)
 	var ground := _origin.lerp(_positions[index], scatter)
-	var width := _shadow_width_scale(_coin_face_width(index, coin_age))
+	var width := _shadow_width_scale(coin_age)
 	draw_set_transform(ground.round(), 0.0, Vector2(width, SHADOW_DEPTH))
 	draw_circle(Vector2.ZERO, SHADOW_RADIUS, Color(SHADOW_COLOR, SHADOW_COLOR.a * scatter))
 	draw_set_transform(Vector2.ZERO)
 
 
-func _coin_face_width(index: int, elapsed: float) -> float:
-	var turns := lerpf(TURN_SPEEDS.x, TURN_SPEEDS.y, float(index % 5) / 4.0)
-	# 同一相位贯穿爆开、悬浮和收集，切换飞行阶段时不会突然回到正面。
-	return roundf(COIN.get_width() * absf(cos(elapsed * TAU * turns + index * 0.3)))
+func _turn_frame_index(coin_age: float) -> int:
+	# 每枚金币按自己的存续时间从图集取帧，飞行阶段切换时继续播放。
+	return posmod(floori(coin_age / COIN_FRAME_SECONDS), COIN_FRAME_WIDTHS.size())
 
 
-func _draw_turning_coin(center: Vector2, face_width: float) -> void:
-	var edge_size := COIN_EDGE.get_size()
-	if face_width > edge_size.x:
-		var face_size := Vector2(face_width, COIN.get_height())
-		draw_texture_rect(COIN, Rect2((center - face_size * 0.5).round(), face_size), false)
-		return
-	# 侧图原稿是 JPG，顶底两行各跳过左右的白色背景角，保留其余原始像素。
-	var at := (center - edge_size * 0.5).round()
-	var body := Rect2(Vector2(0, 1), edge_size - Vector2(0, 2))
-	draw_texture_rect_region(COIN_EDGE, Rect2(at + body.position, body.size), body)
-	for row: float in [0.0, edge_size.y - 1.0]:
-		var cap := Rect2(1.0, row, edge_size.x - 2.0, 1.0)
-		draw_texture_rect_region(COIN_EDGE, Rect2(at + cap.position, cap.size), cap)
+func _draw_turning_coin(center: Vector2, coin_age: float) -> void:
+	var size := Vector2(COIN_FRAME_SIZE)
+	var source := Rect2(Vector2(size.x * _turn_frame_index(coin_age), 0), size)
+	var destination := Rect2((center - size * 0.5).round(), size)
+	draw_texture_rect_region(COIN_SPIN, destination, source)
 
 
 func _scatter_progress(seconds: float) -> float:
@@ -162,7 +270,10 @@ func _hover_position(index: int, seconds: float) -> Vector2:
 	var ground := _origin.lerp(_positions[index], scatter)
 	var bob := sin(TAU * HOVER_RATE * seconds + index * 0.87) * HOVER_BOB
 	bob *= smoothstep(SCATTER_TIME * 0.65, HOVER_END, seconds)
-	return ground - Vector2(0.0, HOVER_HEIGHT * scatter + bob)
+	var height := PURCHASE_HOVER_HEIGHT if _spending else HOVER_HEIGHT
+	var point := ground - Vector2(0.0, height * scatter + bob)
+	if _spending: point.y = maxf(_origin.y, point.y)
+	return point
 
 
 func _flight_progress(age: float) -> float:
@@ -171,8 +282,10 @@ func _flight_progress(age: float) -> float:
 
 
 func _flight_position(start: Vector2, destination: Vector2, progress: float) -> Vector2:
-	var control := Vector2(lerpf(start.x, destination.x, FLIGHT_CONTROL_POSITION), minf(start.y, destination.y) - FLIGHT_CONTROL_RISE)
-	# 两段线性插值再插一次，得到一条从起点上扬、末端回到图标中心的二次贝塞尔曲线。
+	var control_y := minf(start.y, destination.y) - FLIGHT_CONTROL_RISE
+	if _spending: control_y = lerpf(start.y, destination.y, FLIGHT_CONTROL_POSITION) + PURCHASE_FLIGHT_DIP
+	var control := Vector2(lerpf(start.x, destination.x, FLIGHT_CONTROL_POSITION), control_y)
+	# 两段线性插值再插一次，连接起点、弧线控制点和终点。
 	return start.lerp(control, progress).lerp(control.lerp(destination, progress), progress)
 
 

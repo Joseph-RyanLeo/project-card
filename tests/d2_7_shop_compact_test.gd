@@ -7,7 +7,7 @@ func _run() -> void:
 	shell.apply_display_mode(DisplayScript.DisplayMode.WINDOW_2K if OS.get_cmdline_user_args().has("2k") else DisplayScript.DisplayMode.WINDOW_720P)
 	await create_timer(0.7).timeout
 	main = shell.main_screen
-	check(CardView.format_gold_symbols("获得12金币和金币袋") == "获得12¤和金币袋" and main.battle_log_text.get_theme_font("normal_font") == main.BATTLE_LOG_FONT, "卡面金额使用普通符号并保留纹章名字、战斗原字体")
+	check(main.battle_log_text.get_theme_font("normal_font") == main.BATTLE_LOG_FONT, "战斗日志继续使用专用字体")
 	main.run_save_path = "/private/tmp/project-card-shop-compact-save.json"
 	main.run_reward_state.gold = 1000
 	main._toggle_ordinary_shop()
@@ -24,7 +24,7 @@ func _run() -> void:
 		await process_frame
 		await process_frame
 		await process_frame
-		var grid := main.ordinary_shop_offer_list.find_child("OrdinaryShopOfferGrid", true, false) as HBoxContainer
+		var grid := main.ordinary_shop_offer_list.find_child("OrdinaryShopOfferGrid", true, false) as Control
 		var panel_rect: Rect2 = main.ordinary_shop_panel.get_global_rect()
 		all_fit = all_fit and main.ordinary_shop_panel.size == Vector2(864, 360)
 		var top: float = -1.0
@@ -92,7 +92,7 @@ func _run() -> void:
 		var scraper: TextureRect = main.emblem_library._scraper
 		main.scraper_count = 2
 		main.emblem_library.set_scraper_count(2)
-		check(main._inspection_card_view.effect_text_label.get_theme_font("font") == main._inspection_card_view.CARD_TEXT_FONT, "卡面使用原生正文字体，不再被金币包装字体改变间距")
+		check(main._inspection_overlay.has_node("InspectionEffectSideBox"), "检视侧边显示商品说明")
 		check(main.emblem_library._scraper_groove.visible and main.emblem_library._scraper_groove.position == scraper.position and scraper.size == Vector2(59, 59), "工具箱有与刮刀真实轮廓对齐的凹槽")
 		await click(scraper.get_global_rect().get_center())
 		check(main._rune_scraper_mode and not scraper.visible and Input.mouse_mode == Input.MOUSE_MODE_HIDDEN, "点击工具箱拿起刮刀，原位仅留凹槽且隐藏系统指针")

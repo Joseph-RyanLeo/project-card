@@ -1054,6 +1054,8 @@ func _resolve_targets(
 			legal.append(candidate)
 	result = legal
 	var selection := String(definition.parameters.get("selection", ""))
+	if selection in ["random", "random_one"]:
+		result = result.filter(func(candidate: BattleSquadState) -> bool: return not candidate.blocks_primary_target())
 	if selection in ["random", "random_one"] and result.size() > 1:
 		var selection_index := _random.randi_range(0, result.size() - 1)
 		var selected := result[selection_index]
