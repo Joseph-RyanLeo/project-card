@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_red_bone"
+display_name = "红花白骨"
+pack_id = &"styx_tomb"
+rarity = 1
+content_effect = &"styx_red_bone"
+action_type = 4
+base_value = 5
+cooldown_seconds = 5
+max_health = 6
+armor = 4
+runes = Array[int]([0, 1, 2])
+race_type = 5
+effect_text = "回响：获得等于当前生命的护甲，然后将当前生命减半，最低保留1点。"

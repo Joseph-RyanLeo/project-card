@@ -8,6 +8,9 @@ var definitions: Dictionary = {}
 var stickers: Array[Dictionary] = []
 # 只描述检视关联；实际生成仍由各卡包运行时负责。警戒机械已取消废料遗愿，不登记旧关联。
 const DERIVED_SOURCES := {
+	&"styx_royal_coffin": ["styx_ashmar"],
+	&"styx_rest_ring": ["styx_servant_coffin"],
+	&"styx_bone_fiend": ["styx_funeral_soul", "styx_mourning_soul", "styx_noble_soul", "styx_ferry_soul", "styx_guard_soul"],
 	&"augustus_ironwall": ["skirmish_formation", "rally_formation"],
 	&"bomb_apprentice": ["booby_mine"], &"sapper_shovel": ["booby_mine"],
 	&"stargazer": ["victory_prophecy", "failure_prophecy"],

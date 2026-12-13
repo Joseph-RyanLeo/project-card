@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"forest_rune_club"
+display_name = "符文大木棒"
+pack_id = &"spirit_stained_forest"
+content_effect = &"forest_rune_club"
+rarity = 4
+card_type = 1
+base_value = 0
+max_health = 0
+race_type = 9
+equipment_type = 1
+equipment_action_delta = 3
+equipment_zeal_delta = -3
+equipment_health_delta = 0
+equipment_armor_delta = 0
+effect_text = "携带者有效攻击力高于15时，其近战行动与元素派生无视护甲。"

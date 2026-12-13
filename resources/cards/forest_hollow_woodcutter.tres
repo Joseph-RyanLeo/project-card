@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+[ext_resource type="Texture2D" path="res://assets/card_art/spirit_stained_forest/hollow_woodcutter.png" id="2_art"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"forest_hollow_woodcutter"
+display_name = "空洞樵夫"
+pack_id = &"spirit_stained_forest"
+content_effect = &"forest_hollow_woodcutter"
+base_value = 4
+cooldown_seconds = 5.0
+max_health = 4
+armor = 3
+runes = Array[int]([0, 1, 2])
+race_type = 2
+art_texture = ExtResource("2_art")
+inspection_art_layer_names = PackedStringArray()
+art_offset = Vector2i(3, 25)
+art_finish_offsets = Dictionary[StringName, Vector2i]({
+&"overframe": Vector2i(5, 24)
+})
+effect_text = "他已一无所有"

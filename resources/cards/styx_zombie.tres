@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_zombie"
+display_name = "僵尸"
+pack_id = &"styx_tomb"
+rarity = 0
+content_effect = &"styx_zombie"
+action_type = 0
+base_value = 2
+cooldown_seconds = 5
+max_health = 6
+armor = 0
+runes = Array[int]([0, 1, 2])
+race_type = 5
+effect_text = "遗愿：投掷1d10，结果>5时重新召唤本卡。"

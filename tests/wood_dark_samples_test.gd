@@ -39,11 +39,17 @@ func _run() -> void:
 		check(profile.mask_kind == (&"wood_thorns" if id == &"wood_pierce" else &"dark_slash"), "真实按钮为%s选中朋友原画样板" % id)
 		check(lab.head_color_option.disabled and not (lab._numeric_controls[&"warp_strength"].row as Control).visible, "手绘样板保留配色，只展示实际生效参数")
 		for variant: int in Timing.TRAVEL_SPEED_VARIANT_COUNT:
-			check(is_equal_approx(Timing.calculate_impact_delay(profile, variant), Timing.calculate_impact_delay(before, variant)), "样板%s保留变速%d的命中时间" % [id, variant])
+			var delay := Timing.calculate_impact_delay(profile, variant)
+			if id == &"wood_pierce":
+				check(is_equal_approx(delay, 0.10), "木原画按帧命中，不受旧弹道参数与变速%d影响" % variant)
+			else:
+				check(is_equal_approx(delay, Timing.calculate_impact_delay(before, variant)), "暗样板保留变速%d的命中时间" % variant)
 		await _check_timing(lab, profile)
 		lab._reset_current_profile()
+		await _check_revised_preview(lab, id)
 		if id == &"wood_pierce":
 			check(is_equal_approx(lab._preview_start.distance_to(lab._preview_end), lab.WOOD_PREVIEW_GAP), "木预览从承载目标跨向另一排")
+			check(not (lab._numeric_controls[&"duration"].row as Control).visible, "木原画隐藏已经不影响播放时序的参数")
 		else:
 			check(lab._preview_card.visible and not lab.source_marker.visible and lab.effect_layer.z_index > lab._preview_card.z_index, "暗斩在目标卡面上显示，不从攻击方飞出")
 		if OS.get_cmdline_user_args().has("--record-samples"):
@@ -81,11 +87,41 @@ func _run() -> void:
 	quit(1 if failures else 0)
 
 
-func _check_timing(lab: AttackEffectLab, profile: Dictionary) -> void:
+func _check_revised_preview(lab: AttackEffectLab, id: StringName) -> void:
+	var toggle := lab.find_child("RevisedSamplePreview", true, false) as CheckButton
+	var texture := "wood_pierce" if id == &"wood_pierce" else "dark_slash"
+	check(toggle.visible and toggle.button_pressed, "木暗默认展示重绘版")
+	var visual := lab.effect_layer.get_child(-1) as SampleVisual
+	check(visual.sprite.texture.resource_path.ends_with(texture + "_preview.png"), "重绘版加载独立图集")
+	check(lab._preview_card.card_data.id == &"ember_squire", "预览使用项目余烬侍从的完整卡面")
+	if id == &"wood_pierce":
+		check(lab._wood_target_card.card_data.id == &"phalanx_officer", "木穿刺目标使用项目方阵长官的完整卡面")
+	else:
+		for child in lab.effect_layer.get_children():
+			if child.is_queued_for_deletion(): continue
+			var strike := child as SampleVisual
+			var index := floori(strike.sprite.frame / 4.0)
+			var drawn_angle := rad_to_deg(strike.rotation) + float(SampleVisual.DARK_SOURCE_ANGLES[index])
+			check(absf(drawn_angle - float(SampleVisual.DARK_PREVIEW_ANGLES[index])) <= SampleVisual.DARK_ANGLE_JITTER + 0.01,
+				"暗斩校正原画角度后落在该击的目标范围")
+	toggle.button_pressed = false
+	await process_frame
+	visual = lab.effect_layer.get_child(-1) as SampleVisual
+	check(visual.sprite.texture.resource_path.ends_with(texture + ".png"), "预览开关可以切回原画")
+	toggle.button_pressed = true
+	await process_frame
+	await _check_timing(lab, Profiles.get_default_profile(id), true)
+
+
+func _check_timing(lab: AttackEffectLab, profile: Dictionary, revised: bool = false) -> void:
 	for variant: int in Timing.TRAVEL_SPEED_VARIANT_COUNT:
 		hits = 0
 		var delay := Timing.calculate_impact_delay(profile, variant)
-		var visual := Renderer.play(lab.effect_layer, PackedVector2Array([Vector2(100, 240), Vector2(100, 60)]), profile, Color.WHITE, Color.WHITE, func(): hits += 1, 1.0, variant, delay) as SampleVisual
+		var visual := Renderer.play(
+			lab.effect_layer, PackedVector2Array([Vector2(100, 240), Vector2(100, 60)]),
+			profile, Color.WHITE, Color.WHITE, func(): hits += 1, 1.0, variant, delay,
+			0, 136.0, Rect2(), revised
+		) as SampleVisual
 		Renderer.set_flight_paused(visual, true)
 		var tween := visual.get_meta("flight_tween") as Tween
 		var frame := visual.sprite.frame
@@ -95,6 +131,9 @@ func _check_timing(lab: AttackEffectLab, profile: Dictionary) -> void:
 		check(hits == 0 and (profile.mask_kind != &"dark_slash" or not visual.sprite.visible), "逻辑命中前暗斩不提前闪击，木不提前结算")
 		tween.custom_step(0.002)
 		check(hits == 1 and visual.sprite.visible, "样板%s在变速%d的真实命中时刻显现且只回调一次" % [profile.mask_kind, variant])
+		if revised and profile.mask_kind == &"wood_thorns":
+			check(visual.sprite.frame % 16 == 2 and is_equal_approx(visual.sprite.material.get_shader_parameter("impact_flash"), 1.0),
+				"重绘木刺在现有命中时刻进入 F2 并亮芯")
 		var elapsed := tween.get_total_elapsed_time()
 		Renderer.set_flight_speed(visual, 3.0)
 		tween.custom_step(0.01)
@@ -177,12 +216,23 @@ func _check_real_battle(element: int, rune_count: int, expected: int) -> void:
 		var to: Vector2 = inverse * slot.get_global_rect().get_center()
 		var tween := visual.get_meta("flight_tween") as Tween
 		tween.pause()
-		tween.custom_step(event.projectile_impact_delay + 0.03)
 		if element == CardData.ElementType.DARK:
+			tween.custom_step(event.projectile_impact_delay + 0.03)
 			check(visual.position.is_equal_approx(to), "正式暗连击固定在原目标，未沿旧弹道飞行")
 		else:
 			var anchor: BoardSlot = main._battle_state_slots[event.anchor]
 			check(visual.position.is_equal_approx(inverse * anchor.get_global_rect().get_center()), "正式木刺从承载目标出发，沿跨排方向播放")
+			var health_before := event.target.current_health
+			check(is_equal_approx(event.projectile_impact_delay, 0.10), "正式战斗的木刺在发射后100毫秒命中")
+			controller.advance_time(event.impact_time - controller.elapsed_seconds - 0.001)
+			tween.custom_step(0.099)
+			check(is_equal_approx(event.target.current_health, health_before) and visual.sprite.frame % 16 == 1,
+				"正式木刺在露尖前保持F1与目标生命")
+			controller.advance_time(0.002)
+			tween.custom_step(0.002)
+			check(event.target.current_health < health_before and is_equal_approx(event.timestamp, event.impact_time)
+				and visual.sprite.frame % 16 == 2 and visual.get_meta("impact_emitted"),
+				"正式木刺在命中时刻实际扣血，画面同步进入F2")
 	if element == CardData.ElementType.DARK: check(targets.size() == 1, "多次真实暗连击仍锁定同一个原目标")
 	check(main.battle_effect_layer.find_children("ElementImpact*", "Node2D", false, false).size() == impacts_before, "手绘副效果命中不额外叠加旧菱形冲击，普通主攻击保持原表现")
 	await capture("wood-dark-real-%d-%d" % [element, rune_count])

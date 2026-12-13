@@ -1,9 +1,10 @@
 extends SceneTree
 
-## 真实窗口诊断：正式卡牌/商店/战斗路径；仅测试夹具增加计时，不接入正常游戏。
+## 真实窗口诊断：正式收藏、商店和拖放路径；仅测试夹具增加计时，不接入正常游戏。
 const DISPLAY = preload("res://scenes/GameDisplay.tscn")
 const DisplayScript = preload("res://scripts/ui/game_display.gd")
 const COLLECTION_TARGET: int = 72 # 本轮伙伴反馈的收藏卡数量
+const FIXTURE_SEED: int = 1331915 # 固定收藏和资源实例的初始化随机序列
 const FRAME_SETTLE_WAIT: float = 0.4 # 等待布局和抬起动画稳定后的采样间隔
 const PAGE_SETTLE_WAIT: float = 0.55 # 两次翻页之间等待动画完成的间隔
 const DRAG_STEPS: int = 70 # 每次横穿战场提交的鼠标移动次数
@@ -17,6 +18,13 @@ var previous_usec := 0
 var operations: Array[Dictionary] = []
 var rows: Array[Node] = []
 var failures := 0
+var output_path := "/private/tmp/project-card-ui-performance-local.json"
+var save_path := "/private/tmp/project-card-ui-performance-save.json"
+var use_2k := false
+var legacy_extras := false
+var page_repeats := 1
+var page_only := false
+var resource_fixture := false
 
 func _initialize() -> void:
 	process_frame.connect(record_frame)
@@ -48,26 +56,65 @@ func first_draw(tag: String, began: int) -> void:
 	operations.append({"stage": stage, "tag": tag, "to_draw_ms": (Time.get_ticks_usec() - began) / 1000.0})
 
 func run() -> void:
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--output="): output_path = arg.trim_prefix("--output=")
+		elif arg.begins_with("--save="): save_path = arg.trim_prefix("--save=")
+		elif arg == "--2k": use_2k = true
+		elif arg == "--legacy-extras": legacy_extras = true
+		elif arg == "--page-only": page_only = true
+		elif arg == "--resource-fixture": resource_fixture = true
+		elif arg.begins_with("--page-repeats="): page_repeats = maxi(1, int(arg.trim_prefix("--page-repeats=")))
+	output_path = output_path.simplify_path()
+	save_path = save_path.simplify_path()
+	if DisplayServer.get_name() == "headless":
+		push_error("界面性能测试必须使用原生窗口")
+		quit(1)
+		return
+	if not output_path.begins_with("/private/tmp/") or not save_path.begins_with("/private/tmp/") or output_path == save_path:
+		push_error("探针输出和存档必须是不同的 /private/tmp/ 文件")
+		quit(1)
+		return
 	create_timer(TEST_TIMEOUT).timeout.connect(func(): push_error("性能测试超时"); export_data(); quit(1))
 	shell = DISPLAY.instantiate()
 	main = shell.get_node("RenderContainer/InternalViewport/DesignCanvas/Main")
 	main.set_script(load("res://tests/performance/profiled_main.gd"))
+	main.run_save_path = save_path
+	main.short_maze_enabled = false
 	root.add_child(shell)
 	rows = main.diagnostic_rows
 	if rows.size() != 4:
 		push_error("计时夹具必须包含完整四排战场")
 		quit(1)
 		return
-	shell.apply_display_mode(DisplayScript.DisplayMode.WINDOW_1080P)
-	main.run_save_path = "/private/tmp/project-card-performance-save.json"
+	shell.apply_display_mode(DisplayScript.DisplayMode.WINDOW_2K if use_2k else DisplayScript.DisplayMode.WINDOW_1080P)
 	main._battle_performance_trace_enabled = true
 	main.battle_controller.performance_trace_enabled = true
 	await create_timer(1.0).timeout
+	var expected_size := Vector2i(2560, 1440) if use_2k else Vector2i(1920, 1080)
+	if DisplayServer.window_get_size() != expected_size:
+		push_error("实际窗口尺寸与请求不一致：%s" % str(DisplayServer.window_get_size()))
+		quit(1)
+		return
+	var fixture_rng := RandomNumberGenerator.new()
+	fixture_rng.seed = FIXTURE_SEED
 	var definitions: Array[CardData] = main._get_shop_card_definitions()
 	var index := 0
 	while main.owned_card_collection.get_cards().size() < COLLECTION_TARGET:
-		main.owned_card_collection.create_card(definitions[index % definitions.size()])
+		main.owned_card_collection.create_card(definitions[index % definitions.size()], fixture_rng)
 		index += 1
+	if resource_fixture:
+		var board := ResourceBoardState.new()
+		board.level_id = &"ui_performance_resources"
+		board.resources_generated = true
+		var definition := load("res://resources/cards/stone_of_greed.tres") as CardData
+		for side: String in ["player", "enemy"]:
+			for slot_index: int in 3:
+				var owned := OwnedCard.new()
+				owned.initialize(definition, StringName("ui_resource_%s_%d" % [side, slot_index]), slot_index, fixture_rng)
+				if not board.deploy_level_resource(side, owned, Vector2i(0, slot_index)):
+					push_error("资源托盘性能夹具部署失败")
+					failures += 1
+		main.resource_board_state = board
 	main._sync_legacy_collection_cards()
 	var deployed := 0
 	for owned: OwnedCard in main.owned_card_collection.get_cards():
@@ -88,78 +135,57 @@ func run() -> void:
 	await create_timer(0.5).timeout
 	mark("idle72")
 	await create_timer(1.0).timeout
-	for target: int in [1, 2, 3, 4, 5, 0, 1, 0]:
-		mark("page72")
+	for repeat: int in page_repeats:
+		for target: int in [1, 2, 3, 4, 5, 0, 1, 0]:
+			mark("page72")
+			var began := Time.get_ticks_usec()
+			if not main.turn_collection_page(target):
+				push_error("收藏翻页失败")
+				failures += 1
+			await first_draw("page_input", began)
+			await create_timer(PAGE_SETTLE_WAIT).timeout
+	if page_only:
+		export_data()
+		shell.queue_free()
+		await process_frame
+		quit(failures)
+		return
+	for repeat: int in 3:
+		mark("shop_prepare")
+		main.ordinary_shop_service.offers.clear()
+		main.ordinary_shop_service.rng.seed = 12
+		await create_timer(FRAME_SETTLE_WAIT).timeout
+		mark("shop_default_new")
 		var began := Time.get_ticks_usec()
-		main.turn_collection_page(target)
-		await first_draw("page_input", began)
-		await create_timer(PAGE_SETTLE_WAIT).timeout
-	mark("shop_default")
-	main.ordinary_shop_service.rng.seed = 12
-	main._generate_ordinary_shop(false)
+		main._toggle_ordinary_shop()
+		await first_draw("shop_open", began)
+		if not main.ordinary_shop_panel.visible or main.ordinary_shop_service.offers.is_empty():
+			push_error("默认商店没有生成并打开")
+			failures += 1
+		await create_timer(FRAME_SETTLE_WAIT).timeout
+		mark("shop_close")
+		main._toggle_ordinary_shop()
+		await create_timer(FRAME_SETTLE_WAIT).timeout
+	mark("shop_default_existing")
 	var began := Time.get_ticks_usec()
 	main._toggle_ordinary_shop()
 	await first_draw("shop_open", began)
 	await create_timer(FRAME_SETTLE_WAIT).timeout
-	await hover_packs()
-	mark("shop_default_close")
-	main._toggle_ordinary_shop()
-	await create_timer(0.3).timeout
-	mark("shop32")
-	main.ordinary_shop_service.config.temporary_offer_weights.card_pack_count = {"32": 1}
-	main.ordinary_shop_service.config.temporary_offer_weights.card_pack_size = {"small": 1, "large": 1}
-	main.ordinary_shop_service.rng.seed = 12
-	for seed_value: int in range(1, 200):
-		main.ordinary_shop_service.rng.seed = seed_value
-		var generated: bool = main.ordinary_shop_service.refresh(main._get_shop_card_definitions(), main.owned_card_collection.get_cards(), main._get_shop_sticker_definitions(), main._get_all_held_stickers())
-		var small_count := 0
-		for offer: Dictionary in main.ordinary_shop_service.offers:
-			if offer.get("kind") == "card_pack" and offer.get("size") == "small": small_count += 1
-		if generated and small_count == 16: break
-	main._refresh_ordinary_shop_panel()
-	began = Time.get_ticks_usec()
-	main._toggle_ordinary_shop()
-	await first_draw("shop_open", began)
-	await create_timer(FRAME_SETTLE_WAIT).timeout
-	await hover_packs()
-	mark("shop32_close")
+	mark("shop_close")
 	main._toggle_ordinary_shop()
 	await create_timer(FRAME_SETTLE_WAIT).timeout
 	await drag_cards(CardData.CardType.MINION, "drag_minion")
-	await drag_cards(CardData.CardType.EQUIPMENT, "drag_equipment")
-	await card_refresh_probe()
-	mark("battle_start")
-	main.set_battle_speed(1)
-	began = Time.get_ticks_usec()
-	var started: bool = main.start_battle(1331915, true)
-	print("PERF_BATTLE_STARTED ", started)
-	await first_draw("battle_start", began)
-	mark("battle_running")
-	var timeout := Time.get_ticks_msec() + 90000
-	while main.current_phase == main.GamePhase.BATTLE and Time.get_ticks_msec() < timeout:
-		await process_frame
-	print("PERF_BATTLE_RESULT phase=", main.current_phase, " result=", main.battle_controller.current_result)
-	await create_timer(0.6).timeout
-	mark("result_idle")
-	await create_timer(0.7).timeout
+	for repeat: int in 3:
+		await drag_cards(CardData.CardType.EQUIPMENT, "drag_equipment")
+	if legacy_extras:
+		await legacy_stress_probes()
 	export_data()
 	shell.queue_free()
 	await process_frame
 	quit(failures)
 
-func hover_packs() -> void:
-	mark(stage + "_hover")
-	var stacks: Array[Node] = main.ordinary_shop_offer_list.find_children("ShopPackStack_*", "Control", true, false)
-	for stack: ShopPackStackView in stacks:
-		print("PERF_PACK_COUNT ", stack._offers.size())
-		for repeat: int in DRAG_REPEATS:
-			for offer: ShopOfferView in stack._offers:
-				await move(offer.get_global_rect().position + Vector2(5, 60))
-				await create_timer(0.035).timeout
-	await move(Vector2(30, 650))
-	await create_timer(0.3).timeout
-
 func drag_cards(kind: int, label: String) -> void:
+	mark(label + "_prepare")
 	main.active_card_type_filters.assign([kind])
 	main.current_collection_page = 0
 	main._build_collection_cards()
@@ -180,6 +206,9 @@ func drag_cards(kind: int, label: String) -> void:
 	var data := {"kind": &"equipment_card" if kind == CardData.CardType.EQUIPMENT else &"card", "card_data": owned.card_data, "owned_card": owned, "source_type": &"collection", "source_slot": source, "grab_offset": Vector2(40, 40)}
 	var began := Time.get_ticks_usec()
 	main._on_click_carry_requested(data, source.get_global_rect().get_center())
+	if main._click_carry_data.get("owned_card") != owned:
+		push_error("携带未启动 " + label)
+		failures += 1
 	await first_draw("pickup", began)
 	mark(label)
 	var rect: Rect2 = main.front_row.get_global_rect()
@@ -189,7 +218,30 @@ func drag_cards(kind: int, label: String) -> void:
 			if repeat % 2: t = 1.0 - t
 			var point := Vector2(lerpf(rect.position.x + 5, rect.end.x - 5, t), rect.get_center().y)
 			await move(point)
-	main._cancel_click_carry()
+	if kind == CardData.CardType.EQUIPMENT:
+		var target: BoardSlot
+		for candidate: BoardSlot in main.front_row.get_squads():
+			if candidate.get_squad_data().get_equipped_item() == null:
+				target = candidate
+				break
+		if target == null:
+			push_error("没有空闲装备目标")
+			failures += 1
+			return
+		var target_card := target.get_primary_card_view()
+		var pointer: Vector2 = target_card.get_global_transform_with_canvas() * Vector2(49.5, 55.0)
+		main._update_card_carry_target(pointer, main._click_carry_data)
+		await process_frame
+		mark("equipment_release")
+		var release_began := Time.get_ticks_usec()
+		main._commit_click_carry(pointer)
+		await first_draw("equipment_release", release_began)
+		if target.get_squad_data().get_equipped_item() != owned:
+			push_error("装备松手未成功")
+			failures += 1
+	else:
+		main._cancel_click_carry()
+	mark(label + "_cleanup")
 	main.active_card_type_filters.clear()
 	main._build_collection_cards()
 	await create_timer(FRAME_SETTLE_WAIT).timeout
@@ -201,11 +253,60 @@ func export_data() -> void:
 			var item := sample.duplicate()
 			item.tag = "row." + String(item.tag)
 			data.append(item)
-	var payload := {"os": OS.get_name(), "processor": OS.get_processor_name(), "adapter": RenderingServer.get_video_adapter_name(), "display": DisplayServer.get_name(), "window": [DisplayServer.window_get_size().x, DisplayServer.window_get_size().y], "collection_cards": main.owned_card_collection.get_cards().size(), "battle_seed": 1331915, "operations": operations, "frames": frames, "modules": data, "existing_trace": main._battle_trace_frame_samples}
-	var file := FileAccess.open("/private/tmp/project-card-performance-local.json", FileAccess.WRITE)
+	var payload := {"os": OS.get_name(), "processor": OS.get_processor_name(), "adapter": RenderingServer.get_video_adapter_name(), "display": DisplayServer.get_name(), "window": [DisplayServer.window_get_size().x, DisplayServer.window_get_size().y], "collection_cards": main.owned_card_collection.get_cards().size(), "fixture_seed": FIXTURE_SEED, "operations": operations, "frames": frames, "modules": data, "existing_trace": main._battle_trace_frame_samples, "failures": failures}
+	var file := FileAccess.open(output_path, FileAccess.WRITE)
+	if file == null:
+		push_error("无法写入性能报告：" + output_path)
+		failures += 1
+		return
 	file.store_string(JSON.stringify(payload))
 	file.close()
-	print("PERF_EXPORTED /private/tmp/project-card-performance-local.json")
+	print("PERF_EXPORTED ", output_path)
+
+
+func legacy_stress_probes() -> void:
+	# 历史 32 卡包压力悬停与符文覆盖测试独立运行，不混入正常交互对照。
+	mark("legacy_shop32_prepare")
+	main.ordinary_shop_service.config.temporary_offer_weights.card_pack_count = {"32": 1}
+	main.ordinary_shop_service.config.temporary_offer_weights.card_pack_size = {"small": 1, "large": 1}
+	var found := false
+	for seed_value: int in range(1, 200):
+		main.ordinary_shop_service.rng.seed = seed_value
+		var generated: bool = main.ordinary_shop_service.refresh(main._get_shop_card_definitions(), main.owned_card_collection.get_cards(), main._get_shop_sticker_definitions(), main._get_all_held_stickers())
+		var small_count := 0
+		for offer: Dictionary in main.ordinary_shop_service.offers:
+			if offer.get("kind") == "card_pack" and offer.get("size") == "small": small_count += 1
+		if generated and small_count == 16:
+			found = true
+			break
+	if not found:
+		push_error("32 包压力场景生成失败")
+		failures += 1
+		return
+	main._refresh_ordinary_shop_panel()
+	mark("legacy_shop32")
+	var began := Time.get_ticks_usec()
+	main._toggle_ordinary_shop()
+	await first_draw("shop_open", began)
+	await create_timer(FRAME_SETTLE_WAIT).timeout
+	await hover_packs()
+	mark("legacy_shop32_close")
+	main._toggle_ordinary_shop()
+	await create_timer(FRAME_SETTLE_WAIT).timeout
+	await card_refresh_probe()
+
+func hover_packs() -> void:
+	mark(stage + "_hover")
+	var stacks: Array[Node] = main.ordinary_shop_offer_list.find_children("ShopPackStack_*", "Control", true, false)
+	for stack: ShopPackStackView in stacks:
+		print("PERF_PACK_COUNT ", stack._offers.size())
+		for repeat: int in DRAG_REPEATS:
+			for offer: ShopOfferView in stack._offers:
+				await move(offer.get_global_rect().position + Vector2(5, 60))
+				await create_timer(0.035).timeout
+	await move(Vector2(30, 650))
+	await create_timer(0.3).timeout
+
 
 func card_refresh_probe() -> void:
 	mark("card_refresh")

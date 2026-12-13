@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_ashmar"
+display_name = "墓穴之主阿什玛尔"
+pack_id = &"styx_tomb"
+rarity = 3
+content_effect = &"styx_ashmar"
+is_derived = true
+keywords = Array[StringName]([&"boss"])
+action_type = 0
+base_value = 8
+cooldown_seconds = 8
+max_health = 60
+armor = 0
+runes = Array[int]([0, 1, 2])
+race_type = 5
+wound_slot_count = 3
+emblem_slot_count = 5
+slot_override_reason = "冥河墓穴献祭五种烙印各对应一枚纹章。"
+effect_text = "登场时，按开棺前已献祭的祭品烙印获得对应纹章。"

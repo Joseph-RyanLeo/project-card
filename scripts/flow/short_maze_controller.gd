@@ -615,7 +615,7 @@ func select_path(id: String, index: int = -1) -> bool:
 	if run.get_round_kind() == "shop":
 		_main.ordinary_shop_service.refresh_count = 0
 		_main.ordinary_shop_service.initialize(run.rng.randi())
-		if not _main._generate_ordinary_shop(false):
+		if not _main._generate_ordinary_shop(false, false):
 			_rollback_transaction(previous)
 			return false
 	elif run.get_round_kind() == "battle":

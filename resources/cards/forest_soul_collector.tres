@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"forest_soul_collector"
+display_name = "集魂者"
+pack_id = &"spirit_stained_forest"
+content_effect = &"forest_soul_collector"
+rarity = 3
+action_type = 2
+base_value = 4
+cooldown_seconds = 6
+max_health = 20
+armor = 0
+runes = Array[int]([0, 1, 2])
+race_type = 5
+effect_text = "己方仍有空洞者存活时，此卡无法被选中。在场时提升本方所有空洞者。"

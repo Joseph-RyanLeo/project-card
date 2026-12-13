@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_servant_coffin"
+display_name = "从者之棺"
+pack_id = &"styx_tomb"
+content_effect = &"styx_servant_coffin"
+rarity = 3
+is_derived = true
+action_type = 4
+base_value = 2
+cooldown_seconds = 5
+max_health = 5
+armor = 0
+runes = Array[int]([0, 1, 2])
+race_type = 3
+effect_text = "遗愿：使封入的小队满生命、满基础护甲复归，移除安息戒指。"

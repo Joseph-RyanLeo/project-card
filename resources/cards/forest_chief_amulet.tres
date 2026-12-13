@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"forest_chief_amulet"
+display_name = "酋长护符"
+pack_id = &"spirit_stained_forest"
+content_effect = &"forest_chief_amulet"
+rarity = 4
+card_type = 1
+base_value = 0
+max_health = 0
+race_type = 9
+equipment_type = 3
+equipment_action_delta = 0
+equipment_zeal_delta = 0
+equipment_health_delta = 0
+equipment_armor_delta = 5
+effect_text = "开场获得保护3。消耗保护抵挡伤害时，对伤害来源的随从反弹等量同类型伤害。 反伤被保护挡住时也可触发反伤。"

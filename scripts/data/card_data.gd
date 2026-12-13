@@ -55,6 +55,7 @@ enum RaceType {
 	BEAST,
 	PLANT,
 	NONE,
+	SPIRIT,
 }
 
 enum Rarity {
@@ -212,7 +213,12 @@ func uses_overframe_background(overframe: bool) -> bool:
 func get_background_offset(style: BackgroundStyle, overframe: bool = false) -> Vector2i:
 	var use_overframe := uses_overframe_background(overframe)
 	var offsets := background_overframe_offsets if use_overframe else background_offsets
-	return offsets.get(style, BACKGROUND_SETTINGS.get_offset(style, use_overframe))
+	if offsets.has(style):
+		return offsets[style]
+	var fallback := BACKGROUND_SETTINGS.get_offset(style, use_overframe)
+	if style == BackgroundStyle.ORIGINAL and background_texture == null and not use_overframe:
+		return CardPackRegistryScript.get_standard_background_offset(self, fallback)
+	return fallback
 
 
 func set_background_offset(style: BackgroundStyle, value: Vector2i, overframe: bool = false) -> void:
@@ -379,6 +385,7 @@ func get_race_asset_key() -> String:
 		"beast",
 		"plant",
 		"",
+		"",
 	][race_type]
 
 
@@ -399,6 +406,7 @@ func get_race_name() -> String:
 		"野兽",
 		"植物",
 		"无",
+		"虚灵",
 	][race_type]
 
 

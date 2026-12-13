@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"forest_stream_song"
+display_name = "溪流之歌"
+pack_id = &"spirit_stained_forest"
+content_effect = &"forest_stream_song"
+rarity = 3
+card_type = 2
+spell_type = 3
+spell_trigger_kind = 2
+effect_text = "友军整体血量低于50%时释放一次，为所有友军提供保护4。"

@@ -28,7 +28,8 @@ static func play(
 	logical_impact_delay: float = -1.0,
 	sequence_index: int = 0,
 	card_height: float = 136.0,
-	target_bounds: Rect2 = Rect2()
+	target_bounds: Rect2 = Rect2(),
+	revised_sample: bool = false
 ) -> Node2D:
 	if not is_instance_valid(parent) or control_points.size() < 2:
 		return null
@@ -46,7 +47,7 @@ static func play(
 	parent.add_child(effect_root)
 	var material: ShaderMaterial
 	if sample:
-		(effect_root as SampleVisual).configure(mask_kind, control_points, profile, sequence_index, card_height)
+		(effect_root as SampleVisual).configure(mask_kind, control_points, profile, sequence_index, card_height, revised_sample)
 	else:
 		material = _add_beam_mesh(effect_root, path_points, profile, head_color, tail_color)
 	var resolved_speed_variant := (
@@ -56,11 +57,12 @@ static func play(
 	)
 	var duration := float(profile["duration"])
 	var impact_delay := logical_impact_delay
-	if mask_kind == &"wood_thorns":
+	var uses_wood_frames := mask_kind == &"wood_thorns"
+	if uses_wood_frames:
 		if impact_delay < 0.0:
 			impact_delay = BattleProjectileTiming.calculate_impact_delay(profile, resolved_speed_variant)
-		# 只延长原画显示寿命，逻辑命中仍使用控制器给定的时刻。
-		duration = maxf(duration, impact_delay + (16.0 - SampleVisual.WOOD_IMPACT_FRAME) * SampleVisual.WOOD_FRAME_SECONDS)
+		var remaining_frames := BattleProjectileTiming.WOOD_FRAME_COUNT - BattleProjectileTiming.WOOD_IMPACT_FRAME
+		duration = impact_delay + remaining_frames * BattleProjectileTiming.WOOD_FRAME_SECONDS
 	elif mask_kind == &"water_shockwave":
 		if impact_delay < 0.0:
 			impact_delay = BattleProjectileTiming.calculate_impact_delay(profile, resolved_speed_variant)
@@ -76,7 +78,7 @@ static func play(
 	var impact_progress := 1.0 if sample else nearest_polyline_progress(path_points, control_points[-1])
 	if material != null:
 		material.set_shader_parameter("impact_progress", impact_progress)
-	if impact_delay >= 0.0 and duration > 0.0:
+	if not uses_wood_frames and impact_delay >= 0.0 and duration > 0.0:
 		var logical_time_progress := clampf(
 			impact_delay / duration,
 			0.0,
@@ -91,7 +93,7 @@ static func play(
 			# 实际曲线会因卡位距离和首尾延伸改变目标点比例；
 			# 调整播放终点，使可见弹头仍在控制器确定的逻辑时刻抵达。
 			terminal_progress = impact_progress / remapped_at_impact
-		effect_root.set_meta("travel_speed_variant", resolved_speed_variant)
+	effect_root.set_meta("travel_speed_variant", resolved_speed_variant)
 	effect_root.set_meta("impact_emitted", false)
 	var tween := effect_root.create_tween()
 	tween.set_speed_scale(clampf(speed_scale, 0.01, 3.0))
@@ -107,7 +109,8 @@ static func play(
 			impact_callback,
 			duration,
 			control_points,
-			impact_delay
+			impact_delay,
+			uses_wood_frames
 		),
 		0.0,
 		1.0,
@@ -198,19 +201,21 @@ static func _apply_travel_progress(
 	impact_callback: Callable,
 	effect_duration: float,
 	control_points: PackedVector2Array,
-	impact_delay: float
+	impact_delay: float,
+	uses_wood_frames: bool
 ) -> void:
 	if not is_instance_valid(effect_root):
 		return
+	var elapsed := time_progress * effect_duration
 	var visual_progress := (
-		remap_travel_progress(time_progress, speed_variant, variation_strength)
-		* terminal_progress
+		0.0 if uses_wood_frames
+		else remap_travel_progress(time_progress, speed_variant, variation_strength) * terminal_progress
 	)
 	if effect_root is SampleVisual:
-		(effect_root as SampleVisual).update_visual(visual_progress, terminal_progress, time_progress * effect_duration, impact_delay)
+		(effect_root as SampleVisual).update_visual(visual_progress, terminal_progress, elapsed, impact_delay)
 	elif is_instance_valid(material):
 		material.set_shader_parameter("travel_progress", visual_progress)
-		material.set_shader_parameter("effect_time", time_progress * effect_duration)
+		material.set_shader_parameter("effect_time", elapsed)
 		if bool(material.get_shader_parameter("water_flow")):
 			# 波心按真实弹道前进；只把两端向后拉长，命中后保持形状消散。
 			effect_root.position = control_points[0].lerp(control_points[-1], clampf(visual_progress / maxf(impact_progress, 0.001), 0.0, 1.0))
@@ -225,7 +230,8 @@ static func _apply_travel_progress(
 			material.set_shader_parameter("wave_stretch", stretch)
 			var dissolve := smoothstep(impact_progress, maxf(terminal_progress, impact_progress + 0.001), visual_progress)
 			material.set_shader_parameter("wave_opacity", clampf(time_progress / 0.08, 0.0, 1.0) * (1.0 - dissolve))
-	if visual_progress + 0.0001 >= impact_progress:
+	var hit := elapsed >= impact_delay if uses_wood_frames else visual_progress + 0.0001 >= impact_progress
+	if hit:
 		_emit_impact_once(effect_root, impact_callback)
 
 

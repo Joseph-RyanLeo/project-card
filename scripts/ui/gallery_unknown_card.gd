@@ -37,7 +37,8 @@ func setup(card: CardData) -> void:
 	background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	background.stretch_mode = TextureRect.STRETCH_KEEP
 	background.size = background.texture.get_size()
-	background.position = ((SIZE - background.size) * 0.5).floor() + Vector2(card.get_background_offset(card.background_style))
+	# 图鉴暗示铺满整张卡，使用与超框相同的背景取景。
+	background.position = ((SIZE - background.size) * 0.5).floor() + Vector2(card.get_background_offset(card.background_style, true))
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	background_window.add_child(background)
 	var frame := TextureRect.new()

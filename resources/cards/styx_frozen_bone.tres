@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_frozen_bone"
+display_name = "冰封骨"
+pack_id = &"styx_tomb"
+rarity = 2
+content_effect = &"styx_frozen_bone"
+card_type = 2
+spell_type = 1
+spell_trigger_kind = 2
+effect_text = "友方霜骨战士阵亡时，开采场上所有骸骨堆。10秒后，从右侧召唤等量霜骨战士。"

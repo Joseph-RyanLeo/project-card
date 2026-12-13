@@ -743,7 +743,7 @@ func _toggle_ordinary_shop(discard_confirmed: bool = false) -> void:
 	if ordinary_shop_open:
 		ordinary_shop_panel.visible = true
 	if ordinary_shop_open and ordinary_shop_service.offers.is_empty():
-		_generate_ordinary_shop(false)
+		_generate_ordinary_shop(false, false)
 	elif not ordinary_shop_open and maze_controller == null:
 		var save_error := save_run_to_path(run_save_path)
 		ordinary_shop_status.text = "已保存本局" if save_error == OK else "离店存档失败（错误码 %d）" % save_error
@@ -1029,7 +1029,7 @@ func _get_all_held_stickers() -> Array[Dictionary]:
 	return result
 
 
-func _generate_ordinary_shop(is_refresh: bool) -> bool:
+func _generate_ordinary_shop(is_refresh: bool, refresh_panel_on_success: bool = true) -> bool:
 	var success: bool = ordinary_shop_service.refresh(
 		_get_shop_card_definitions(),
 		owned_card_collection.get_cards(),
@@ -1039,7 +1039,9 @@ func _generate_ordinary_shop(is_refresh: bool) -> bool:
 	)
 	if success and is_refresh:
 		ordinary_shop_service.refresh_count += 1
-	_refresh_ordinary_shop_panel()
+	# 选路或首次开店成功后由开店入口刷新；失败仍即时保留原来的显示处理。
+	if not success or refresh_panel_on_success:
+		_refresh_ordinary_shop_panel()
 	if not success:
 		ordinary_shop_status.text = "当前卡池无法生成完整商品，商店状态没有改变"
 	return success
@@ -2959,6 +2961,7 @@ func _get_resource_definitions() -> Array[CardData]:
 	if is_smith_tutorial(): return result
 	for definition: CardData in _build_card_definition_registry().values():
 		if definition.card_type == CardData.CardType.RESOURCE and definition.is_available and not definition.is_derived:
+			if definition.pack_id in [&"spirit_stained_forest", &"styx_tomb"]: continue
 			if short_maze_enabled and not profile_progress.run.get("enabled_unlocks", {}).is_empty() and not run_pack_enabled(String(definition.pack_id)): continue
 			result.append(definition)
 	return result
@@ -6140,7 +6143,7 @@ func start_battle(random_seed: int = -1, auto_run: bool = true) -> bool:
 		reward_catalog,
 		player_owned_cards,
 		battle_context,
-		{"ally_deaths": profile_progress.run.get("ally_deaths", 0), "gallery_equipment_count": gallery_equipment_count, "player_enabled_packs": profile_progress.run.get("enabled_unlocks", {}).get("packs", []), "player_sticker_unlocks": ordinary_shop_service.config.get("sticker_unlocks", {}), "held_stickers": _get_all_held_stickers(), "player_gold": run_reward_state.gold, "mining_totals": run_reward_state.mining_totals.duplicate(), "resource_board": battle_resource_layout, "card_registry": card_registry}
+		{"frost_summons": profile_progress.run.get("frost_summons", 0), "ally_deaths": profile_progress.run.get("ally_deaths", 0), "gallery_equipment_count": gallery_equipment_count, "player_enabled_packs": profile_progress.run.get("enabled_unlocks", {}).get("packs", []), "player_sticker_unlocks": ordinary_shop_service.config.get("sticker_unlocks", {}), "held_stickers": _get_all_held_stickers(), "player_gold": run_reward_state.gold, "mining_totals": run_reward_state.mining_totals.duplicate(), "resource_board": battle_resource_layout, "card_registry": card_registry}
 	)
 	_update_battle_timer()
 	_on_battle_states_changed()
@@ -7141,7 +7144,7 @@ func _refresh_preparation_effect_preview() -> void:
 	_battle_state_slots.clear()
 	var story_buffs: Array[Dictionary] = []
 	if maze_controller != null: story_buffs = maze_controller.story_buffs
-	battle_controller.prepare_battle_preview(player_formation, enemy_formation, 0, story_buffs)
+	battle_controller.prepare_battle_preview(player_formation, enemy_formation, 0, story_buffs, int(profile_progress.run.get("frost_summons", 0)))
 	_map_battle_states_to_slots(battle_controller.player_states, player_formation)
 	_map_battle_states_to_slots(battle_controller.enemy_states, enemy_formation)
 	_on_battle_states_changed()
@@ -8059,6 +8062,7 @@ func settle_current_battle(refresh_collection: bool = true, advance_maze: bool =
 	if bool(result.get("success", false)) and result.get("status") == BattleSettlementService.STATUS_COMMITTED and battle_controller.task_cards != null:
 		if not battle_controller.task_cards.commit_to_collection(owned_card_collection): return {"success": false, "reason": "task_equipment_commit_failed"}
 		profile_progress.run["ally_deaths"] = battle_controller.task_cards.ally_deaths
+		if battle_controller.styx != null: profile_progress.run["frost_summons"] = battle_controller.styx.frost_count
 	if bool(result.get("success", false)) and maze_controller != null and advance_maze:
 		battle_controller.record_settled_card_supplies(result.get("random_card_awards", {}), owned_card_collection)
 		maze_controller.resolve_secret_missions(result.get("expired_mission_rewards", {}))

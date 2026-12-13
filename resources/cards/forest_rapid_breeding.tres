@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"forest_rapid_breeding"
+display_name = "快速繁育"
+pack_id = &"spirit_stained_forest"
+content_effect = &"forest_rapid_breeding"
+rarity = 1
+card_type = 2
+spell_type = 1
+spell_trigger_kind = 1
+effect_text = "召唤3只1/1的溪流宝宝。各自经过10秒后，长成随机的满状态溪流蛙人。"

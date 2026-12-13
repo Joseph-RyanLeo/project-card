@@ -55,7 +55,7 @@ func _run() -> void:
 	root.gui_embed_subwindows = true
 	var catalog := Catalog.new()
 	var fresh := ProfileProgress.new()
-	check(catalog.count_total() > 0 and catalog.resources.size() == 11 and catalog.stickers.size() == EmblemLibraryData.get_definitions().size() + EmblemLibraryData.get_wound_definitions().size(), "三个正式目录均可读取")
+	check(catalog.count_total() > 0 and catalog.resources.size() == 15 and catalog.stickers.size() == EmblemLibraryData.get_definitions().size() + EmblemLibraryData.get_wound_definitions().size(), "三个正式目录均可读取")
 	check(catalog.visible_resources(fresh.profile).is_empty(), "未开放资源卡包没有占位")
 	fresh.profile.unlocks.packs = ["twisted_vein"]
 	check(catalog.visible_resources(fresh.profile).size() == 4, "共享的四种资源可经扭曲矿脉开放，不依赖迷宫主归属")
@@ -81,10 +81,15 @@ func _run() -> void:
 	progress.profile.tasks["reference_fixture"] = {"purchased": true, "completed": false}
 	check(progress.complete_task("reference_fixture", {"items": item_ids}), "使用正式任务奖励接口配置隔离档贴纸开放范围")
 	for id: StringName in catalog.DERIVED_SOURCES:
-		var generated := catalog.derived_for(catalog.definitions[id], progress.profile)
+		var preview_profile := progress.profile.duplicate(true)
+		var pack := String(catalog.definitions[id].pack_id)
+		if not preview_profile.unlocks.packs.has(pack):
+			check(catalog.derived_for(catalog.definitions[id], progress.profile).is_empty(), "锁定主题不泄露衍生物")
+			preview_profile.unlocks.packs.append(pack)
+		var generated := catalog.derived_for(catalog.definitions[id], preview_profile)
 		check(generated.size() == catalog.DERIVED_SOURCES[id].size(), "已发现生成源预览全部结果：" + String(id))
 	check(not catalog.DERIVED_SOURCES.has(&"sentry_machine"), "警戒机械已取消废料遗愿，不恢复失效生成关系")
-	check(catalog.visible_resources(progress.profile).size() == 11, "全开放资源包括两种衍生资源")
+	check(catalog.visible_resources(progress.profile).size() == 11, "原五包可见11种资源，包含两种衍生资源")
 	for entry: Dictionary in catalog.stickers:
 		check(catalog.sticker_texture(entry) != null, "正式贴纸原图存在：" + String(entry.id))
 		check(not catalog.sticker_text(entry).contains("资料状态：") and not catalog.sticker_text(entry).contains("待确认："), "玩家详情排除审阅元数据：" + String(entry.id))
@@ -113,7 +118,7 @@ func _run() -> void:
 	await capture_reference("01_unknown_frames")
 	await choose_type(gallery, CardData.CardType.RESOURCE)
 	check(gallery.filtered_cards.size() == 11 and gallery.views.size() == 2 and gallery.page_count() == 1, "资源每行四个卡种，只有发现条目可检视")
-	check(gallery._progress_label.text.contains("2 / 11"), "资源发现计数独立于生成源预览")
+	check(gallery._progress_label.text.contains("2 / %d" % catalog.resources.size()), "资源发现计数独立于生成源预览")
 	await choose_pack(gallery, &"twisted_vein")
 	check(gallery.filtered_cards.size() == 4, "选择扭曲矿脉后只显示所属的四种共享资源")
 	await choose_pack(gallery, &"")
@@ -209,7 +214,7 @@ func _run() -> void:
 	await key(KEY_ESCAPE)
 	await wait_inspection_closed(gallery)
 	await choose_type(gallery, CardData.CardType.RESOURCE)
-	check(gallery._progress_label.text.contains("2 / 11") and not catalog.resource_discovered(catalog.definitions[&"moondew"], gallery.progress.profile), "衍生资源预览不会揭晓独立资源图鉴")
+	check(gallery._progress_label.text.contains("2 / %d" % catalog.resources.size()) and not catalog.resource_discovered(catalog.definitions[&"moondew"], gallery.progress.profile), "衍生资源预览不会揭晓独立资源图鉴")
 	await select_section(gallery, 0)
 	check(gallery.progress.capture_state() == before and FileAccess.get_file_as_string(shell.run_slots.get_slot_path(0)) == disk, "资源贴纸衍生全部浏览前后存档状态与磁盘字节完全相同")
 	await key(KEY_ESCAPE)

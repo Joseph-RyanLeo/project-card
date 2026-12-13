@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_guard_soul"
+display_name = "守墓亡魂"
+pack_id = &"styx_tomb"
+rarity = 3
+content_effect = &"styx_guard_soul"
+is_derived = true
+keywords = Array[StringName]([&"dazzling"])
+action_type = 1
+base_value = 4
+cooldown_seconds = 5
+max_health = 16
+armor = 0
+runes = Array[int]([0, 1, 2])
+race_type = 5
+effect_text = "耀眼。"

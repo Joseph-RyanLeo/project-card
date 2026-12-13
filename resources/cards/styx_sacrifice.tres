@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_sacrifice"
+display_name = "献祭烙印"
+pack_id = &"styx_tomb"
+rarity = 3
+content_effect = &"styx_sacrifice"
+card_type = 2
+spell_type = 4
+spell_trigger_kind = 1
+effect_text = "开战时，从双方随机选至多5名非首领随从，各附加一种不同的烙印，并赋予耀眼。"

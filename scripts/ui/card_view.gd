@@ -2494,8 +2494,8 @@ func _get_identity_texture(definition: CardData) -> Texture2D:
 		CardData.CardType.EQUIPMENT:
 			return _make_raw_atlas_texture(EQUIPMENT_TYPE_ATLAS, _get_equipment_type_region(definition.equipment_type, definition.rarity))
 		CardData.CardType.MINION:
-			if definition.race_type == CardData.RaceType.NONE: return null
 			var key := definition.get_race_asset_key()
+			if key.is_empty(): return null
 			var texture := load("res://assets/races/%s/race_%s_%s.png" % [key, key, definition.get_rarity_asset_key()]) as Texture2D
 			if definition.race_type == CardData.RaceType.CONSTRUCT:
 				return _make_raw_atlas_texture(texture, CONSTRUCT_IDENTITY_REGION)

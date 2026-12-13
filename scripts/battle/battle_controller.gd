@@ -9,6 +9,10 @@ const TwistedRuntime = preload("res://scripts/battle/twisted_vein_runtime.gd")
 const SilvermoonContent = preload("res://scripts/battle/silvermoon_runtime.gd")
 const IronwallContent = preload("res://scripts/battle/ironwall_runtime.gd")
 const CrystalDragon = preload("res://scripts/battle/crystal_dragon_runtime.gd")
+const ForestRuntime = preload("res://scripts/battle/spirit_stained_forest_runtime.gd")
+var forest: ForestRuntime
+const StyxRuntime = preload("res://scripts/battle/styx_tomb_runtime.gd")
+var styx: StyxRuntime
 var ironwall: IronwallContent
 var silvermoon: SilvermoonContent
 var crystal_dragon: CrystalDragon
@@ -246,6 +250,13 @@ func start_battle(
 		hero_runtime = HeroRuntime.new()
 		hero_runtime.initialize(self, hero_context)
 	for state: BattleSquadState in get_all_states(): state.direct_damage_guard = try_protect_direct_damage
+	var extras := prepared_spell_instances + enemy_prepared_spell_instances + player_resources + enemy_resources
+	if _uses_pack(&"styx_tomb", extras):
+		styx = StyxRuntime.new()
+		styx.initialize(self, int(run_context.get("frost_summons", 0)))
+	if _uses_pack(&"spirit_stained_forest", extras):
+		forest = ForestRuntime.new()
+		forest.initialize(self)
 	_apply_story_buffs(hero_context.get("story_buffs", []), int(hero_context.get("floor", 1)))
 	_forbidden_wound_pool = hero_context.get("rules", {}).get("wound_event", {}).get("wound_ids", [])
 	_enemy_first_rush = bool(hero_context.get("enemy_first", false))
@@ -257,7 +268,21 @@ func start_battle(
 	_finish_opening_spell_phase(auto_run)
 
 
+func _uses_pack(pack: StringName, owned_cards: Array[OwnedCard]) -> bool:
+	for state: BattleSquadState in get_all_states():
+		if state.get_effect_source() != null and state.get_effect_source().pack_id == pack:
+			return true
+		var item := state.squad_data.get_equipped_item()
+		if item != null and item.card_data != null and item.card_data.pack_id == pack:
+			return true
+	for owned: OwnedCard in owned_cards:
+		if owned != null and owned.card_data != null and owned.card_data.pack_id == pack:
+			return true
+	return false
+
+
 func _finish_opening_spell_phase(auto_run: bool) -> void:
+	if styx != null: _finalize_batch()
 	for state: BattleSquadState in get_all_states():
 		_check_crystallization_threshold(state)
 	if hero_runtime != null:
@@ -287,6 +312,7 @@ func _finish_opening_spell_phase(auto_run: bool) -> void:
 				_finalize_batch()
 	_finalize_batch()
 	_opening_resolving = false
+	if styx != null: styx.opening = false
 	if current_result != Result.NONE:
 		return
 	_running = true
@@ -315,6 +341,8 @@ func _apply_native_opening_rush(side: int = -1) -> void:
 			_apply_native_rush_with_repeat(state, _apply_blood_oath_rush.bind(state))
 		if crystal_dragon != null and state.equipped_card_is(CrystalDragon.CORE):
 			_apply_native_rush_with_repeat(state, crystal_dragon.grant_core_last_wish.bind(state))
+		if forest != null: forest.rush(state)
+		if styx != null: styx.rush(state)
 	if side != BattleSquadState.Side.ENEMY:
 		for entry: Dictionary in _story_opening_damage:
 			var state: BattleSquadState = entry.state
@@ -574,7 +602,7 @@ func _advance_opening_spell_phase(delta: float) -> float:
 	return 0.0
 
 
-func prepare_battle_preview(player_formation: Array[Dictionary], enemy_formation: Array[Dictionary], random_seed: int = -1, story_buffs: Array[Dictionary] = []) -> void:
+func prepare_battle_preview(player_formation: Array[Dictionary], enemy_formation: Array[Dictionary], random_seed: int = -1, story_buffs: Array[Dictionary] = [], frost_summons: int = 0) -> void:
 	## 预览战前符文收益和持续光环；不会触发突击、推进时间或产生战斗结果。
 	battle_instance_id = &""
 	_initialize_battle_state(player_formation, enemy_formation, random_seed)
@@ -585,6 +613,9 @@ func prepare_battle_preview(player_formation: Array[Dictionary], enemy_formation
 	silvermoon.initialize(self, true)
 	ironwall = IronwallContent.new()
 	ironwall.initialize(self, true)
+	if _uses_pack(&"styx_tomb", []):
+		styx = StyxRuntime.new()
+		styx.initialize(self, frost_summons)
 	_apply_visible_fire_rune_reinforcement()
 	if not effect_runtime.bindings.is_empty():
 		effect_runtime.emit_trigger(BattleEffectDefinition.Trigger.CONTINUOUS)
@@ -595,6 +626,8 @@ func prepare_battle_preview(player_formation: Array[Dictionary], enemy_formation
 
 
 func _initialize_battle_state(player_formation: Array[Dictionary], enemy_formation: Array[Dictionary], random_seed: int) -> void:
+	forest = null
+	styx = null
 	_story_timed_stuns.clear()
 	_story_opening_damage.clear()
 	_story_floor_health = 0
@@ -721,9 +754,10 @@ func _mining_uses_from_card(card: CardData) -> int:
 	return card.mining_uses if card.mining_uses > 0 else maxi(1, int(card.deferred_effect_hooks.get("mining", {}).get("uses_per_battle", 1)))
 
 
-func _register_formation_emblems() -> void:
+func _register_formation_emblems(only_state: BattleSquadState = null) -> void:
 	# 逐小队扫描可见槽位，不依赖行动、生命、护甲的来源卡；同一OwnedCard实例只登记一次。
 	for state: BattleSquadState in get_all_states():
+		if only_state != null and state != only_state: continue
 		if state.squad_data == null:
 			continue
 		for card: CardData in state.squad_data.horizontal_cards:
@@ -1146,6 +1180,8 @@ func stop_battle() -> void:
 
 
 func clear_battle() -> void:
+	forest = null
+	styx = null
 	if ironwall != null: ironwall.cleanup()
 	ironwall = null
 	if silvermoon != null: silvermoon.cleanup()
@@ -1757,6 +1793,7 @@ func choose_base_target(
 ) -> BattleSquadState:
 	# 治疗和防御选友军，不能让敌方攻击的耀眼规则改写它们的目标池。
 	if action_type in [CardData.ActionType.HEAL, CardData.ActionType.DEFENSE]:
+		if styx != null and actor != null: candidates = styx.secondary_choice(actor, candidates)
 		return choose_weighted_target(candidates, forced_roll)
 	if actor == null:
 		return null
@@ -1774,6 +1811,7 @@ func choose_base_target(
 		var tier_candidates: Array[BattleSquadState] = []
 		for candidate: BattleSquadState in candidates_by_tier[tier]:
 			tier_candidates.append(candidate)
+		if styx != null: tier_candidates = styx.secondary_choice(actor, tier_candidates)
 		var target := choose_weighted_target(tier_candidates, forced_roll)
 		if target != null:
 			return target
@@ -1798,10 +1836,14 @@ func _choose_attack_target_with_resources(
 	var resource_tier := 3 if preference >= 0 else 1
 	for tier in 5:
 		var available_resources: Array[RefCounted] = []
-		if tier == resource_tier:
+		if tier == resource_tier or (forest != null and tier == 4):
 			for resource: RefCounted in resources:
-				if not resource.get("destroyed") and int(resource.get("current_health")) > 0:
+				if resource.get("destroyed") or int(resource.get("current_health")) <= 0:
+					continue
+				var candidate_tier := 4 if forest != null and forest.friendly_stump(actor, resource) else resource_tier
+				if tier == candidate_tier:
 					available_resources.append(resource)
+		if styx != null: squad_tiers[tier] = styx.secondary_choice(actor, squad_tiers[tier])
 		var tier_weight := available_resources.size()
 		var weights: Array[int] = []
 		for candidate: BattleSquadState in squad_tiers[tier]:
@@ -2032,6 +2074,8 @@ func recalculate_logical_layout() -> void:
 		silvermoon.on_layout_changed()
 	if ironwall != null: ironwall.sync_auras()
 	if crystal_dragon != null: crystal_dragon.on_layout_changed()
+	if forest != null: forest.sync_auras()
+	if styx != null: styx.sync_auras()
 
 
 func get_front_cover_ratio(back_state: BattleSquadState) -> float:
@@ -2160,12 +2204,14 @@ func _record_owned_stat(id: StringName, channel: StringName, amount: float) -> v
 
 func _on_owned_stat_resolved(channel: StringName, amount: float, source: BattleSquadState, event: BattleEffectEvent, target: BattleSquadState) -> void:
 	_record_owned_stat(_statistics_owner(source, event), channel, amount)
+	if styx != null and channel == &"healing_done": styx.healed(target, amount)
 	if channel == &"damage_dealt": _record_owned_stat(_statistics_owner(target), &"damage_taken", amount)
 	if amount > 0.0 and channel in [&"healing_done", &"armor_granted"]:
 		record_task_buff(source, target, str(event.group_id) if event != null else String(channel))
 
 
 func _on_task_modifier_added(modifier: BattleModifier, target: BattleSquadState) -> void:
+	if styx != null and modifier.stat == BattleModifier.Stat.MAX_HEALTH: styx.check_health_gain(target)
 	if not _has_task_scrolls or target.side != BattleSquadState.Side.PLAYER or not modifier.active: return
 	if modifier.stat == BattleModifier.Stat.TARGET_PRIORITY: return
 	var beneficial := (modifier.value < 1.0 if modifier.stat == BattleModifier.Stat.INCOMING_DAMAGE else modifier.value > 1.0) if modifier.mode == BattleModifier.Mode.MULTIPLY else (modifier.value < 0.0 if modifier.stat == BattleModifier.Stat.INCOMING_DAMAGE else modifier.value > 0.0)
@@ -2402,10 +2448,14 @@ func _get_next_event_delay() -> float:
 	if silvermoon != null: next_time = minf(next_time, silvermoon.next_delay(elapsed_seconds))
 	if ironwall != null: next_time = minf(next_time, ironwall.next_delay(elapsed_seconds))
 	if gilded != null: next_time = minf(next_time, gilded.next_delay(elapsed_seconds))
+	if forest != null: next_time = minf(next_time, forest.next_delay())
+	if styx != null: next_time = minf(next_time, styx.next_delay())
 	return next_time
 
 
 func _decrease_living_cooldowns(amount: float) -> void:
+	if forest != null: forest.advance_timers(amount)
+	if styx != null: styx.advance(amount)
 	if silvermoon != null: silvermoon.advance_paused_timers(amount)
 	if ironwall != null: ironwall.advance_paused_timers(amount)
 	for state: BattleSquadState in get_all_states():
@@ -2414,6 +2464,9 @@ func _decrease_living_cooldowns(amount: float) -> void:
 
 
 func _resolve_ready_batch() -> void:
+	if forest != null:
+		forest.process_due()
+		forest.process_after_batch()
 	if gilded != null: gilded.process_due()
 	_sync_emblem_registration_visibility()
 	_sync_wound_registration_visibility()
@@ -2431,6 +2484,7 @@ func _resolve_ready_batch() -> void:
 			state.moon_restore_time = INF
 	effect_runtime.process_due(elapsed_seconds)
 	if silvermoon != null: silvermoon.process_due()
+	if styx != null: styx.process_due()
 	if twisted_vein != null: twisted_vein.process_due()
 	if ironwall != null: ironwall.process_due()
 	_resolve_due_prepared_spells()
@@ -2453,6 +2507,7 @@ func _resolve_ready_batch() -> void:
 	for action: Dictionary in actions:
 		if ironwall != null: ironwall.on_action_launched(action)
 		if (action["base_event"] as BattleEffectEvent).suppresses_echo: continue
+		if forest != null: forest.on_action_launched(action)
 		if silvermoon != null: silvermoon.on_action_launched(action)
 		_on_indicator_action_launched(action["actor"])
 		effect_runtime.emit_trigger(BattleEffectDefinition.Trigger.ECHO, {"actor": action["actor"], "action": action})
@@ -2499,12 +2554,17 @@ func _resolve_ready_batch() -> void:
 		carriers_by_action = next_carriers
 		recalculate_logical_layout()
 
+	if styx != null:
+		for action: Dictionary in actions: styx.action_finished(action.base_event)
 	if silvermoon != null:
 		for action: Dictionary in actions: silvermoon.on_action_complete(action)
+	if forest != null:
+		for action: Dictionary in actions: forest.on_action_completed(action)
 	if crystal_dragon != null and crystal_dragon.head != null:
 		for action: Dictionary in actions:
 			if (action.base_event as BattleEffectEvent).is_base_action: _finish_dragon_action(action.actor)
 	_finalize_batch()
+	if forest != null: forest.process_after_batch()
 	batch_count += 1
 	states_changed.emit()
 	_check_battle_result()
@@ -2584,6 +2644,9 @@ func _resolve_projectile_impact(event: BattleEffectEvent) -> void:
 		)
 	if not followups.is_empty():
 		_launch_registered_projectiles(followups)
+	if styx != null and action.has("rite_remaining"):
+		action.rite_remaining -= 1
+		if action.rite_remaining == 0: styx.action_finished(action.base_event)
 	if action.get("dragon_projectiles_remaining", -1) == 0:
 		action.erase("dragon_projectiles_remaining")
 		_finish_dragon_action(action.actor)
@@ -2609,6 +2672,10 @@ func _resolve_due_projectile_impacts() -> void:
 
 
 func _register_projectile(event: BattleEffectEvent, action: Dictionary, next_group_index: int, projectile_batch_id: int) -> void:
+	if styx != null and event.is_base_action and styx.rite.get(event.source) is bool:
+		styx.rite[event.source] = event
+		action["rite_remaining"] = 0
+	if action.has("rite_remaining"): action.rite_remaining += 1
 	if ironwall != null and event.is_base_action: ironwall.on_action_launched(action)
 	event.waits_for_death_chain = event.waits_for_death_chain or bool(action.get("waits_for_death_chain", false))
 	event.launch_sequence = _next_projectile_launch_sequence
@@ -2626,6 +2693,9 @@ func _register_projectile(event: BattleEffectEvent, action: Dictionary, next_gro
 	if silvermoon != null and event.is_base_action and not event.is_link_copy:
 		if not silvermoon.pending_seed_actions.has(projectile_batch_id): silvermoon.pending_seed_actions[projectile_batch_id] = []
 		(silvermoon.pending_seed_actions[projectile_batch_id] as Array).append(action)
+	if forest != null and event.is_base_action and not event.suppresses_echo and forest.active(event.source, &"forest_stream_hunter"):
+		if not forest.hunter_followups.has(projectile_batch_id): forest.hunter_followups[projectile_batch_id] = []
+		(forest.hunter_followups[projectile_batch_id] as Array).append(action)
 	_pending_projectile_contexts[event] = {
 		"action": action,
 		"next_group_index": next_group_index,
@@ -2646,6 +2716,7 @@ func _launch_registered_projectiles(events: Array[BattleEffectEvent]) -> void:
 				var context := _pending_projectile_contexts.get(event, {}) as Dictionary
 				var action := context.get("action", {}) as Dictionary
 				if not action.is_empty():
+					if forest != null: forest.on_action_launched(action)
 					_record_chaos_pattern_participation(
 						event.source,
 						action.get("pattern") as RunePatternResult
@@ -2676,6 +2747,7 @@ func _resolve_arrived_event(event: BattleEffectEvent) -> void:
 		event.effective_amount = 0.0
 		_ensure_formula_source_snapshots(event)
 		effect_resolved.emit(event)
+		if forest != null: forest.on_effect_resolved(event)
 		if event.is_base_action:
 			action_resolved.emit(event.source, event.target, event.action_type, 0)
 		return
@@ -2697,6 +2769,10 @@ func _build_projectile_followups(event: BattleEffectEvent, context: Dictionary) 
 
 func _complete_projectile_batch(projectile_batch_id: int) -> void:
 	if silvermoon != null: silvermoon.on_projectile_batch_complete(projectile_batch_id)
+	if forest != null:
+		for action: Dictionary in forest.hunter_followups.get(projectile_batch_id, []): forest.on_action_completed(action)
+		forest.hunter_followups.erase(projectile_batch_id)
+		forest.process_after_batch()
 	_pending_projectile_batch_counts.erase(projectile_batch_id)
 	_finalize_batch()
 	batch_count += 1
@@ -2734,6 +2810,10 @@ func _select_base_actions(actors: Array[BattleSquadState], living_snapshot: Arra
 				var extra_action := action.duplicate()
 				extra_action["base_event"] = extra_event
 				actions.append(extra_action)
+			for adjacent_event: BattleEffectEvent in action.get("forest_extra_events", []):
+				var adjacent_action := action.duplicate()
+				adjacent_action["base_event"] = adjacent_event
+				actions.append(adjacent_action)
 			_clear_emblem_shadows_for_state(actor)
 			if actor.has_unmasked_wound(&"内伤Ⅲ"):
 				actor.skip_next_ordinary_action = true
@@ -2781,6 +2861,7 @@ func notify_spell_triggered(spell_instance_id: StringName, activation_index: int
 	var side := int(_spell_side_by_instance.get(spell_instance_id, -1))
 	if side != -1:
 		spell_released.emit(spell_instance_id, side)
+		if styx != null: styx.on_spell()
 	if gilded != null and side == BattleSquadState.Side.PLAYER: gilded.on_player_spell()
 	if silvermoon != null and side != -1:
 		for prepared: OwnedCard in _get_all_prepared_spell_instances():
@@ -2836,6 +2917,8 @@ func _resolve_opening_spell(spell: OwnedCard, side: int) -> bool:
 	if silvermoon != null and spell != null and spell.card_data != null and silvermoon.release_spell(spell, side): return true
 	if spell == null or spell.card_data == null:
 		return false
+	if styx != null and spell.card_data.id == &"styx_sacrifice": return styx.sacrifice(spell)
+	if forest != null and forest.open_spell(spell, side): return true
 	if gilded != null and gilded.release_opening_spell(spell, side): return true
 	match spell.card_data.id:
 		&"side_by_side":
@@ -2859,7 +2942,7 @@ func get_spell_display_states(side: int) -> Array[Dictionary]:
 	var spells := _enemy_prepared_spell_instances if side == BattleSquadState.Side.ENEMY else _prepared_spell_instances
 	for spell: OwnedCard in spells:
 		var remaining := -1.0
-		var spent := spell.card_data.id != CrystalDragon.SPELL and _spell_activations_by_instance.has(spell.instance_id)
+		var spent := spell.card_data.id not in [CrystalDragon.SPELL, &"styx_bone_domain", &"styx_spirit_arrow"] and _spell_activations_by_instance.has(spell.instance_id)
 		for entry: Dictionary in _prepared_spell_schedule:
 			if entry.spell == spell:
 				remaining = maxf(float(entry.release_time) - elapsed_seconds, 0.0)
@@ -2910,6 +2993,9 @@ func _resolve_due_prepared_spells() -> void:
 
 func _resolve_elapsed_spell(spell: OwnedCard) -> void:
 	var side := int(_spell_side_by_instance.get(spell.instance_id, BattleSquadState.Side.PLAYER))
+	if styx != null and spell.card_data.id == &"styx_blood_blessing":
+		styx.blessing(spell, side)
+		return
 	if silvermoon != null and silvermoon.release_prepared_spell(spell, side):
 		return
 	if spell.card_data.content_effect == &"giant_boulder":
@@ -3221,12 +3307,18 @@ func execute_immediate_action(
 	var base_event := action["base_event"] as BattleEffectEvent
 	base_event.suppresses_echo = suppress_echo
 	for extra_event: BattleEffectEvent in action.get("extra_events", []): launch_content_effect(extra_event)
+	var forest_extra: Array[BattleEffectEvent] = []
+	forest_extra.assign(action.get("forest_extra_events", []))
 	if use_projectile_timing:
 		var projectile_batch_id := _next_projectile_batch_id
 		_next_projectile_batch_id += 1
 		_pending_projectile_batch_counts[projectile_batch_id] = 0
 		_register_projectile(base_event, action, 0, projectile_batch_id)
-		_launch_registered_projectiles([base_event])
+		var events: Array[BattleEffectEvent] = [base_event]
+		for followup: BattleEffectEvent in forest_extra:
+			_register_projectile(followup, action, 0, projectile_batch_id)
+			events.append(followup)
+		_launch_registered_projectiles(events)
 		return true
 	# 无弹道计时时仍发出“已发射”信号，再同步结算命中，保持事件语义一致。
 	if ironwall != null: ironwall.on_action_launched(action)
@@ -3235,12 +3327,14 @@ func execute_immediate_action(
 	_on_indicator_action_launched(actor)
 	if not suppress_echo:
 		if silvermoon != null: silvermoon.on_action_launched(action)
+		if forest != null: forest.on_action_launched(action)
 		effect_runtime.emit_trigger(BattleEffectDefinition.Trigger.ECHO, {"actor": actor, "action": action})
 		_apply_emblem_echo_effects(actor)
 		_apply_wound_echo_effects(actor)
 	effect_runtime.process_due(elapsed_seconds)
-	_resolve_effect_layer([base_event])
 	var carriers: Array[BattleEffectEvent] = [base_event]
+	carriers.append_array(forest_extra)
+	_resolve_effect_layer(carriers)
 	var groups := action["element_groups"] as Array
 	for group_index: int in 2:
 		var layer_events: Array[BattleEffectEvent] = []
@@ -3251,7 +3345,9 @@ func execute_immediate_action(
 			layer_events.append_array(_build_straight_bonus_events(action, base_event, 1))
 		_resolve_effect_layer(layer_events)
 		carriers.assign(layer_events)
+	if styx != null: styx.action_finished(base_event)
 	if silvermoon != null: silvermoon.on_action_complete(action)
+	if forest != null: forest.on_action_completed(action)
 	_finish_dragon_action(actor)
 	_finalize_batch()
 	batch_count += 1
@@ -3314,8 +3410,12 @@ func _build_action(
 			for candidate: BattleSquadState in wounded:
 				if is_equal_approx(_missing_health_ratio(candidate), largest_missing_ratio):
 					candidates.append(candidate)
-	var confused_random_target := false
-	if actor.has_unmasked_wound(&"混乱"):
+	var confused_random_target := styx != null and (styx.confused.has(actor) or actor.has_unmasked_wound(&"混乱烙印") or actor.has_unmasked_wound(&"识咒"))
+	if confused_random_target:
+		candidates.clear()
+		for t: BattleSquadState in living_snapshot:
+			if styx.living(t) and not t.blocks_primary_target() and not t.has_effective_shadow(): candidates.append(t)
+	elif actor.has_unmasked_wound(&"混乱"):
 		confused_random_target = _random.randi_range(0, 1) == 0
 		if confused_random_target:
 			candidates.clear()
@@ -3335,7 +3435,7 @@ func _build_action(
 	var mining_candidates: Array[RefCounted] = []
 	var mining_uses_left := int(mining_actions_remaining_by_runtime_id.get(actor.runtime_id, 0))
 	var infinite_mining := (ironwall != null and ironwall.active(actor, &"ore_appraiser")) or (twisted_vein != null and twisted_vein.has_infinite_mining(actor)) or (silvermoon != null and silvermoon.active(actor, &"moondew_collector"))
-	var mining_source_active := not actor.has_effective_shadow() and not actor.has_runtime_keyword(&"silenced")
+	var mining_source_active := not actor.has_effective_shadow() and not actor.has_runtime_keyword(&"silenced") and not actor.card_effects_suppressed()
 	if not bool(action_options.get("skip_mining", false)) and mining_source_active and (mining_uses_left > 0 or infinite_mining):
 		for resource_side: Array in [player_resource_states, enemy_resource_states]:
 			for resource: RefCounted in resource_side:
@@ -3343,8 +3443,11 @@ func _build_action(
 	if not mining_candidates.is_empty():
 		resource_target = mining_candidates[_random.randi_range(0, mining_candidates.size() - 1)]
 		mining_forced = true
+	var forced := styx.forced_target(actor, action_type) if styx != null else null
 	if mining_forced:
 		target = null
+	elif forced != null:
+		target = forced
 	elif confused_random_target:
 		target = candidates[_random.randi_range(0, candidates.size() - 1)] if not candidates.is_empty() else null
 	elif action_type in [CardData.ActionType.MELEE, CardData.ActionType.RANGED, CardData.ActionType.MAGIC]:
@@ -3364,6 +3467,7 @@ func _build_action(
 			resource_target = null
 		elif not bool(action_options.get("reselect_target", false)): return {}
 	if target == null and resource_target == null:
+		if forest != null: forest.on_action_without_target(actor)
 		return {}
 	if ironwall != null:
 		var preparation := ironwall.prepare_action(actor, mining_forced, action_type)
@@ -3405,6 +3509,7 @@ func _build_action(
 		groups = BattleElementResolver.get_element_groups(pattern)
 	action["element_groups"] = groups
 	var pierces := not groups.is_empty() and int(groups[0]["element"]) == CardData.ElementType.WOOD and int(groups[0]["count"]) == 5 and action_type in [CardData.ActionType.MELEE, CardData.ActionType.RANGED, CardData.ActionType.MAGIC]
+	if forest != null: pierces = forest.action_built(actor, action, pierces)
 	action["base_event"] = _make_value_event(action, target, 1.0, 0, true, pierces)
 	if resource_target != null:
 		if mining_forced and not infinite_mining:
@@ -3427,6 +3532,13 @@ func _build_action(
 			action["extra_events"] = [second]
 	if resource_target == null:
 		_apply_primary_healing_wound_bonus(action["base_event"] as BattleEffectEvent, actor, action_type)
+		if forest != null:
+			var extra: Array[BattleEffectEvent] = []
+			for neighbor: BattleSquadState in forest.extra_targets(actor, target):
+				var event := _make_value_event(action, neighbor, float(action.action_scale), 0, false, pierces)
+				event.suppresses_echo = true
+				extra.append(event)
+			if not extra.is_empty(): action["forest_extra_events"] = extra
 	return action
 
 
@@ -3478,6 +3590,7 @@ func _is_actor_before(left: BattleSquadState, right: BattleSquadState) -> bool:
 func _is_base_candidate(actor: BattleSquadState, candidate: BattleSquadState, action_type: CardData.ActionType) -> bool:
 	if candidate == null or not candidate.alive or candidate.is_banished or candidate.blocks_primary_target():
 		return false
+	if styx != null and candidate.has_unmasked_wound(&"识咒") and not candidate.has_effective_shadow(): return true
 	if action_type in [CardData.ActionType.HEAL, CardData.ActionType.DEFENSE]:
 		return candidate.side == actor.side
 	return candidate.side != actor.side and not candidate.is_banished and not candidate.has_effective_shadow()
@@ -3502,7 +3615,7 @@ func _make_value_event(action: Dictionary, target: BattleSquadState, element_mul
 	event.is_attack_action_damage = event.is_damage()
 	if base_action: element_multiplier *= float(action.get("action_scale", 1.0))
 	event.dual_melee_ranged = action_type == CardData.ActionType.RANGED and silvermoon != null and silvermoon.active(actor, &"theran_shadowmoon")
-	event.pierces_armor = pierces
+	event.pierces_armor = pierces or bool(action.get("forest_club_pierces", false))
 	var action_formula_snapshot := action.get("action_formula_snapshot") as BattleFormulaData
 	if action_formula_snapshot != null:
 		event.formula = action_formula_snapshot.duplicate_for_target(target)
@@ -3867,6 +3980,7 @@ func _consume_reinforcement_for_action(actor: BattleSquadState, action: Dictiona
 func _apply_wound_echo_effects(actor: BattleSquadState) -> void:
 	if actor == null:
 		return
+	if styx != null: styx.echo(actor)
 	if actor.alive and actor.current_health > 0.0 and actor.equipped_card_is(&"pain_whip"):
 		_emit_wound_damage(actor, actor, 2.0, &"苦痛之鞭", "pain_whip_echo", _take_group_id(), true)
 		if actor.current_health > 0.0:
@@ -4040,6 +4154,7 @@ func _build_light_events(action: Dictionary, carrier: BattleEffectEvent, count: 
 		event.visual_kind = &"light_reflect"
 		event.log_qualifier = "折射"
 		result.append(event)
+		if styx != null and styx.active(target, &"styx_light_stone", true): break
 	return result
 
 
@@ -4132,7 +4247,7 @@ func _resolve_effect_layer(events: Array[BattleEffectEvent]) -> void:
 
 
 func _apply_resource_break_reinforcement(actor: BattleSquadState) -> void:
-	if actor == null or actor.squad_data == null:
+	if actor == null or actor.squad_data == null or actor.card_effects_suppressed():
 		return
 	var card := actor.squad_data.get_effect_source()
 	if card == null:
@@ -4159,6 +4274,11 @@ func _apply_resource_break_reinforcement(actor: BattleSquadState) -> void:
 
 
 func _resolve_resource_harvest(event: BattleEffectEvent) -> void:
+	if event.resource_target != null and event.resource_target.owned_card.card_data.pack_id == &"styx_tomb":
+		if not event.resource_target.harvested and styx != null and event.resource_target.owned_card.card_data.id == StyxRuntime.BONES.id:
+			styx.bones_removed()
+		event.resource_target.harvested = true
+		return
 	if ironwall != null and event.resource_target.owned_card.card_data.content_effect == &"gear_scrap":
 		if not event.resource_target.harvested:
 			event.resource_target.harvested = true
@@ -4291,6 +4411,7 @@ func _random_equipment_definition(requested_rarity: int = -1, side: BattleSquadS
 			var item := state.squad_data.get_equipped_item()
 			if state.side == side and item != null: held[item.card_data.id] = true
 	for card: CardData in _reward_card_catalog:
+		if CardPackRegistryScript.is_encounter_pack(card.pack_id): continue
 		if card.card_type != CardData.CardType.EQUIPMENT or not card.is_available or card.is_derived or card.rarity > CardData.Rarity.IV or card.pack_id == &"development_test" or not CardPackRegistryScript.PACKS.has(card.pack_id): continue
 		if side == BattleSquadState.Side.PLAYER and not _player_enabled_packs.is_empty() and not _player_enabled_packs.has(String(card.pack_id)): continue
 		if requested_rarity >= 0 and int(card.rarity) != requested_rarity: continue
@@ -4446,11 +4567,13 @@ func _apply_effect_event(event: BattleEffectEvent) -> void:
 				_apply_hellfire_damage(event)
 				if hero_runtime != null:
 					hero_runtime.share_damage(event)
+			if styx != null: styx.before_damage(event)
 			var original_damage_target := event.target
 			var pre_hit_armor: float = event.target.current_armor
-			if event.is_base_action and event.source != null and event.action_type in [CardData.ActionType.MELEE, CardData.ActionType.RANGED, CardData.ActionType.MAGIC]:
+			var immune := styx != null and styx.melee(event) and styx.active(event.target, &"styx_crystal_leg", true)
+			if not immune and event.is_base_action and event.source != null and event.action_type in [CardData.ActionType.MELEE, CardData.ActionType.RANGED, CardData.ActionType.MAGIC]:
 				_apply_emblem_armor_break(event)
-			var prevented := (twisted_vein != null and twisted_vein.prevents_damage(event)) or _try_consume_damage_prevention(event)
+			var prevented := immune or (twisted_vein != null and twisted_vein.prevents_damage(event)) or (forest != null and forest.prevent_melee(event)) or _try_consume_damage_prevention(event)
 			if prevented:
 				event.missed = true
 				event.effective_amount = 0.0
@@ -4463,6 +4586,7 @@ func _apply_effect_event(event: BattleEffectEvent) -> void:
 				_redirect_slave_shackles(event)
 				if event.target != original_damage_target and event.hellfire_adjusted and not event.fixed_damage:
 					event.exact_amount *= event.target.hellfire_multiplier() / original_damage_target.hellfire_multiplier()
+				if forest != null: forest.redirect_stump(event)
 				var split := event.target.apply_damage_exact(event.exact_amount, event.source, event, event.pierces_armor)
 				event.armor_amount = float(split["armor_damage"])
 				event.health_amount = float(split["health_damage"])
@@ -4550,6 +4674,7 @@ func _apply_effect_event(event: BattleEffectEvent) -> void:
 				)
 		BattleEffectEvent.EffectKind.PLACEHOLDER:
 			event.effective_amount = 0.0
+	if styx != null: styx.on_hit(event)
 	if ironwall != null: ironwall.on_hit(event)
 	if twisted_vein != null: twisted_vein.on_hit(event)
 	if silvermoon != null:
@@ -4560,6 +4685,7 @@ func _apply_effect_event(event: BattleEffectEvent) -> void:
 	effect_runtime.process_due(elapsed_seconds)
 	_ensure_formula_source_snapshots(event)
 	effect_resolved.emit(event)
+	if forest != null: forest.on_effect_resolved(event)
 	if event.is_base_action:
 		action_resolved.emit(event.source, event.target, event.action_type, roundi(event.effective_amount))
 		_apply_wound_poison_action_damage(event)
@@ -4636,6 +4762,7 @@ func _try_consume_damage_prevention(event: BattleEffectEvent) -> bool:
 	if event.exact_amount <= 0.0:
 		return false
 	if event.target.consume_protection():
+		if forest != null: forest.protection_consumed(event)
 		return true
 	for entry: Dictionary in _story_fragile_charges.get(event.target, []):
 		if int(entry.remaining) > 0:
@@ -5051,11 +5178,18 @@ func _finalize_batch() -> void:
 	if _finalizing_deaths or current_result != Result.NONE: return
 	_finalizing_deaths = true
 	while true:
+		if styx != null:
+			styx.flush_damage()
+			if not _opening_spell_active: styx.check_coffins()
 		var defeated: Array[BattleSquadState] = []
 		for state: BattleSquadState in get_all_states():
 			state.finalize_batch_survival()
 			if state.alive and state.current_health <= 0.0: defeated.append(state)
-		if defeated.is_empty(): break
+		if defeated.is_empty():
+			if styx != null and not styx.to_restore.is_empty():
+				styx.restore_dead()
+				continue
+			break
 		if crystal_dragon != null and crystal_dragon.resolve_dragon_deaths():
 			for state: BattleSquadState in defeated:
 				_record_owned_stat(_statistics_owner(state.pending_kill_source, state.pending_kill_event), &"kills", 1)
@@ -5070,12 +5204,7 @@ func _finalize_batch() -> void:
 			_finish_battle(Result.PLAYER_VICTORY)
 			return
 		for state: BattleSquadState in defeated:
-			state.death_neighbors = _get_adjacent_allies(state)
-			state.death_action_value = state.get_display_action_value()
-			var snapshot := {"actor": state, "action_type": state.get_effective_action_type(), "pattern": state.get_rune_pattern_result(), "group_id": _take_group_id()}
-			var captured := _make_value_event(snapshot, null, 1.0, 0, true)
-			state.death_action_snapshot = snapshot
-			state.death_action_snapshot["action_formula_snapshot"] = captured.formula
+			capture_last_wish_state(state)
 		defeated.sort_custom(_is_actor_before)
 		for state: BattleSquadState in defeated:
 			_record_owned_stat(_statistics_owner(state.pending_kill_source, state.pending_kill_event), &"kills", 1)
@@ -5101,10 +5230,9 @@ func _finalize_batch() -> void:
 			_apply_first_death_wound(state)
 			_transfer_defeated_star(state)
 			squad_defeated.emit(state)
-			effect_runtime.emit_trigger(BattleEffectDefinition.Trigger.LAST_WISH, {"actor": state})
-			if crystal_dragon != null: crystal_dragon.resolve_core_last_wish(state)
-			_record_emblem_last_wish_rewards(state)
-			_apply_wound_corpse_effects(state)
+			if forest != null: forest.on_defeated(state)
+			if styx != null: styx.defeated(state)
+			trigger_last_wishes(state)
 			effect_runtime.notify_source_defeated(state)
 			effect_runtime.emit_trigger(BattleEffectDefinition.Trigger.ADJACENT_ALLY_DESTROYED, {"actor": state})
 			effect_runtime.emit_trigger(BattleEffectDefinition.Trigger.OTHER_ALLY_DESTROYED, {"actor": state})
@@ -5113,6 +5241,22 @@ func _finalize_batch() -> void:
 		effect_runtime.process_due(elapsed_seconds)
 	_finalizing_deaths = false
 	if hero_runtime != null: hero_runtime.try_lone_star()
+
+
+func capture_last_wish_state(state: BattleSquadState) -> void:
+	state.death_neighbors = _get_adjacent_allies(state)
+	state.death_action_value = state.get_display_action_value()
+	var snapshot := {"actor": state, "action_type": state.get_effective_action_type(), "pattern": state.get_rune_pattern_result(), "group_id": _take_group_id()}
+	var captured := _make_value_event(snapshot, null, 1.0, 0, true)
+	state.death_action_snapshot = snapshot
+	state.death_action_snapshot["action_formula_snapshot"] = captured.formula
+
+
+func trigger_last_wishes(state: BattleSquadState) -> void:
+	effect_runtime.emit_trigger(BattleEffectDefinition.Trigger.LAST_WISH, {"actor": state})
+	if crystal_dragon != null: crystal_dragon.resolve_core_last_wish(state)
+	_record_emblem_last_wish_rewards(state)
+	_apply_wound_corpse_effects(state)
 
 
 func _finish_dragon_action(actor: BattleSquadState) -> void:
@@ -5198,7 +5342,7 @@ func _get_killer_death_wound(victim: BattleSquadState) -> StringName:
 	var card := killer.get_effect_source()
 	if not event.source_owned_card_instance_id.is_empty():
 		card = killer.squad_data.get_card_data_for_owned_instance(event.source_owned_card_instance_id) if killer.squad_data != null else null
-	return TwistedRuntime.DEATH_WOUND_BY_KILLER.get(card.id, &"") if card != null else &""
+	return TwistedRuntime.DEATH_WOUND_BY_KILLER.get(card.id, &"") if card != null and not killer.card_effects_suppressed() else &""
 
 
 func _clear_wound_registrations(state: BattleSquadState, instance_id: StringName = &"") -> void:
@@ -5271,7 +5415,7 @@ func _apply_wound_corpse_effects(state: BattleSquadState) -> void:
 			_apply_temporary_poison(ally, poison_tier)
 
 
-func _apply_temporary_poison(state: BattleSquadState, poison_tier: int) -> void:
+func _apply_temporary_poison(state: BattleSquadState, poison_tier: int, empty_only: bool = false) -> void:
 	if state == null or state.squad_data == null or poison_tier <= 0:
 		return
 	var poison_ids: Array[StringName] = [&"中毒Ⅰ", &"中毒Ⅱ", &"中毒Ⅲ"]
@@ -5296,7 +5440,7 @@ func _apply_temporary_poison(state: BattleSquadState, poison_tier: int) -> void:
 			empty_slot = {"owner": owner, "slot_index": slot_index}
 	if highest_tier >= poison_tier:
 		return
-	var target_slot := poison_slot if highest_tier > 0 else empty_slot
+	var target_slot := poison_slot if highest_tier > 0 and not empty_only else empty_slot
 	if target_slot.is_empty():
 		return
 	var owner := target_slot.get("owner") as OwnedCard
@@ -5454,6 +5598,9 @@ func _check_battle_result() -> void:
 		if event.waits_for_death_chain: return
 	var player_alive := not get_living_states(BattleSquadState.Side.PLAYER, true).is_empty()
 	var enemy_alive := not get_living_states(BattleSquadState.Side.ENEMY, true).is_empty()
+	if styx != null:
+		player_alive = styx.has_survivors(BattleSquadState.Side.PLAYER)
+		enemy_alive = styx.has_survivors(BattleSquadState.Side.ENEMY)
 	if player_alive and enemy_alive:
 		return
 	if not player_alive and not enemy_alive:
@@ -5765,16 +5912,21 @@ func execute_targeted_healing(actor: BattleSquadState, target: BattleSquadState)
 			for carrier: BattleEffectEvent in carriers: next.append_array(_build_element_events(action, carrier, action["element_groups"][index], index + 1))
 			_resolve_effect_layer(next)
 			carriers = next
+		if styx != null: styx.action_finished(event)
 
 
-func summon_content_minion(source: BattleSquadState, definition: CardData, original: OwnedCard = null, vacated_index: int = -1) -> BattleSquadState:
-	if source == null or definition == null: return null
+func has_summon_space(source: BattleSquadState, units: int) -> bool:
 	var used := 0
 	for state: BattleSquadState in get_living_states(source.side, true):
 		if state.row_key == source.row_key: used += state.squad_data.get_unit_count()
 	for state: BattleSquadState in get_all_states():
 		if state.is_repairing and state.row_key == source.row_key: used += state.squad_data.get_unit_count()
-	if used + SquadData.SINGLE_UNIT_COUNT > 21: return null
+	return used + units <= 21
+
+
+func summon_content_minion(source: BattleSquadState, definition: CardData, original: OwnedCard = null, vacated_index: int = -1) -> BattleSquadState:
+	if source == null or definition == null: return null
+	if not has_summon_space(source, SquadData.SINGLE_UNIT_COUNT): return null
 	var owned := OwnedCard.new()
 	owned.initialize(definition, StringName("%s:summon:%d" % [battle_instance_id, _next_state_runtime_id]), 0, _random)
 	# 战斗召唤没有刮开操作，符文按生成时确定的内容直接显现。
@@ -5784,7 +5936,11 @@ func summon_content_minion(source: BattleSquadState, definition: CardData, origi
 		copied.instance_id = owned.instance_id
 		copied.companion_source_id = &""
 		if not owned.restore_state(copied): return null
-	var squad := SquadData.from_owned_card(owned)
+	return summon_content_squad(source, SquadData.from_owned_card(owned), vacated_index)
+
+
+func summon_content_squad(source: BattleSquadState, squad: SquadData, vacated_index: int = -1, phantom := false) -> BattleSquadState:
+	var definition := squad.get_effect_source()
 	var insert_index := vacated_index if vacated_index >= 0 else source.formation_index + 1
 	for existing: BattleSquadState in get_all_states():
 		if vacated_index < 0 and (existing.alive or existing.is_repairing) and existing.row_key == source.row_key and existing.formation_index >= insert_index: existing.formation_index += 1
@@ -5800,6 +5956,13 @@ func summon_content_minion(source: BattleSquadState, definition: CardData, origi
 		player_states.append(created)
 	else: enemy_states.append(created)
 	if gilded != null: gilded.on_joined(created)
+	if forest != null: forest.joined(created)
+	if styx != null:
+		styx.joined(created)
+		if phantom: styx.halve_phantom(created)
+		if squad.get_equipped_item() != null:
+			_register_card_effects(created, squad.get_equipped_item().card_data, true)
+		_register_formation_emblems(created)
 	_register_card_effects(created, created.get_effect_source())
 	_register_formation_wounds(created)
 	mining_actions_remaining_by_runtime_id[created.runtime_id] = _mining_uses_from_card(definition)
@@ -5808,9 +5971,108 @@ func summon_content_minion(source: BattleSquadState, definition: CardData, origi
 	effect_runtime.recheck_continuous_conditions()
 	if hero_runtime != null: hero_runtime.apply_supernova_on_join(created, elapsed_seconds)
 	if gilded != null: gilded.on_summoned(created)
+	if styx != null: styx.summoned(created)
 	squad_summoned.emit(created)
 	states_changed.emit()
 	return created
+
+
+func summon_forest_spell_minion(spell: OwnedCard, side: int, definition: CardData) -> BattleSquadState:
+	var anchor := BattleSquadState.new()
+	anchor.side = side
+	anchor.row_key = &"player_front" if side == BattleSquadState.Side.PLAYER else &"enemy_front"
+	anchor.formation_index = -1
+	anchor.statistics_source_id = spell.instance_id
+	return summon_content_minion(anchor, definition)
+
+
+func replace_forest_form(state: BattleSquadState, definition: CardData) -> bool:
+	if state.squad_data.get_card_count() != 1:
+		return false
+	return replace_forest_forms(state, state.get_effect_source().id, definition) > 0
+
+
+func replace_forest_forms(state: BattleSquadState, from_id: StringName, definition: CardData) -> int:
+	if not state.alive or state.current_health <= 0.0 or state.is_banished:
+		return 0
+	var departed: Array[CardData] = []
+	for member: CardData in state.squad_data.horizontal_cards:
+		if member.id == from_id:
+			departed.append(member)
+	if departed.is_empty():
+		return 0
+	var previous_effect_source := state.get_effect_source()
+	var replacement := state.squad_data.duplicate_squad()
+	for member: CardData in departed:
+		var index := replacement.horizontal_cards.find(member)
+		var owner := OwnedCard.new()
+		var instance_id := StringName("%s:forest_form:%d:%d" % [battle_instance_id, state.runtime_id, index])
+		owner.initialize(definition, instance_id, 0, _random)
+		owner.rune_revealed.fill(true)
+		replacement.replace_owned_card(member, owner)
+		var previous_owner := state.squad_data.get_owned_card(member)
+		if previous_owner != null:
+			for slot_index: int in previous_owner.wound_slots.size():
+				_clear_wound_registrations(state, StringName("%s:wound:%d" % [previous_owner.instance_id, slot_index]))
+	if departed.size() == state.squad_data.get_card_count():
+		reset_content_state(state, replacement)
+	else:
+		state.replace_formation_members(replacement, departed)
+		if departed.has(previous_effect_source):
+			var innate_modifiers: Array[int] = []
+			for modifier: BattleModifier in state.modifiers.modifiers:
+				if modifier.source_runtime_id == state.runtime_id and modifier.effect_id == previous_effect_source.content_effect:
+					innate_modifiers.append(modifier.modifier_id)
+			state.modifiers.remove_modifier_ids(innate_modifiers)
+	_sync_emblem_registration_visibility()
+	_register_formation_wounds(state)
+	if previous_effect_source != state.get_effect_source():
+		_register_card_effects(state, state.get_effect_source())
+	_apply_visible_fire_rune_reinforcement(state)
+	recalculate_logical_layout()
+	states_changed.emit()
+	return departed.size()
+
+
+func reset_content_state(state: BattleSquadState, replacement: SquadData) -> void:
+	var original_row := state.initial_row_key
+	var original_index := state.initial_formation_index
+	var was_defeated := state.battle_ever_defeated
+	var life_generation := state.life_generation
+	var dealt_total := state.battle_damage_dealt
+	var dealt := state.battle_damage_dealt_by_action.duplicate()
+	var taken := state.battle_damage_taken
+	var health_lost := state.battle_health_lost
+	var healed := state.battle_healing_done
+	var armor_granted := state.battle_armor_granted
+	var equipment_guard := state.lethal_equipment_guard
+	var action_aura := state.base_action_aura
+	var pair_aura := state.pair_upgrade_aura
+	active_continuous_effects = active_continuous_effects.filter(func(status: Dictionary) -> bool: return status.get("target") != state)
+	state.initialize(replacement, state.side, state.row_key, state.formation_index, -1.0, elapsed_seconds)
+	state.initial_row_key = original_row
+	state.initial_formation_index = original_index
+	state.battle_ever_defeated = was_defeated
+	state.life_generation = life_generation
+	state.battle_damage_dealt = dealt_total
+	state.battle_damage_dealt_by_action = dealt
+	state.battle_damage_taken = taken
+	state.battle_health_lost = health_lost
+	state.battle_healing_done = healed
+	state.battle_armor_granted = armor_granted
+	state.direct_damage_guard = try_protect_direct_damage
+	state.lethal_equipment_guard = equipment_guard
+	state.base_action_aura = action_aura
+	state.pair_upgrade_aura = pair_aura
+	if forest != null: forest.joined(state)
+
+
+func award_forest_fugitive_gold(killer: BattleSquadState, victim: BattleSquadState) -> void:
+	record_pending_run_reward(
+		BattleEffectOwnerRef.for_state(killer, BattleEffectDefinition.OwnerKind.OWNING_PLAYER),
+		BattleRunRewardLedger.KIND_GOLD, 1, &"forest_fugitive", victim.runtime_id,
+		roundi(elapsed_seconds * 1000000.0)
+	)
 
 
 func spawn_content_resource(definition: CardData, side: int) -> RefCounted:
@@ -5857,6 +6119,10 @@ func equip_npc_reward(collector: BattleSquadState, definition: CardData) -> bool
 		if not state.has_effective_shadow() and state.squad_data.get_equipped_item() == null: candidates.append(state)
 	if candidates.is_empty(): return false
 	var target := collector if collector in candidates else candidates[_random.randi_range(0, candidates.size() - 1)]
+	return equip_reward_on(target, definition)
+
+
+func equip_reward_on(target: BattleSquadState, definition: CardData) -> bool:
 	var owned := OwnedCard.new()
 	owned.initialize(definition, StringName("%s:npc_equipment:%d" % [battle_instance_id, _next_reward_instance_sequence]), 0, _random)
 	_next_reward_instance_sequence += 1
@@ -5867,6 +6133,10 @@ func equip_npc_reward(collector: BattleSquadState, definition: CardData) -> bool
 	_register_card_effects(target, definition, true)
 	mining_actions_remaining_by_runtime_id[target.runtime_id] = int(mining_actions_remaining_by_runtime_id.get(target.runtime_id, 0)) + _mining_uses_from_card(definition)
 	target.refresh_cooldown_after_modifier_change()
+	if forest != null: forest.equipment_added(target)
+	if definition.id == &"forest_mortal_heart":
+		recalculate_logical_layout()
+		effect_runtime.recheck_continuous_conditions()
 	states_changed.emit()
 	return true
 

@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_plague_source"
+display_name = "疫病之源"
+pack_id = &"styx_tomb"
+rarity = 2
+content_effect = &"styx_plague_source"
+action_type = 0
+base_value = 10
+cooldown_seconds = 10
+max_health = 10
+armor = 4
+runes = Array[int]([0, 1, 2])
+race_type = 5
+effect_text = "回响：为本次攻击的主目标随机施加1种疫病。场上每有1个生效疫病，本卡热诚+2。"

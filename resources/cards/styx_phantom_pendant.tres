@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_phantom_pendant"
+display_name = "幻影吊坠"
+pack_id = &"styx_tomb"
+rarity = 4
+content_effect = &"styx_phantom_pendant"
+card_type = 1
+equipment_type = 3
+base_value = 0
+max_health = 0
+race_type = 9
+equipment_action_delta = 0
+equipment_zeal_delta = 0
+equipment_health_delta = 0
+equipment_armor_delta = 0
+effect_text = "突击：复制佩戴小队及吊坠，数值、生命和护甲减半。复制品不再复制。"

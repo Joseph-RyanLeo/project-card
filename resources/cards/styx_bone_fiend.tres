@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_bone_fiend"
+display_name = "噬骨灵魔"
+pack_id = &"styx_tomb"
+rarity = 3
+content_effect = &"styx_bone_fiend"
+action_type = 2
+base_value = 10
+cooldown_seconds = 10
+max_health = 20
+armor = 20
+runes = Array[int]([0, 1, 2])
+race_type = 6
+effect_text = "回响：吞噬1个骸骨堆，随机召唤1名亡魂。"

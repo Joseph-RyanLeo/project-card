@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_mourning_soul"
+display_name = "哀悼亡魂"
+pack_id = &"styx_tomb"
+rarity = 3
+content_effect = &"styx_mourning_soul"
+is_derived = true
+action_type = 3
+base_value = 4
+cooldown_seconds = 5
+max_health = 6
+armor = 0
+runes = Array[int]([0, 1, 2])
+race_type = 5
+effect_text = "在场时，敌方随从数值−1。可叠加。"

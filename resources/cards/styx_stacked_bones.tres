@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_stacked_bones"
+display_name = "叠叠骨"
+pack_id = &"styx_tomb"
+rarity = 0
+content_effect = &"styx_stacked_bones"
+action_type = 0
+base_value = 1
+cooldown_seconds = 6
+max_health = 1
+armor = 8
+runes = Array[int]([0, 1, 2])
+race_type = 5
+effect_text = "休眠60秒。骸骨堆被吞噬、摧毁或开采时，可消耗1点护甲再召唤1个。"

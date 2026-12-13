@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_bell"
+display_name = "冥界魂铃"
+pack_id = &"styx_tomb"
+rarity = 3
+content_effect = &"styx_bell"
+card_type = 1
+keywords = Array[StringName]([&"dazzling"])
+equipment_type = 4
+base_value = 0
+max_health = 0
+race_type = 9
+equipment_action_delta = 0
+equipment_zeal_delta = -4
+equipment_health_delta = 0
+equipment_armor_delta = 4
+effect_text = "耀眼。回响：从本局卡池随机召唤1名亡灵。"

@@ -1,0 +1,206 @@
+余烬秘渊｜战斗 VFX 交接
+核对日期 2026-12-09｜工作区 HEAD a7597d6｜除特别标明，路径均相对项目根目录
+范围为正式战斗的木穿刺、暗斩击、共用弹道、五种元素派生、命中反馈和对应预览。配置数值为代码默认值，调试器已保存的本地配置可覆盖默认值。
+
+一、交付的参考帧与游戏图集
+
+参考拼图                         来源                              帧
+docs/refs/wood_pierce_frames.png  assets/effects/hand_drawn/source/wood_pierce.gif
+    563×450 px，F0–F15，16 帧，每帧 50 ms，合计 800 ms。拼图 2350×2168 px。
+docs/refs/dark_slash_frames.png   assets/effects/hand_drawn/source/dark_slash.gif
+    344×335 px，F0–F15，16 帧，每帧 50 ms，合计 800 ms。拼图 1474×1708 px。
+
+两张拼图以 Pillow 依次解码 GIF 的整张合成帧，按 4×4、1× 原尺寸、从左到右再从上到下排列。帧号、原帧尺寸、该帧 duration_ms 放在画面外。完整源画幅的 32 帧均与解码后的 RGBA 逐像素相同。
+游戏使用 tools/prepare_element_sample_atlases.py 生成的透明图集。该脚本将纯黑背景转为透明。木从原图逐帧裁 (100,0,260,450)、(260,0,420,450)、(410,0,570,450)，保留 F0–F15。输出 assets/effects/hand_drawn/wood_pierce.png（16 列×3 行，单格 160×450，全图 2560×1350）。暗裁 (65,45,289,245)，只用 F0–F11。输出 assets/effects/hand_drawn/dark_slash.png（4 列×3 行，单格 224×200，全图 896×600）。暗 GIF 的最后四帧仍保留在参考拼图里。水另有透明原画 128×128、24 帧，见第四节。
+三个图集的 Godot PNG 导入均为无损、关闭 mipmap、开启透明边色修补。核对可见像素时可预乘 Alpha，清除仅记录在全透明像素中的 RGB。
+
+二、场景、坐标与采样规范
+
+正式显示链
+    scenes/StartMenu.tscn
+      → scripts/ui/game_display.gd 动态挂入正式 Main
+    scenes/GameDisplay.tscn 为直接含 Main 的显示壳场景，供直接启动/测试
+        GameDisplay/RenderContainer/InternalViewport/DesignCanvas/Main
+      → scenes/Main.tscn / scripts/main.gd
+        Main/WorldContent/{EnemyBoardSection, PlayerBoardSection, BattleEffectLayer}
+      → scenes/ui/BattlefieldRow.tscn / scripts/ui/battlefield_row.gd
+      → scenes/ui/BoardSlot.tscn / scripts/ui/board_slot.gd（继承 SquadView）
+      → scripts/ui/squad_view.gd → scenes/ui/CardView.tscn / scripts/ui/card_view.gd
+
+- project.godot 使用 GL Compatibility。两个显示壳的内部 SubViewport 和 DesignCanvas 均为 1280×720，DesignCanvas 1×，SubViewport 的 CanvasItem 默认过滤为最近邻。画布原点在左上，X 向右，Y 向下。WorldContent 为 1280×1240，战场原稿底图为 1280×720。敌、我逻辑半区各高 360。战场视角的世界原点为 (0,0)，收藏视角只让 WorldContent 向上平移 364 px。板、卡、弹道层和命中反馈因此共用世界位移，不在 VFX 中再补一次相机偏移。
+- 四排原生卡片顶边的世界 Y 依次为 43（敌后）、198（敌前）、377（我前）、532（我后），同阵营两排顶边相距 155 px。每排 UI 容器以世界 X=224 为基线，容器与逻辑行均宽 832 px。裸 CardView 为 99×136 px，单卡宽 99，邻队留 18 px，同排上限 21 单元，单卡占 3 单元，7 张单卡总显示宽 801 px。单卡、紧密双卡、展开双卡、三卡小队的宽度分别为 99、129、159、159 px。堆叠时以整个 BoardSlot/SquadView 的实际宽度和逻辑实体范围计算。
+- 窗口 1280×720／1920×1080（默认）／2560×1440，分别是 1×／1.5×／2×。局内自适应全屏按客户区除以 1280×720 算 X/Y 倍率。GameDisplay._layout_render_container() 在等比整数倍率用最近邻，其他局内倍率用线性，设置可额外启用 shaders/pixel_edge_aa.gdshader。CRT 若开启，在外层 CanvasLayer 1025 合成 shaders/crt_display.gdshader。输入逆映射见 scripts/ui/crt_projection.gd。比对原像素用 720p/2K，关闭 CRT 和可选像素边缘抗锯齿。1.5× 外层线性缩放不代表木/暗图集改用了线性采样。
+- BattleEffectLayer 是 WorldContent 下位置 (0,0)、尺寸 1280×720、忽略鼠标的 Control，z=1200。普通弹道、木、暗、水和撞击菱形样板都挂这里。伤害跳数字在同一层下设子节点 z_index=1210 并沿用相对 Z，绘制在弹道上方。灼烧背焰用绝对 z=-10，前焰及其瞬白用绝对 z=1200。普通受击白闪在 SquadView 的 CardVisualLayer 下，相对 z=520。对应实现见 scripts/main.gd 的 _build_battle_hud()、_flush_battle_damage_numbers()、_play_element_line() 及 scripts/battle/battle_fire_visual.gd 的 _ensure_target()。
+- 素材按原生比例、静态框和像素层尽量整数定位。木、暗和原画水 Sprite2D 明确使用 TEXTURE_FILTER_NEAREST。程序光带在 Shader 中把世界位置量化到像素格中心，灼烧量化局部 effect_size。不要把所有战斗坐标取整：99 px 卡宽的几何中心可能落在半像素上，弹道路径、旋转木/暗、Tween 抬起和震动按连续坐标工作。保持逻辑边界与渲染采样各自的精度。
+- 节点锚点用当前画布变换换算，位置乘逆变换，尺寸只用 basis_xform，避免把平移重复加到卡高。代码见 scripts/main.gd 的 _on_battle_projectile_launched() 转发的 _handle_battle_projectile_launched()。
+
+    var inverse := battle_effect_layer.get_global_transform_with_canvas().affine_inverse()
+    var from_local := inverse * visual_source_slot.get_global_rect().get_center()
+    var to_local := inverse * target_slot.get_global_rect().get_center()
+    # 以下两个表达式分别为传给渲染器的局部卡高和目标边界
+    inverse.basis_xform(target_slot.get_global_rect().size).y
+    Rect2(inverse * target_slot.get_global_rect().position, inverse.basis_xform(target_slot.get_global_rect().size))
+
+三、正式结算、事件与回调
+
+3.1 控制器与元素入口
+- scripts/battle/battle_controller.gd 的 _register_projectile()、_launch_registered_projectiles()、_resolve_due_projectile_impacts()、_resolve_projectile_impact() 与 _build_element_events() 是主链。scripts/battle/battle_effect_event.gd 定义数据字段。scripts/battle/battle_element_resolver.gd 读取符文牌型产生的元素组，scripts/battle/battle_rules.gd 提供各符文档位表，实际选目标和建立派生事件由控制器负责。scripts/battle/battle_squad_state.gd 负责伤害/治疗/护甲状态、本次有效扣量和逻辑占位。scripts/data/squad_data.gd 的 get_display_width() 按真实叠卡宽度供逻辑行布局。
+- scripts/main.gd 初始化 BattleController 后启用 use_projectile_timing，订阅 projectile_launched、effect_resolved、damage_applied。普通／光／水／木／暗的弹道从 projectile_launched 开始画。火的 fire_burn、fire_tick、fire_finish 从 effect_resolved 进入灼烧视觉。
+- 行动批先选主目标和发射，发射序号 launch_sequence 单调增加。命中时按 impact_time、launch_sequence 顺序结算。下一层元素基于本次行动快照，由已到达事件构造。事件常用字段为 source、target、anchor、action_type、element_type、element_count、is_base_action、visual_kind、sequence_index、projectile_speed_variant、projectile_impact_delay、launch_sequence、impact_time、missed。资源目标另用 resource_target / origin_resource，从资源板世界坐标作为终点或起点，普通资源分支不继续派生元素。
+- scripts/battle/battle_projectile_timing.gd 的 calculate_impact_delay(profile, speed_variant) 先取 terminal_progress = 1 + trail_length + trail_softness，再用 26 次二分找 remap_travel_progress(t) 到达 1 / max(terminal_progress, 1) 的最早时间，返回 t × duration。三种 remap 分别是前快后慢 6t²−8t³+3t⁴、中间快 10t³−15t⁴+6t⁵、前慢后快 4t³−3t⁴，由 speed_variation_strength 与匀速插值。逻辑变体由战斗随机源抽取 0…2，普通视觉素材的随机角度用独立外观随机。
+
+    event.projectile_impact_delay = BattleProjectileTiming.calculate_impact_delay(
+        profile, event.projectile_speed_variant
+    )
+    event.impact_time = elapsed_seconds + event.projectile_impact_delay
+    # 事件达到 impact_time 后才 _resolve_arrived_event(event)
+    # _resolve_projectile_impact() 此后建立下一元素组并注册、发射。
+
+3.2 木穿刺与暗斩击的正式事件
+- 木（wood_pierce）由 _build_wood_events() 和 _wood_projection_target() 生成。recalculate_logical_layout() 用 BattleRules 的逻辑行宽与小队间距将各排实体居中，写入 logical_left/right/center。用上一层承载目标的 logical_center 投影到同阵营另一排，在存活、生命大于 0 且未放逐的实体中检查 [left, right)。落入行间空档或无活目标则不发射。已死亡／退场的承载目标可保留最后逻辑位置作为锚点。2/3/4/5 木副目标的倍率分别是 0.40/0.65/0.90/1.00，3 起穿甲。3 及以上木若主模式为治疗或护甲，另生成相同目标、同倍率的护甲或治疗转换事件。5 木还可升级主伤害为穿甲。visual_kind 为 wood_pierce，默认 mask_kind 为 wood_thorns。视觉起点取承载目标的 BoardSlot 中心，终点取另一排实际选中槽中心。若旧槽已拿不到，沿 Main 的回退顺序用源槽，再回退到目标槽。控制器的选目标规则不依赖这一步。
+- 暗（dark_repeat）由 _build_dark_events() 为原目标单独生成真实追加事件。2/3/4/5 暗分别 1/1/2/3 击，每击倍率 0.40/0.60/0.40/1⁄3（乘承载层倍率）。生成时原目标须存在且生命大于 0。已发出的追加事件在各自命中时再次验目标，目标失效则落空，且不改选。sequence_index 从 0 起，决定原画行。暗取原攻击者槽至目标槽，控制点中段沿法线交替偏移 28 + 9 × sequence_index px。该弧线用于程序尾迹等替换样式。默认暗斩图集只在 points[-1] 即目标中心显示，不绘制这段飞行。正式连击是同批独立事件和各自的到达时刻，调试器只用固定间隔演示样片。
+
+    if anchor.logical_center >= state.logical_left and anchor.logical_center < state.logical_right:
+        return state
+    # _copy_carrier_event() 将上一层目标存为新事件的视觉 anchor
+    event.anchor = carrier.target
+    # 暗追加时在原目标上独立建立每一击
+    event.sequence_index = index
+    event.visual_kind = &"dark_repeat"
+
+- 其他元素沿相同结算主链。水 water_spread 根据同排逻辑中心找左右近邻，光 light_reflect 在同阵营其他可用目标中无重复抽取，两者从承载目标处起画。火创建 fire_burn 标记和各自独立的持续效果，后续 tick/finish 在逻辑时间发出。水、木、光可使用失效主目标的旧锚点，暗或火要求构造时的目标仍有效。元素派生不会命中资源格。规则档位详见 docs/GAMEPLAY_RULE_DETAILS.md 的「牌型、元素派生、精确数值与公式」。
+
+3.3 调用渲染器、受击和音效
+- Main._play_element_line() 以 kind 查 profile，并转发局部 points、头尾色、回调、当前倍速、逻辑速度变体/延迟、sequence_index、目标卡高与目标矩形。调用处获取的是 BoardSlot/目标排的矩形，不直接传 CardView。共用 API：
+
+    static func play(parent: CanvasItem, control_points: PackedVector2Array,
+        profile: Dictionary, head_color: Color, tail_color: Color,
+        impact_callback: Callable = Callable(), speed_scale: float = 1.0,
+        speed_variant: int = -1, logical_impact_delay: float = -1.0,
+        sequence_index: int = 0, card_height: float = 136.0,
+        target_bounds: Rect2 = Rect2()) -> Node2D
+
+- callback 接口为无参 Callable，只做画面命中。正式 Main 捕获终点、kind、颜色并调 _play_element_impact()。渲染进度到达命中阈值时，_emit_impact_once() 先写 impact_emitted，最多执行一次。Tween 结束再尝试回调并 queue_free。图集木、暗、原画水自带命中帧，Main 检测到手绘 mask 后跳过通用撞击菱形。其他样式用宽 3 px、无 AA 的 Line2D 闭合菱形，横纵半径 (24,32)，scale 从 0.55 至 1.2，并按 profile.duration 淡出。回调不负责写生命或护甲。
+- 真正扣量大于 0 时，BattleSquadState.damage_applied 由控制器转发给 Main._on_battle_damage_applied(armor, health, event, target)。Main 调 BoardSlot.play_battle_hit(speed_multiplier)。BoardSlot 继承 SquadView。scripts/ui/squad_view.gd 的 play_battle_hit() 取消前一次 Tween，循环收集可见 CardView 的本地变换矩形，调用 scripts/battle/battle_card_flash.gd 的 show_pulse(cards: Array[Rect2], remaining: float, peak: float = 1.0)。瞬白按每张卡生成 2 px 切角 Polygon2D，alpha = remaining² × 0.83。震动沿 X，初始峰值 2 px，位移 cos(progress × TAU) × remaining × 2，时长 max(0.11 / clamp(speed, 0.5, 3), 0.065) 秒。基础发射时另调用 play_battle_action_lift(speed)，沿 Y 抬高 6 px，时长 0.18 / speed 秒，两个轴可同时播放。伤害数字由 Main 按行动组、目标、命中时点聚合真实扣甲/扣血，同组附带伤势可以合并。总扣量大于 10 才跳字。scripts/battle/battle_damage_number.gd 复用 scripts/ui/rune_number_display.gd，4× 数字，灰甲 #B9BEC8、红血 #FF535A，0.10/0.11/0.06/0.22 s 分别放大/回落/保持/淡出并累计上升 34 px。
+- scripts/battle/battle_audio_service.gd 提供 play_action_launch(action_type) 和 play_action_hit(action_type)。每池 3 声部、单声部 −8 dB。近战/远程/法术有发射与命中池，护甲有发射池，治疗无专池。Main 只在 is_base_action 发射时调用 launch，并在未 miss 的主行动 DAMAGE 结算时调用 hit。木暗元素追加当前无独立音效池，真实扣伤仍会触发闪白和震动。
+
+3.4 倍速、暂停和命中同步
+- scripts/main.gd 的 set_battle_speed()、_apply_battle_speed() 与 _sync_battle_pause_owners() 配合 scripts/ui/battle_speed_bar.gd。用户档位 1×/2×/3×，暂停为独立状态。控制器 _process(delta) 调 advance_time(delta × battle_speed_multiplier)，内部按待发射/命中、计时等事件边界分段推进。有 0.0001 秒容差，不靠渲染帧数。Main 把倍率同步给已有 flight_tween，新飞行节点继承生成时倍率。手动、卡牌检视、特殊法术、Esc 菜单与教学提示共同决定 SceneTree.paused。暂停停止逻辑与可暂停的飞行节点。调试器也可单独 set_flight_paused(node, bool) 及 Tween.custom_step(seconds)。
+- 共用渲染器始终从 0→1 Tween 进度取 elapsed = time_progress × visual_duration。已知逻辑 delay 时，用 terminal_progress = impact_progress / remapped_at_impact 校准弹头到实际目标所处路径比例。手绘木、暗、水推进同一个飞行 Tween，火灼烧从控制器 elapsed_seconds 取样。需区分普通光带 Shader 的内部噪声使用 Godot TIME，飞行暂停时噪声仍可流动。程序水用 effect_time。受击闪白、基础动作抬起以生成时倍率计算自身 Tween 时长，普通撞击菱形和伤害数字使用独立 Tween，在途倍速更新只处理带 flight_tween 元数据的节点。
+
+四、渲染实现与默认参数
+
+4.1 共用程序尾迹
+- scripts/battle/battle_attack_effect_profiles.gd 维护样式 ID、数值钳制和读写。正式读取 get_profile(kind)，返回配置副本。配置 user://battle_attack_effects.cfg，JSON 传输格式 project_card_attack_effects v3。样式允许 soul_ribbon、water_flow、wood_thorns、dark_slash、water_shockwave。应用朋友原画样板只恢复对应默认 mask_kind 与 beam_height。手绘木的命中节奏直接读取原画帧间隔。调试器的「保存并应用」会影响正式战斗的后续新弹道。
+- scripts/battle/battle_attack_trail_renderer.gd 的 play() 建 ElementEnergyBeam。手绘调用 scripts/battle/battle_element_sample_visual.gd 的 configure(kind, points, profile, sequence_index, card_height) 和 update_visual(progress, terminal_progress, elapsed, impact_delay)。生效位置/旋转、图集索引与寿命在此处按时间更新。程序样式用 sample_curve()、build_ribbon()、MeshInstance2D 和 shaders/battle_energy_beam.gdshader。常用灵魂光带默认 20 段二次 Bézier、累积弧长作带状网格 UV，无首尾延伸，弧度受直距的 0.65 倍限制。水流用一张随波心移动的局部网格。程序头尾色按有效元素组决定，默认色为无元素 #FFFFFF、光 #FFD70F、暗 #B05DFF、火 #E51414、水 #0095FF、木 #3AC330。手绘原画不乘这些颜色。
+
+    // battle_energy_beam.gdshader 中的坐标量化与时间源
+    vec2 snapped_world = floor(world_position / pixel_size) * pixel_size + vec2(pixel_size * 0.5);
+    float motion_time = water_flow ? effect_time : TIME;
+
+代码共用 profile 字段（具体范围及步长在 NUMERIC_FIELDS）
+    duration=0.58 s                 speed_variation_strength=0.78
+    beam_height=48 px               end_padding=16 px
+    pixel_size=1 px                 trail_length=0.50        trail_softness=0.035
+    soul_taper=0.75                 soul_core_width=0.30     curve_segments=20
+    flow_speed=2.40                 flow_frequency=6.0       flow_strength=0.48
+    warp_speed=-1.0                 warp_frequency=6.0       twirl_frequency=4.0
+    warp_strength=0.12              mask_cutoff=0.018        mask_power=1.0
+    edge_threshold=0.12             edge_softness=0.025
+    water_ball_size=12 px           water_tail_length=0 px  water_contact_offset=0 px
+    water_wall_x=68                 water_impact_frame=4     water_playback_speed=1.0
+
+常用 profile 覆盖值（未列字段沿用共用值）
+    melee_attack / soul_ribbon      arc_height=60, warp_frequency=4, twirl_frequency=3, warp_strength=0.12
+    ranged_attack / soul_ribbon     arc_height=-30, flow_speed=3.36, flow_frequency=7.2, flow_strength=0.36,
+                                   warp_speed=-1.40, warp_frequency=6, twirl_frequency=5, warp_strength=0.05
+    magic_attack / soul_ribbon      arc_height=78, flow_speed=2.16, flow_frequency=6.9, flow_strength=0.528,
+                                   warp_speed=-0.80, warp_frequency=5, twirl_frequency=4, warp_strength=0.18
+    heal_action / soul_ribbon       arc_height=44, flow_speed=1.80, flow_frequency=5.2, flow_strength=0.36,
+                                   warp_speed=-0.55, warp_frequency=4, twirl_frequency=3, warp_strength=0.08
+    defense_action / soul_ribbon    arc_height=-38, flow_speed=1.65, flow_frequency=4.8, flow_strength=0.32,
+                                   warp_speed=-0.45, warp_frequency=3.5, twirl_frequency=2.5, warp_strength=0.07
+    light_reflect / soul_ribbon     arc_height=-60, flow_speed=3.24, flow_frequency=9.6, flow_strength=0.36,
+                                   warp_speed=-1.50, warp_frequency=8, twirl_frequency=8, warp_strength=0.06
+    wood_pierce / wood_thorns       beam_height=70, arc_height=0
+    dark_repeat / dark_slash        beam_height=144, arc_height=0
+    water_spread / water_flow       beam_height=112, pixel_size=2, arc_height=0, end_padding=0,
+                                   flow_speed=2.04, flow_frequency=5.1, flow_strength=0.55,
+                                   warp_speed=-0.80, warp_frequency=4, twirl_frequency=3, warp_strength=0.14
+    fire_burn / 独立程序火焰        duration=1.8, beam_height=160, pixel_size=2,
+                                   flow_speed=1.6, flow_frequency=5.0, warp_strength=0.10
+                                   profile.mask_kind 为 soul_ribbon，但火灼烧不走通用弹道绘制。
+    其余未匹配 profile ID           soul_ribbon, arc_height=24
+
+4.2 木穿刺原画
+- 配置 wood_pierce → wood_thorns。每次选 0…2 中的一个图集角度行，Sprite2D 的 hframes=16 / vframes=3。源锚依角度是 (78,342)、(53,342)、(71,342)。根位置为 points[0]，沿首末方向旋转 delta.angle() + PI×0.5。原画两段卡体 y=114…250 和 274…410，各 136 px，中心距 160 / 间隙 24。默认 beam_height=70 是横向比例基准，图集仍是 160 px 宽。用 card_height/136 取得实际卡比例。
+- shaders/battle_wood_card_spacing.gdshader 以源 y=250 与 274 为两条边界，仅重映射两段卡体之间的空隙，卡体段和图框首尾保留原比例。nearest 采样，源 y 限在 0.5…449.5，避免读错图集格。完整 Sprite 固定在两卡锚点之间并切帧，原图穿过卡牌、上缘露出和残影由帧本身表达。
+
+    var card_scale := card_height / WOOD_CARD_HEIGHT
+    var row_distance := maxf(delta.length(), card_height)
+    var extra_gap := row_distance - WOOD_ROW_DISTANCE * card_scale
+    var canvas_height := WOOD_CELL_SIZE.y * card_scale + extra_gap
+    sprite.scale = Vector2(width / WOOD_REFERENCE_WIDTH * card_scale, canvas_height / WOOD_CELL_SIZE.y)
+    # shader: row_gap = row_distance - card_height
+    var hit := elapsed >= impact_delay
+    var frame_progress := (
+        Timing.WOOD_IMPACT_FRAME + (elapsed - impact_delay) / Timing.WOOD_FRAME_SECONDS
+        if hit else elapsed / maxf(impact_delay, 0.001) * Timing.WOOD_IMPACT_FRAME
+    )
+    sprite.frame = _strike_index * Timing.WOOD_FRAME_COUNT + clampi(floori(frame_progress), 0, Timing.WOOD_FRAME_COUNT - 1)
+
+手绘木按原 GIF 每帧 50 ms 运行。F0、F1 播完后在 100 ms 进入 F2 并结算，F2…F15 依序播放，全程 800 ms。控制器与画面复用 BattleProjectileTiming 的木原画常量。暗保留三种速度曲线，默认三种命中延迟依前快、中峰、后快约为 292.2、343.2、402.1 ms。以上均为 1× 战斗时间。
+
+4.3 暗斩击原画
+- 配置 dark_repeat → dark_slash。hframes=4 / vframes=3，以 posmod(sequence_index, 3) 选行。各行原图白闪锚点 (104,100)、(105,75)、(104,125)，按 144/224 等比显示（默认显示宽度 144 px），旋转在 −PI…PI 之间独立随机。根节点放在 points[-1]，命中前隐藏。一个真实事件依次显示一次白闪、紫色斩痕和淡出余痕。暗使用图集原色和节点 Alpha，没有独立暗斩 .gdshader 或 .tscn。
+
+    var phase := clampf((progress - 1.0) / maxf(terminal_progress - 1.0, 0.001), 0.0, 1.0)
+    sprite.visible = progress >= 1.0 and phase < 1.0
+    sprite.frame = _strike_index * 4 + mini(floori(phase * 8.0), 3)
+    sprite.modulate.a = 1.0 - smoothstep(0.5, 1.0, phase)
+
+暗图集的运行时节奏取决于命中后的归一化进度。phase 到 3/8 时已切至本行最后一格，后半段衰减至隐藏，不能把参考 GIF 的 50 ms/帧直接套到游戏暗斩。
+
+4.4 现有美术对齐基线
+- 火灼烧。scripts/battle/battle_fire_visual.gd 的 play_event()/sync_targets()/update_visual() 与 shaders/battle_pixel_fire.gdshader。前后两层从同一团火焰场计算，背焰完整，前层仅绕卡左右及底边伸入。1× 默认高 160 px、2 px 格，侧留 16 px、横向画布 2×、向卡内深度 14 px + 焰尖 14 px，前景 Alpha 0.60。用四级固定色 #6D4239 / #A75F49 / #D49C6B / #ECD0A0，0.12 s 出现，0.28 s 每跳/终结增强，终结峰值两倍。真火伤使用通用受击，火治疗/护甲跳使用火层自带 0.12 s 瞬白。可看 docs/previews/element_revision_20261015/fire-contact.png 和 docs/previews/element_revision_20261015/fire-card.png。
+- 水扩散。默认程序水 water_flow 在 shaders/battle_energy_beam.gdshader，波心按到达时间前进，两端后拖上限 0.60×波面宽，初始深度 0.48×波面宽，前留白 0.04×波面宽。保留三层蓝/白实色区，后层固定 Alpha 0.42，前缘与主体保持不透明，可看 docs/previews/element_revision_20261015/water-tail.png。可选原画水 water_shockwave 使用 assets/effects/hand_drawn/source/water_shockwave.gif 生成的 assets/effects/hand_drawn/water_shockwave.png（24 列、每帧透明 128×128、40 ms）。飞行小水球采原图 Rect2(35,58,12,12)，直径默认 12 px。water_contact_point() 把终点改成迎面目标矩形的边缘，可沿飞行方向用 water_contact_offset 调整，水球中心停在接触点后半径处，命中显示墙面 X=68、从 F4 开始的原画水花。shaders/battle_water_shockwave.gdshader 只按 tail_length 清除中央入射水柱（源 y∈[58,70) 且 x<wall_x−tail_length），保留两侧碎滴。
+- 受击与阵亡相关文件。通用闪白/震动使用第三节列出的 SquadView、BattleCardFlash 和 BattleDamageNumber。阵亡另由 Main 的退场处理调用 SquadView.play_death_dissolve()，用 shaders/card_death_dissolve.gdshader 做主体约 0.50 s、蓝边约 0.56 s 的侵蚀。阵亡表现有独立入口和材质。
+
+五、调试、复现与截图
+
+- 攻击特效调试器。scenes/tools/AttackEffectLab.tscn + scripts/tools/attack_effect_lab.gd。主界面设置的开发者工具或局内 Esc 中选「攻击特效调试器」，菜单归 scripts/ui/developer_tool_catalog.gd，打开由 scripts/ui/game_display.gd 的 open_attack_effect_lab() 和 Main 的入口转发。选「木·穿刺」／「暗·连击」并点击「应用朋友原画样板」，即可复用正式渲染器和实卡。木预览两卡中心距 186 px。暗为 2×卡面与外观同比放大，三次独立预览样片相邻起始时间差 0.20 s。循环留 0.16 s。选原画水可冻结命中（Tween.pause() + custom_step(logical_impact_delay + 0.0001)）。草稿可预览、导入、导出，用「保存并应用」才持久化正式配置。
+- 战斗实验室。scenes/tools/BattleLab.tscn + scripts/tools/battle_lab.gd，加载 scripts/tools/battle_lab_scenario.gd、scripts/tools/battle_lab_effect_library.gd 支持配置测试阵容。用真实控制器可复现选目标、跨排木投影、暗追加、血甲和倍速。实验室与正式场景共用弹道、火焰和配置脚本，具体场景操作见 docs/BATTLE_LAB_GUIDE.md。
+- 同工作区还可打开 scenes/tools/GalleryCombatPreview.tscn。scripts/tools/gallery_combat_preview.gd、scripts/tools/gallery_combat_effect.gd、shaders/gallery_fireball.gdshader 用真实卡牌提供螺旋火球／分叉电弧的独立展示和帧滑杆，未接入正式木暗结算。核对正式木暗以攻击特效调试器和实际 BattleController 路径为准。
+- 现有木暗截图。docs/previews/wood_reference_20261016/wood-two-cards.png、docs/previews/wood_dark_20261015/dark_repeat-lab.png。它们是游戏画面，第一节的两份拼图则对应完整源 GIF。
+
+在项目根目录运行，Godot 依赖和导入环境复用项目现有设置
+    python3 tools/run_godot.py --check-errors -- res://scenes/tools/AttackEffectLab.tscn
+    python3 tools/run_godot.py --check-errors -- res://scenes/tools/BattleLab.tscn
+    python3 tools/run_godot.py --check-errors -- --script res://tests/wood_reference_fidelity_test.gd
+    python3 tools/run_godot.py --check-errors -- --script res://tests/wood_dark_samples_test.gd -- --record-samples
+    python3 tools/run_godot.py --check-errors -- --script res://tests/element_visual_revision_test.gd -- --record-water
+    python3 tools/run_godot.py --check-errors -- --script res://tests/water_shockwave_test.gd
+    python3 tools/run_godot.py --check-errors -- --script res://tests/battle_hit_crt_test.gd -- --capture
+    python3 tools/run_godot.py --check-errors -- --script res://tests/card_flash_direction_test.gd
+    python3 tools/run_godot.py --check-errors -- --script res://tests/attack_effect_transfer_test.gd -- --capture
+    python3 tools/run_godot.py --check-errors -- --headless --script res://tests/attack_effect_lab_test.gd
+
+验证脚本覆盖范围
+    tests/wood_reference_fidelity_test.gd    透明 SubViewport 像素读回、原排距、扩大排间距、F2 起 50 ms 及全帧节奏。
+    tests/wood_dark_samples_test.gd          正式三木、三暗/五暗，随机外观、命中一次、暂停/3×、图集释放和 JSON 往返。
+    tests/stage_8_element_layered_resolution_test.gd
+                                           控制器命中时序、确定性、木中心投影、水暗光木目标和元素分层。
+    tests/element_visual_revision_test.gd  火焰接触卡边和共享火团、程序水的离散颜色/尾缘。
+    tests/water_shockwave_test.gd           原画水球、边界命中，以及配置和完整原画。
+    tests/battle_hit_crt_test.gd            实际受击闪白、横抖、CRT 显示与输入。
+    tests/card_flash_direction_test.gd     投影检视中卡面闪光方向的额外像素验证。
+    tests/attack_effect_lab_test.gd         配置默认、草稿改动与画面参数、保存和重载。
+    tests/attack_effect_transfer_test.gd    v3 配置导入导出及截图路径。
+    tests/paused_battle_overlap_test.gd    暂停时显示/输入叠层回归。
+    tests/test_battle_lab_preview.gd        实验室独立预览冒烟验证。
+
+带图像读回的脚本在窗口模式下运行。木原图读回写 /private/tmp/project-card-wood-original-angle-*.png，木暗录帧写 /private/tmp/project-card-wood-dark-motion/，实际战斗截图写 /private/tmp/project-card-shop-presentation-wood-dark-real-*.png。水火测试写 /private/tmp/project-card-element-revision-*.png，受击 CRT 写 /private/tmp/project-card-hit-crt-*.png，配置传输写 /private/tmp/project-card-attack-transfer-preview.png 和 /private/tmp/project-card-attack-transfer-dialog.png。以上为现有测试的默认 macOS 临时输出位置。
+
+本次实跑
+    木原画像素保真与时序 14 项通过。
+    木暗实战、调试器与录帧 119 项通过。加载 scenes/Main.tscn 时，若干卡牌资源 UID 按文本路径回退，测试仍正常完成。

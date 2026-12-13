@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_frost_warrior"
+display_name = "霜骨战士"
+pack_id = &"styx_tomb"
+rarity = 0
+content_effect = &"styx_frost_warrior"
+action_type = 0
+base_value = 1
+cooldown_seconds = 4
+max_health = 1
+armor = 2
+runes = Array[int]([0, 1, 2])
+race_type = 5
+effect_text = "本局每召唤1名其他霜骨战士，本卡数值和护甲各+1。"

@@ -24,9 +24,9 @@ func _build_collection_cards(entering_card: CardData = null, entry_global_positi
 	super._build_collection_cards(entering_card, entry_global_position, reuse_unchanged)
 	_measure("收藏刷新", began)
 
-func settle_current_battle(refresh_collection: bool = true) -> Dictionary:
+func settle_current_battle(refresh_collection: bool = true, advance_maze: bool = true) -> Dictionary:
 	var began := Time.get_ticks_usec()
-	var result := super.settle_current_battle(refresh_collection)
+	var result := super.settle_current_battle(refresh_collection, advance_maze)
 	_measure("结算事务", began)
 	return result
 
@@ -35,8 +35,8 @@ func _refresh_resource_preparation_trays() -> void:
 	super._refresh_resource_preparation_trays()
 	_measure("资源显示刷新", began)
 
-func save_run_to_path(path: String) -> Error:
+func save_run_to_path(path: String, commit_discoveries: bool = false) -> Error:
 	var began := Time.get_ticks_usec()
-	var result := super.save_run_to_path(path)
+	var result := super.save_run_to_path(path, commit_discoveries)
 	_measure("存档", began)
 	return result

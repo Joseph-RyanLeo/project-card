@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+[ext_resource type="Texture2D" path="res://assets/card_art/spirit_stained_forest/vine_caller.png" id="2_art"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"forest_vine_caller"
+display_name = "藤腔鸣者"
+pack_id = &"spirit_stained_forest"
+content_effect = &"forest_vine_caller"
+action_type = 2
+base_value = 4
+cooldown_seconds = 4.0
+max_health = 6
+armor = 6
+runes = Array[int]([0, 1, 2])
+race_type = 8
+rarity = 2
+art_texture = ExtResource("2_art")
+inspection_art_layer_names = PackedStringArray()
+art_offset = Vector2i(-1, 20)
+art_finish_offsets = Dictionary[StringName, Vector2i]({
+&"overframe": Vector2i(4, 15)
+})
+effect_text = "回响：对目标同排左右相邻单位各投掷1d6，造成相应的魔法伤害。"

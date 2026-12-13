@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_figurine"
+display_name = "陪葬陶俑"
+pack_id = &"styx_tomb"
+rarity = 1
+content_effect = &"styx_figurine"
+action_type = 2
+base_value = 4
+cooldown_seconds = 6
+max_health = 1
+armor = 4
+runes = Array[int]([0, 1, 2])
+race_type = 3
+effect_text = "遗愿：随机使1名可充能的友方亡灵完全充能并立即行动。"

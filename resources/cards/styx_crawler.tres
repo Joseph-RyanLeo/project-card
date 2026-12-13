@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_crawler"
+display_name = "腐肉爬行者"
+pack_id = &"styx_tomb"
+rarity = 1
+content_effect = &"styx_crawler"
+action_type = 1
+base_value = 2
+cooldown_seconds = 6
+max_health = 15
+armor = 0
+runes = Array[int]([0, 1, 2])
+race_type = 5
+effect_text = "被近战攻击命中后，若本卡存活，对攻击者造成1d5魔法伤害。"

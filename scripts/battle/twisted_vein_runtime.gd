@@ -37,9 +37,11 @@ func active(state: BattleSquadState, key: StringName, equipment: bool = false, a
 	if state == null or state.squad_data == null or state.is_banished or state.has_effective_shadow() or state.has_runtime_keyword(&"silenced"):
 		return false
 	if not allow_dead and (not state.alive or state.current_health <= 0.0): return false
-	var item: OwnedCard = state.squad_data.get_equipped_item()
-	var card: CardData = item.card_data if equipment and item != null else (null if equipment else state.get_effect_source())
-	return card != null and card.is_available and card.content_effect == key
+	if not equipment:
+		var source := state.get_effect_source()
+		return source != null and source.is_available and source.content_effect == key and not state.card_effects_suppressed()
+	var item := state.squad_data.get_equipped_item()
+	return item != null and item.card_data.is_available and item.card_data.content_effect == key
 
 func try_ember_empty_bottle(state: BattleSquadState) -> bool:
 	const EFFECT := &"ember_empty_bottle"
@@ -261,7 +263,7 @@ func summon_from_bell(source: BattleSquadState) -> void:
 func spawn_random_resource(shard_only: bool, side: int = -1) -> void:
 	var pool: Array[CardData] = []
 	for card: CardData in controller._reward_card_catalog:
-		if card.card_type != CardData.CardType.RESOURCE or not card.is_available: continue
+		if card.card_type != CardData.CardType.RESOURCE or not card.is_available or card.pack_id == &"styx_tomb": continue
 		if shard_only:
 			if card.id in [&"fire_element_shard", &"water_element_shard", &"wood_element_shard", &"light_element_shard", &"dark_element_shard"]: pool.append(card)
 		elif card.resource_type == CardData.ResourceType.MINERAL: pool.append(card)

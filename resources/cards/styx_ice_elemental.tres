@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_ice_elemental"
+display_name = "冰寒元素"
+pack_id = &"styx_tomb"
+rarity = 1
+content_effect = &"styx_ice_elemental"
+action_type = 1
+base_value = 3
+cooldown_seconds = 4
+max_health = 2
+armor = 5
+runes = Array[int]([0, 1, 2])
+race_type = 4
+effect_text = "本卡实际造成生命伤害时，目标本场最大生命减少等量。降至0时阵亡。"

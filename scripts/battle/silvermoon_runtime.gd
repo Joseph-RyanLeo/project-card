@@ -37,11 +37,7 @@ func initialize_state(state: BattleSquadState) -> void:
 		state.apply_sleep(&"silvermoon_entry", controller.elapsed_seconds + 10.0)
 
 func active(state: BattleSquadState, key: StringName, equipment: bool = false, allow_dead: bool = false) -> bool:
-	if state == null or state.is_banished or state.has_effective_shadow() or state.has_runtime_keyword(&"silenced"): return false
-	if not allow_dead and (not state.alive or state.current_health <= 0.0): return false
-	var item: OwnedCard = state.squad_data.get_equipped_item()
-	var card: CardData = item.card_data if equipment and item != null else (null if equipment else state.get_effect_source())
-	return card != null and card.is_available and card.content_effect == key
+	return controller.twisted_vein.active(state, key, equipment, allow_dead)
 
 func eligible(side: int) -> Array[BattleSquadState]:
 	return controller.get_primary_target_candidates(side).filter(func(s: BattleSquadState) -> bool: return not s.has_effective_shadow())
@@ -58,6 +54,7 @@ func set_aura(state: BattleSquadState, stat: int, amount: float, key: StringName
 		if modifier.effect_id == key and modifier.stat == stat:
 			if not is_equal_approx(modifier.value, amount):
 				modifier.value = amount
+				if stat == BattleModifier.Stat.MAX_HEALTH and controller.styx != null: controller.styx.check_health_gain(state)
 				state.refresh_cooldown_after_modifier_change()
 			return
 	if not is_zero_approx(amount):
@@ -69,23 +66,26 @@ func sync_auras() -> void:
 	syncing = true
 	var states: Array[BattleSquadState] = controller.get_all_states()
 	for state: BattleSquadState in states:
-		var balanced := active(state, &"il_ancient_speaker") or active(state, &"twilight_knight") or active(state, &"twilight_guard") or active(state, &"twilight_elemental") or active(state, &"starmoon_leopard")
+		# 仅本次同步复用效果；行动类型、耀眼和冷却刷新均不改变这些生效条件。
+		var source := state.get_effect_source()
+		var key: StringName = source.content_effect if source != null and active(state, source.content_effect) else &""
+		var balanced := key in [&"il_ancient_speaker", &"twilight_knight", &"twilight_guard", &"twilight_elemental", &"starmoon_leopard"]
+		var back: bool = controller.is_back_row(state.row_key)
 		if balanced:
-			var key := state.get_effect_source().content_effect
-			var back: bool = controller.is_back_row(state.row_key)
 			var front_type := CardData.ActionType.DEFENSE if key in [&"il_ancient_speaker", &"twilight_guard"] else (CardData.ActionType.MAGIC if key == &"twilight_elemental" else CardData.ActionType.MELEE)
 			var back_type := CardData.ActionType.HEAL if key == &"twilight_guard" else CardData.ActionType.MAGIC
 			state.set_runtime_action_type(back_type if back else front_type)
 		else:
-			if state.get_effect_source().pack_id == &"silvermoon_chapter": state.clear_runtime_action_type()
-		var guard_front: bool = active(state, &"twilight_guard") and not controller.is_back_row(state.row_key)
+			if source != null and source.pack_id == &"silvermoon_chapter": state.clear_runtime_action_type()
+		var guard_front: bool = key == &"twilight_guard" and not back
 		if guard_front: state.grant_runtime_keyword(&"dazzling", -17002)
 		else: state.revoke_runtime_keyword(&"dazzling", -17002)
-		set_aura(state, BattleModifier.Stat.ZEAL, 10 if active(state, &"twilight_elemental") and not controller.is_back_row(state.row_key) and controller.elapsed_seconds < ELEMENT_OPENING_SECONDS else 0, &"silvermoon_element_zeal")
-		set_aura(state, BattleModifier.Stat.ZEAL, 4 if active(state, &"starmoon_leopard") and not controller.is_back_row(state.row_key) else 0, &"silvermoon_leopard_zeal")
-		set_aura(state, BattleModifier.Stat.ACTION_VALUE, 1 if active(state, &"starmoon_leopard") and controller.is_back_row(state.row_key) else 0, &"silvermoon_leopard_value")
-		set_aura(state, BattleModifier.Stat.ACTION_VALUE, 1 if active(state, &"sunmoon_amulet", true) and not controller.is_back_row(state.row_key) else 0, &"silvermoon_amulet_value")
-		set_aura(state, BattleModifier.Stat.ZEAL, 2 if active(state, &"sunmoon_amulet", true) and controller.is_back_row(state.row_key) else 0, &"silvermoon_amulet_zeal")
+		set_aura(state, BattleModifier.Stat.ZEAL, 10 if key == &"twilight_elemental" and not back and controller.elapsed_seconds < ELEMENT_OPENING_SECONDS else 0, &"silvermoon_element_zeal")
+		set_aura(state, BattleModifier.Stat.ZEAL, 4 if key == &"starmoon_leopard" and not back else 0, &"silvermoon_leopard_zeal")
+		set_aura(state, BattleModifier.Stat.ACTION_VALUE, 1 if key == &"starmoon_leopard" and back else 0, &"silvermoon_leopard_value")
+		var amulet := active(state, &"sunmoon_amulet", true)
+		set_aura(state, BattleModifier.Stat.ACTION_VALUE, 1 if amulet and not back else 0, &"silvermoon_amulet_value")
+		set_aura(state, BattleModifier.Stat.ZEAL, 2 if amulet and back else 0, &"silvermoon_amulet_zeal")
 	syncing = false
 
 func execute_trigger(state: BattleSquadState, key: StringName, _trigger: int, equipment: bool, context: Dictionary) -> bool:
@@ -462,7 +462,8 @@ func process_due() -> void:
 			healing_event.source_owned_card_instance_id = StringName(banishments[state].spell_id)
 			banishments.erase(state)
 			state.is_banished = false
-			state.apply_healing_exact(float(state.get_max_health()) * 0.3, null, healing_event)
+			if not healing_event.source_owned_card_instance_id.is_empty():
+				state.apply_healing_exact(float(state.get_max_health()) * 0.3, null, healing_event)
 			if controller.gilded != null: controller.gilded.on_movement(state.side)
 			controller.effect_runtime.recheck_continuous_conditions()
 	sync_auras()

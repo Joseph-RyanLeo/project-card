@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_summoner"
+display_name = "唤灵魔"
+pack_id = &"styx_tomb"
+rarity = 2
+content_effect = &"styx_summoner"
+action_type = 2
+base_value = 0
+cooldown_seconds = 2
+max_health = 2
+armor = 10
+runes = Array[int]([0, 1, 2])
+race_type = 6
+effect_text = "回响：吞噬1个骸骨堆，随机召唤1名亡灵。"

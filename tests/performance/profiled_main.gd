@@ -7,9 +7,9 @@ var diagnostic_stage := "startup"
 func diagnostic_record(tag: String, began: int) -> void:
 	diagnostic_samples.append({"stage": diagnostic_stage, "tag": tag, "ms": (Time.get_ticks_usec() - began) / 1000.0, "frame": Engine.get_process_frames()})
 
-func _build_card_definition_registry() -> Dictionary:
+func _build_card_definition_registry(prefer_project_definitions: bool = false) -> Dictionary:
 	var began := Time.get_ticks_usec()
-	var result = super._build_card_definition_registry()
+	var result = super._build_card_definition_registry(prefer_project_definitions)
 	diagnostic_record("_build_card_definition_registry", began)
 	return result
 
@@ -43,10 +43,11 @@ func _build_collection_cards(
 func _create_page_turn_snapshot(
 	page_side: int,
 	page_index: int,
-	physical_page_count: int
+	physical_page_count: int,
+	mode: BookPage
 ) -> Control:
 	var began := Time.get_ticks_usec()
-	var result = super._create_page_turn_snapshot(page_side, page_index, physical_page_count)
+	var result = super._create_page_turn_snapshot(page_side, page_index, physical_page_count, mode)
 	diagnostic_record("_create_page_turn_snapshot", began)
 	return result
 
@@ -59,6 +60,8 @@ func _create_collection_card_slot(
 	var began := Time.get_ticks_usec()
 	var result = super._create_collection_card_slot(card_data, is_deployed_ghost, interactive, owned_card)
 	diagnostic_record("_create_collection_card_slot", began)
+	result.tree_entered.connect(func(): result.set_meta("diagnostic_tree_entered", Time.get_ticks_usec()))
+	result.ready.connect(func(): diagnostic_record("_collection_slot_tree_ready", int(result.get_meta("diagnostic_tree_entered"))))
 	return result
 
 func get_filtered_collection_cards() -> Array[CardData]:
@@ -67,15 +70,38 @@ func get_filtered_collection_cards() -> Array[CardData]:
 	diagnostic_record("get_filtered_collection_cards", began)
 	return result
 
+func _get_owned_card_for_collection_index(filtered_cards: Array[CardData], filtered_index: int) -> OwnedCard:
+	var began := Time.get_ticks_usec()
+	var result := super._get_owned_card_for_collection_index(filtered_cards, filtered_index)
+	diagnostic_record("_get_owned_card_for_collection_index", began)
+	return result
+
+func _is_owned_card_deployed(owned_card: OwnedCard) -> bool:
+	var began := Time.get_ticks_usec()
+	var result := super._is_owned_card_deployed(owned_card)
+	diagnostic_record("_is_owned_card_deployed", began)
+	return result
+
 func _refresh_resource_preparation_trays() -> void:
 	var began := Time.get_ticks_usec()
 	super._refresh_resource_preparation_trays()
 	diagnostic_record("_refresh_resource_preparation_trays", began)
 
-func _toggle_ordinary_shop() -> void:
+func _toggle_ordinary_shop(discard_confirmed: bool = false) -> void:
 	var began := Time.get_ticks_usec()
-	super._toggle_ordinary_shop()
+	super._toggle_ordinary_shop(discard_confirmed)
 	diagnostic_record("_toggle_ordinary_shop", began)
+
+func _generate_ordinary_shop(is_refresh: bool, refresh_panel_on_success: bool = true) -> bool:
+	var began := Time.get_ticks_usec()
+	var result := super._generate_ordinary_shop(is_refresh, refresh_panel_on_success)
+	diagnostic_record("_generate_ordinary_shop", began)
+	return result
+
+func _commit_click_carry(pointer_global_position: Vector2) -> void:
+	var began := Time.get_ticks_usec()
+	super._commit_click_carry(pointer_global_position)
+	diagnostic_record("_commit_click_carry", began)
 
 func _refresh_ordinary_shop_panel() -> void:
 	var began := Time.get_ticks_usec()
@@ -156,9 +182,9 @@ func _show_battle_result(result: BattleController.Result) -> void:
 	super._show_battle_result(result)
 	diagnostic_record("_show_battle_result", began)
 
-func _restore_battle_result_layout() -> void:
+func _restore_battle_result_layout(restore_preparation_state: bool = true) -> void:
 	var began := Time.get_ticks_usec()
-	super._restore_battle_result_layout()
+	super._restore_battle_result_layout(restore_preparation_state)
 	diagnostic_record("_restore_battle_result_layout", began)
 
 func _restore_battle_snapshot(restore_collection_state: bool = true) -> void:
@@ -166,15 +192,15 @@ func _restore_battle_snapshot(restore_collection_state: bool = true) -> void:
 	super._restore_battle_snapshot(restore_collection_state)
 	diagnostic_record("_restore_battle_snapshot", began)
 
-func settle_current_battle() -> Dictionary:
+func settle_current_battle(refresh_collection: bool = true, advance_maze: bool = true) -> Dictionary:
 	var began := Time.get_ticks_usec()
-	var result = super.settle_current_battle()
+	var result = super.settle_current_battle(refresh_collection, advance_maze)
 	diagnostic_record("settle_current_battle", began)
 	return result
 
-func save_run_to_path(path: String) -> Error:
+func save_run_to_path(path: String, commit_discoveries: bool = false) -> Error:
 	var began := Time.get_ticks_usec()
-	var result = super.save_run_to_path(path)
+	var result = super.save_run_to_path(path, commit_discoveries)
 	diagnostic_record("save_run_to_path", began)
 	return result
 
@@ -200,7 +226,7 @@ func _build_scene_structure() -> void:
 		row._ready()
 		diagnostic_rows.append(row)
 
-func _restore_row_from_snapshot(row: BattlefieldRow, snapshot_value: Variant) -> void:
+func _restore_row_from_snapshot(row: BattlefieldRow, snapshot_value: Variant, retain_removed_members: bool = false) -> void:
 	var began := Time.get_ticks_usec()
-	super._restore_row_from_snapshot(row, snapshot_value)
+	super._restore_row_from_snapshot(row, snapshot_value, retain_removed_members)
 	diagnostic_record("_restore_row_from_snapshot", began)

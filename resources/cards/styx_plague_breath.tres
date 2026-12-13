@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_plague_breath"
+display_name = "疫病吐息"
+pack_id = &"styx_tomb"
+rarity = 0
+content_effect = &"styx_plague_breath"
+card_type = 2
+spell_type = 4
+spell_trigger_kind = 2
+effect_text = "本场首次召唤友方亡灵时，对当前生命最高的敌方随从造成5点魔法伤害，并尝试施加1种疫病。"

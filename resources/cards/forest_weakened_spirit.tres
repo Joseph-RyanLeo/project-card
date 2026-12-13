@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+[ext_resource type="Texture2D" path="res://assets/card_art/spirit_stained_forest/weakened_spirit.png" id="2_art"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"forest_weakened_spirit"
+display_name = "衰弱虚灵"
+pack_id = &"spirit_stained_forest"
+content_effect = &"forest_weakened_spirit"
+base_value = 5
+cooldown_seconds = 4.0
+max_health = 6
+runes = Array[int]([0, 1, 2])
+race_type = 10
+rarity = 1
+art_texture = ExtResource("2_art")
+inspection_art_layer_names = PackedStringArray()
+art_offset = Vector2i(6, 32)
+art_finish_offsets = Dictionary[StringName, Vector2i]({
+&"overframe": Vector2i(3, 25)
+})
+effect_text = "回响：目标本场攻击力-1。可叠加。"

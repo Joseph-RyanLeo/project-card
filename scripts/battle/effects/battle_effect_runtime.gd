@@ -186,17 +186,24 @@ func recheck_continuous_conditions(parent: BattleRuntimeEvent = null) -> BattleR
 	var instances := active_instances.duplicate()
 	for instance_value: Variant in instances:
 		var instance := instance_value as BattleEffectInstance
-		if not instance.active or not (
+		if not instance.active:
+			continue
+		var source_suppressed := instance.definition.trigger == BattleEffectDefinition.Trigger.CONTINUOUS and not _card_source_active(instance.source)
+		if not source_suppressed and not (
 			instance.definition.end_conditions.has(BattleEffectDefinition.EndCondition.CONDITION_INVALID)
 			or instance.definition.end_conditions.has(BattleEffectDefinition.EndCondition.NEIGHBOR_INVALID)
 			or instance.definition.end_conditions.has(BattleEffectDefinition.EndCondition.EQUIPMENT_UNEQUIPPED)
 		):
 			continue
 		var event := BattleRuntimeEvent.new()
+		event.logical_time_us = _current_time_us()
 		event.definition = instance.definition
 		event.effect_instance = instance
 		event.source = instance.source
 		event.target = instance.target
+		if source_suppressed:
+			_end_instance(instance, BattleEffectInstance.EndReason.CONDITION_INVALID, event, "随从卡效果失效")
+			continue
 		if not _all_conditions_pass(instance.definition, instance.source, instance.target, event):
 			var invalid_condition := BattleEffectDefinition.EndCondition.CONDITION_INVALID
 			if instance.definition.end_conditions.has(BattleEffectDefinition.EndCondition.NEIGHBOR_INVALID):
@@ -241,7 +248,7 @@ func _capture_continuous_inputs() -> Array:
 			state.has_effective_shadow(), state.has_runtime_keyword(&"silenced"), state.runtime_race_sources.duplicate(),
 			squad.get_card_count() if squad != null else 0,
 			squad.get_equipped_item() if squad != null else null,
-			state.has_unmasked_active_injury(),
+			state.has_unmasked_active_injury(), state.card_effects_suppressed(),
 		])
 		if reads_health: inputs.append(state.current_health)
 		if reads_armor: inputs.append(state.current_armor)
@@ -373,7 +380,7 @@ func available_rush_groups(side: int) -> Array[Dictionary]:
 
 func _handle_select_targets(event: BattleRuntimeEvent) -> void:
 	var definition := event.definition
-	if definition == null or event.source == null:
+	if definition == null or event.source == null or not _card_source_active(event.source):
 		return
 	# 累计阈值事件会在每次生命损失时发出；未达到阈值只是“尚未触发”，
 	# 不能提前消耗每场次数。计时法术等一次性机会仍沿用先扣额度的规则。
@@ -1089,6 +1096,8 @@ func _all_conditions_pass(
 	target: BattleSquadState,
 	event: BattleRuntimeEvent
 ) -> bool:
+	if not _card_source_active(source):
+		return false
 	for condition: int in definition.conditions:
 		var passed := _condition_passes(condition, definition, source, target, event)
 		_trace(
@@ -1103,6 +1112,14 @@ func _all_conditions_pass(
 		if not passed:
 			return false
 	return true
+
+
+func _card_source_active(source: BattleEffectOwnerRef) -> bool:
+	return (
+		source.owner_kind != BattleEffectDefinition.OwnerKind.MINION_CARD_INSTANCE
+		or source.state == null
+		or (source.state.get_effect_source() == source.card_data and not source.state.card_effects_suppressed())
+	)
 
 
 func _condition_passes(
@@ -1353,6 +1370,7 @@ func _get_neighbor_extra_execution_bindings(
 			and binding.source.state != null
 			and binding.source.state.side == source.state.side
 			and binding.source.is_alive()
+			and _card_source_active(binding.source)
 		):
 			var tags_all: Array = binding.definition.modifier.filter.get("tags_all", []) as Array
 			if tags_all.all(func(tag: Variant) -> bool: return definition.tags.has(StringName(tag))):

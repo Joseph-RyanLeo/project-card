@@ -208,7 +208,27 @@ static func get_wound_static_modifier(wound_id: StringName, stat: StringName) ->
 	return int(modifiers.get(stat, 0))
 
 
+# 仅战斗内由对应卡生成，不投放到普通纹章或伤势池。
+const STYX_EFFECTS := {
+	&"凋零之源": "护甲+10。主行动累计命中同一目标3次则消灭它。每消灭一名敌人，本场数值+1。",
+	&"禁制之源": "护甲+10。回响命中时，遮蔽主目标的卡牌效果4秒。",
+	&"报业之源": "护甲+10。对曾伤害自己的敌人造成双倍伤害。",
+	&"混乱之源": "护甲+10。回响命中时，主目标下一次行动随机选择敌我随从。",
+	&"放逐之源": "护甲+10。回响命中时，随机放逐一名非首领敌人5秒。",
+	&"凋零烙印": "耀眼。回响时自身受到5点伤害，热诚+10。",
+	&"禁制烙印": "耀眼。遮蔽本体卡牌效果。突击时生命翻倍。",
+	&"报业烙印": "耀眼。造成和受到的伤害翻倍。",
+	&"混乱烙印": "耀眼。受击优先级−5，行动随机选择敌我随从。",
+	&"放逐烙印": "耀眼。突击时放逐相邻非首领随从30秒，自身数值翻倍。",
+	&"识咒": "数值+2，热诚+4。可与双方随从互选为行动主目标。",
+	&"鲜血疫病": "每2秒受到3点穿甲伤害，并对随机敌人造成1点魔法伤害。造物免疫。",
+	&"冰寒疫病": "每2秒热诚−1，护甲+1。",
+	&"朽坏疫病": "生命上限为1，无法获得护甲。遗愿掷1d10，结果大于5则复归。",
+}
+
+
 static func get_tooltip(emblem_id: StringName) -> String:
+	if STYX_EFFECTS.has(emblem_id): return String(emblem_id) + "\n" + STYX_EFFECTS[emblem_id]
 	var display_name := ""
 	for definition: Dictionary in DEFINITIONS:
 		if definition.get("id", &"") == emblem_id:
@@ -223,6 +243,7 @@ static func get_tooltip(emblem_id: StringName) -> String:
 
 
 static func get_wound_tooltip(wound_id: StringName) -> String:
+	if STYX_EFFECTS.has(wound_id): return String(wound_id) + "\n" + STYX_EFFECTS[wound_id]
 	var display_name := String(StatusIndicatorStyleScript.ALIASES.get(wound_id, String(wound_id)))
 	var entry := _find_catalog_entry(display_name, "伤势")
 	if entry.is_empty():

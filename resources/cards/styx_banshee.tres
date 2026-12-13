@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_banshee"
+display_name = "尖啸怨灵"
+pack_id = &"styx_tomb"
+rarity = 0
+content_effect = &"styx_banshee"
+action_type = 2
+base_value = 5
+cooldown_seconds = 5
+max_health = 3
+armor = 0
+runes = Array[int]([0, 1, 2])
+race_type = 5
+effect_text = "遗愿：对敌我双方所有非亡灵随从各造成1点魔法伤害。"

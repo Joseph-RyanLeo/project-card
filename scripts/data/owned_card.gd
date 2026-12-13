@@ -48,6 +48,10 @@ func get_battlefield_card() -> CardData:
 	return _battlefield_card if _battlefield_card != null else card_data
 
 
+func assign_distinct_battlefield_card() -> void:
+	_battlefield_card = card_data.duplicate() as CardData
+
+
 @export var instance_id: StringName = &"" # 本局内稳定且唯一的卡牌实例身份
 @export var card_data: CardData # 共享卡牌定义；不得把永久变化直接写回此资源
 @export var is_new: bool = true # 新获得卡牌右上角绿点，首次悬停后消除

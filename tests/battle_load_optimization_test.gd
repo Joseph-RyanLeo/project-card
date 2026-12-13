@@ -70,9 +70,17 @@ func _run() -> void:
 	main.front_row.move_squad_slot(slot_b, main.front_row.get_slot_index(slot_b))
 	check(main.front_row._layout_transaction_revision == revision, "无位移同步不重复创建布局事务")
 	check(a.get_runtime_rune_overrides_by_card().is_empty(), "空覆盖快速返回")
+	var plain_slots := a.get_active_rune_slots()
+	var original_element: int = plain_slots[0]["element"]
+	plain_slots[0]["element"] = -999
+	check(int(a.get_active_rune_slots()[0]["element"]) == original_element, "无覆盖返回槽字典独立")
 	var source := a.get_effect_source()
 	check(a.set_runtime_rune_override(source, 0, CardData.ElementType.LIGHT), "运行时实际改变符文")
 	check(a.get_runtime_rune_overrides_by_card().get(source, {}).get(0) == CardData.ElementType.LIGHT, "非空覆盖仍即时读取")
+	var overridden_slots := a.get_active_rune_slots()
+	var overridden_element: int = overridden_slots[0]["element"]
+	overridden_slots[0]["element"] = -999
+	check(int(a.get_active_rune_slots()[0]["element"]) == overridden_element, "有覆盖返回槽字典独立")
 	battle.clear_battle()
 	main.queue_free()
 	await process_frame

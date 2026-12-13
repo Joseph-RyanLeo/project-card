@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_requiem"
+display_name = "安魂仪式"
+pack_id = &"styx_tomb"
+rarity = 0
+content_effect = &"styx_requiem"
+card_type = 2
+spell_type = 0
+spell_trigger_kind = 2
+effect_text = "本场首次召唤友方亡灵时，使它数值+5。它首次行动后死亡，并尝试生成1个骸骨堆。"

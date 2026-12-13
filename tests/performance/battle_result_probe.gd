@@ -21,20 +21,26 @@ func _run() -> void:
 	for count: int in [3, 7]:
 		for repeat: int in 3:
 			await _measure_result(count, repeat)
+	check(outputs.size() == 6, "必须获得六个有效结算样本")
 	var path := "/private/tmp/project-card-battle-result.json"
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--output="): path = arg.trim_prefix("--output=")
 	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		push_error("无法写入结算报告：" + path)
+		quit(1)
+		return
 	file.store_string(JSON.stringify({"显示服务": DisplayServer.get_name(), "结果": outputs, "失败": failures}, "\t"))
 	file.close()
 	print("结算报告：", path, "，失败：", failures)
 	quit(failures)
 
 func _measure_result(count: int, repeat: int) -> void:
+	var failures_before := failures
 	var main := MAIN.instantiate()
 	main.set_script(PROFILE)
 	main.short_maze_enabled = false
-	main.run_save_path = "/private/tmp/project-card-result-probe-save.json"
+	main.run_save_path = "/private/tmp/project-card-result-probe-%d-%d-%d.json" % [OS.get_process_id(), count, repeat]
 	root.add_child(main)
 	await process_frame
 	await process_frame
@@ -79,8 +85,10 @@ func _measure_result(count: int, repeat: int) -> void:
 		for slot: BoardSlot in rows[row_index].get_squads(): actual.append(slot.get_squad_data().get_effect_source_instance().instance_id)
 		check(actual == expected_rows[row_index], "恢复战前阵容与实例身份")
 	check(main.front_row.get_squads()[0].get_battle_result_statistics().damage_dealt >= 17.0, "交换后统计仍映射本人")
-	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(main.run_save_path))
-	outputs.append({"每排小队": count, "重复": repeat, "同步CPU_ms": cpu_ms, "结算所在帧_ms": frame_ms, "分段": main.result_profile.duplicate(true), "持久状态": saved})
+	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(main.run_save_path))
+	check(saved is Dictionary and not saved.is_empty(), "临时存档存在且可读取")
+	if failures == failures_before:
+		outputs.append({"每排小队": count, "重复": repeat, "同步CPU_ms": cpu_ms, "结算所在帧_ms": frame_ms, "分段": main.result_profile.duplicate(true), "持久状态": saved})
 	battle.clear_battle()
 	main.queue_free()
 	await process_frame

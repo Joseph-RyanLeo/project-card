@@ -1,0 +1,155 @@
+WOOD PIERCE & DARK SLASH VFX REVISION SPEC (FOR GPT-SOL6.2)
+Target: Embersea Arcana | Godot 4.7 | GL Compatibility
+Refs:
+- docs/VFX_HANDOFF.txt
+- docs/refs/wood_pierce_frames.png
+- docs/refs/dark_slash_frames.png
+- docs/previews/element_revision_20261015/fire-card.png (palette/pixel-grid baseline)
+- docs/previews/element_revision_20261015/water-tail.png (stepped solid-color pixel baseline)
+- tools/prepare_element_sample_atlases.py
+- scripts/battle/battle_element_sample_visual.gd
+- scripts/battle/battle_attack_trail_renderer.gd
+- scripts/battle/battle_attack_effect_profiles.gd
+- shaders/battle_wood_card_spacing.gdshader
+- shaders/battle_energy_beam.gdshader
+
+========================================================================
+0. DIAGNOSIS: SKETCH GIFS VS TARGET PIXEL-ART QUALITY
+========================================================================
+Current atlases (`assets/effects/hand_drawn/wood_pierce.png` and `dark_slash.png`)
+are direct black-to-alpha cutouts of rough hand-drawn sketch GIFs:
+
+1. Wood Pierce (`wood_pierce.png` / `wood-two-cards.png`):
+   - Rough sketch motion & timing (F0-F1 bottom sprouts, F2 upper exit, F3-F4 peak lance, F5-F13 debris) are strong and MUST be preserved.
+   - Visual gaps:
+     * Flat single neon green (`~#28B818`) with jagged stray specks; zero dark outline, zero bright core highlight -> low contrast on dark board & bright card sky.
+     * `beam_height=70` divides by `WOOD_REFERENCE_WIDTH=70` (`sprite.scale.x = 70/70 * 136/136 = 1.0`), so the `160x450` atlas cell renders 1:1 in world pixels. However, the raw GIF sketch has uneven 1px noisy/anti-aliased fringe pixels that clash with 1px cards (99x136) and crisp 2px-grid Fire/Water.
+     * F3-F4 mid-card body is too thin/broken; debris vanishes abruptly at F13-F14.
+
+2. Dark Slash (`dark_slash.png` / `dark_repeat-lab.png`):
+   - Rough sketch intent (2-frame crisp star flash -> sharp razor slash) is strong.
+   - Visual & structural bugs:
+     * Source GIF F4-F5 (Hit 2 flash) and F8-F9 (Hit 3 flash) contain baked-in fading purple strokes from the previous hit! Slicing `range(12)` into 3 rows leaks orphaned lines into Row 1 & Row 2.
+     * Flat 2-color brush (`#FFFFFF` + flat `#8A3FD9`) looks like a pastel crayon scratch, lacking a pitch-black void core (`#0D0617`) that defines "Dark" element cuts.
+     * Non-integer scaling (`144/224 = 0.643x`) + smooth alpha fade (`1.0 - smoothstep(0.5, 1.0, phase)`) blurs pixels instead of pixel-snapped Bayer/erosion dissolve.
+     * Each source row (F2-F3, F6-F7, F10-F11) already has a different intrinsic slash angle; uniform `randf_range(-PI, PI)` rotation lacks deliberate multi-hit cross-slash choreography.
+
+========================================================================
+1. CORE ARCHITECTURE (HYBRID RE-BAKED PIXEL ATLAS + PIXEL SHADER)
+========================================================================
+Keep all BattleController / BattleProjectileTiming / impact_callback /
+pause / 1x-3x speed contracts intact. Upgrade visuals in two coordinated stages:
+
+Stage A: Deterministic Offline Re-baking (`tools/prepare_element_sample_atlases.py`)
+  Treat `source/wood_pierce.gif` and `source/dark_slash.gif` as kinetic
+  motion/silhouette blueprints, NOT final pixel colors. Re-bake into
+  clean, crisp, 4-tone palette pixel atlases snapped to consistent grid.
+
+Stage B: Dedicated Pixel Shaders + Choreography (`battle_element_sample_visual.gd`)
+  - Wood: keep card-spacing shader (`battle_wood_card_spacing.gdshader`),
+    add impact highlight flash + crisp pixel fade on F5-F15.
+  - Dark: expand per-hit frames (or encode structure channels) + add
+    `shaders/battle_dark_slash.gdshader` for pixel-grid snapping (`pixel_size=2.0`)
+    and Bayer 4x4 ordered dither dissolve (reuse `starsand_dither_threshold`
+    pattern from `shaders/card_film.gdshaderinc`).
+
+========================================================================
+2. WOOD PIERCE REVISION SPEC (`wood_pierce`)
+========================================================================
+
+2.1 Offline Re-bake Pipeline (`prepare_element_sample_atlases.py` or helper)
+Input: `assets/effects/hand_drawn/source/wood_pierce.gif` (3 crops x 16 frames, 160x450 each).
+Do NOT modify `source/wood_pierce.gif`. Process each 160x450 cell:
+
+1. Grid Snap & Morphological Cleanup (start from 2px world grid, 1:1 atlas scale):
+   - Since `beam_height=70` / `WOOD_REFERENCE_WIDTH=70` yields `1.0x` scale at native `card_height=136` (`160px` atlas cell = `160` world px), do NOT use `3x3` or `4x4` source blocks (which would look overly chunky at 3-4px on screen).
+   - Keep `160x450` cell dimensions, preserve exact card-body margins (`y=114..250`, `274..410`) and spike entry/exit coordinates (`WOOD_ORIGINS`).
+   - Snap/quantize main body strokes onto a crisp `2x2` grid (`2px` world pixel blocks matching Fire/Water; allow 1px crisp dark outline/tip detail where needed for silhouette readability) and remove isolated single-pixel sketch noise (< 4 source px in F0-F4; keep deliberate 2x2 / 2x3 debris flecks in F5-F15).
+   - Apply light directional closing along the vertical lance axis in F2-F4 so the lance silhouette reads as a solid thorn spear instead of torn brush fragments.
+
+2. Distance-Field 4-Tone Pixel Palette (matches Fire's 4-step discipline):
+   Compute Euclidean Distance Transform `dist` (in 1px native source units) inside alpha mask per frame, plus normalized tip/impact proximity (`y_tip_weight` strongest near leading edge in F2-F4 and ground burst in F0-F1):
+   - Outline (`dist <= 1.2 px`, 100% opaque): `#14331E` (deep forest-ink outline; separates cleanly against both `#23384D` board and bright blue card sky)
+   - Shadow / Bark Edge (`1.2 < dist <= 3.0 px`): `#236B36` (and subtle `#4A3728` dark-wood root accents in F0-F2 bottom burst)
+   - Mid Body (`dist > 3.0 px`): `#4CD964` (vibrant wood green)
+   - High-Energy Core / Lance Tip (inner spine of F2-F4 lance + F1-F2 sprout cores): `#E6FFC2` (pale lime-white core)
+   - Debris Frames (F5-F15): crisp 2x2 leaf & bark flecks cycling from `#4CD964` -> `#236B36` -> `#14331E` (no muddy dark compression fringes).
+
+3. Optional Card-Entry / Exit Accent:
+   In F2-F4, add a 2px crisp horizontal/chevron splash ring at `y=114` (upper card top exit) and `y=410`/`y=342` (lower origin entry) using `#E6FFC2` -> `#4CD964` so card penetration reads physically.
+
+2.2 Runtime Shader Enhancement (`shaders/battle_wood_card_spacing.gdshader`)
+- Keep `UPPER_CARD_BOTTOM = 250.0`, `LOWER_CARD_TOP = 274.0`, `card_scale`, `row_gap`, `canvas_height` untouched.
+- Add uniform `float impact_flash : hint_range(0.0, 1.0) = 0.0;` (driven to `1.0` at `F2..F3`, decaying to `0.0` by `F5`):
+  * Brightens core `#4CD964` / `#E6FFC2` toward `#F4FFE0` briefly on impact without washing out `#14331E` outline.
+- Add uniform `float dissolve : hint_range(0.0, 1.0) = 0.0;` (active during `F11..F15`):
+  * Apply Bayer 4x4 threshold on local pixel blocks (`floor(FRAGCOORD.xy / 2.0)`) so trailing flecks vanish pixel-by-pixel instead of popping abruptly at F14.
+
+========================================================================
+3. DARK SLASH REVISION SPEC (`dark_slash`)
+========================================================================
+
+3.1 Fix Source Contamination & Re-bake Clean 3-Variant Slash Atlas
+Input: `assets/effects/hand_drawn/source/dark_slash.gif` (344x335, F0-F15).
+CRITICAL FIX:
+- In `dark_slash.gif`, F4-F5 and F8-F9 contain fading purple streaks from Hit 1 and Hit 2, and new vs old strokes cross in F6-F7 / F10-F11!
+- Extract ONLY the isolated current-hit masks (keep `hframes = 4` per row for v1, relying on Bayer shader dissolve for tail decay):
+  * Flash frames (F0-F1, F4-F5, F8-F9): extract pure white flash pixels (`min(R,G,B) > 200` / low saturation) to cleanly discard baked-in old purple streaks.
+  * Slash frames (F2-F3, F6-F7, F10-F11): because new and old strokes intersect, separate the active slash by its principal axis (dominant orientation/line mask around the new bright stroke + connected contour filtering) rather than a naive bounding box.
+  * Normalize principal axis per row (optional but strongly recommended): compute/measure each row's intrinsic slash angle and normalize it (or record `INTRINSIC_ANGLES` in `BattleElementSampleVisual`) so final cross-slash angles can be controlled in final screen space!
+- Snap to crisp 2px-equivalent display grid (`DARK_CELL_SIZE = 224x200` at `beam_height = 144` -> `scale = 0.643`; quantize source strokes onto `3x3` source blocks -> `~1.93px` crisp pixel blocks).
+
+3.2 Void-Core 4-Tone Palette (Replace Pastel Crayon Purple)
+For each frame (4 frames per row: 2 flash + 2 slash):
+- Flash frames (col 0..1):
+  * Core star (`dist > 1.5 blocks`): `#FFFFFF` (pure stark flash)
+  * Electric violet rim (`dist <= 1.5 blocks`): `#C88CFF` -> outer 1-block tip `#5A1FA8`
+- Slash frames (col 2..3):
+  Compute EDT `dist` inside the slash stroke:
+  * **Void Black Core** (`dist > max_dist * 0.42`, tapering off at sharp tips): `#0D0617` (near-black indigo void — THIS creates the lethal "dark rift" look!)
+  * **High-Energy Inner Rim** (`max_dist * 0.20 < dist <= max_dist * 0.42`): `#B05DFF` (matches project `--暗 #B05DFF`)
+  * **Outer Aura Edge** (`dist <= max_dist * 0.20`): `#5A1FA8`
+  * **Tip / Crossing Spark Accents**: `#F2E6FF` 1-block flecks along slash trajectory.
+
+3.3 Dedicated Pixel-Dissolve Shader (`shaders/battle_dark_slash.gdshader`)
+Replace `sprite.modulate.a = 1.0 - smoothstep(0.5, 1.0, phase);` in `battle_element_sample_visual.gd`:
+- Assign `ShaderMaterial` with `shaders/battle_dark_slash.gdshader` (`render_mode unshaded;`, `TEXTURE_FILTER_NEAREST`):
+  1. **Pixel-perfect rotation snap** (`pixel_size = 2.0`):
+     Quantize `UV` sampling via world-space `pixel_perfect_uv` (same inverse derivative Jacobian as `shaders/battle_energy_beam.gdshader` lines 75-82!) so rotated slashes stay strictly crisp on `2px` screen grid with zero staircase jitter.
+  2. **Phase-driven Bayer 4x4 Erosion Dissolve** (`uniform float dissolve_phase : hint_range(0.0, 1.0) = 0.0;`):
+     Drive `dissolve_phase = smoothstep(0.45, 1.0, phase);`
+     Use Bayer 4x4 threshold on `ivec2(floor(world_position / 2.0))` (same bit-math as `starsand_dither_threshold` in `card_film.gdshaderinc`).
+     Weight survival probability by pixel luminance/rim so **outer `#5A1FA8` / `#B05DFF` aura erodes first and `#0D0617` void core + sharp tips linger 1-2 beats longer**, then cleanly vanish pixel-by-pixel with ZERO blurry semi-transparency!
+  3. **Impact Hit-Flash Accent** (`uniform float hit_boost : hint_range(0.0, 1.0) = 0.0;`):
+     During first 25% of `phase` (F0-F1 white flash), optionally add subtle `#FFFFFF` / `#B05DFF` edge punch.
+
+3.4 Multi-Hit Slash Choreography (`battle_element_sample_visual.gd`)
+Current: `rotation = randf_range(-PI, PI)`
+IMPORTANT: Each atlas row already has its own intrinsic slash angle (`F2-F3` shallow diagonal, `F6-F7` steep opposing diagonal, `F10-F11` near-horizontal). Adding a naive target table directly on top of raw row angles can align two hits near parallel!
+Upgrade (compute in final screen space):
+- Either normalize all 3 rows to `0` rad around `DARK_ORIGINS` during atlas baking, OR subtract `DARK_INTRINSIC_ANGLES[_strike_index]` in `configure()`.
+- Then apply `sequence_index` cross-slash base angle + smaller organic jitter:
+  * Hit 0: `deg_to_rad(-32.0)`
+  * Hit 1: `deg_to_rad(48.0)`
+  * Hit 2: `deg_to_rad(-6.0)`
+  * Small random spread: `randf_range(-0.24, 0.24)` (~±14 deg) -> guarantees crisp non-parallel cross-slash combos while still yielding `> 12` distinct `snappedf(rotation, 0.01)` angles in `wood_dark_samples_test.gd` (line 66).
+- Note: `sequence_index` only assigns visual direction; actual hit ordering in real combat continues to follow `BattleController._resolve_due_projectile_impacts()` (`impact_time`, `launch_sequence`).
+
+========================================================================
+4. TEST & REGRESSION TRANSITION PLAN
+========================================================================
+1. Do NOT break controller/timing invariants:
+   - `BattleProjectileTiming` delay, `WOOD_IMPACT_FRAME = 2.0`, `WOOD_FRAME_SECONDS = 0.05`,
+     pause, 1x/2x/3x speed scaling, `AttackEffectLab.tscn` preset & draft UI.
+2. Update `tests/wood_reference_fidelity_test.gd` intentionally AFTER re-baking `wood_pierce.png`:
+   - Keep ALL timing, `row_gap`, `136px` two-card-span preservation, and SubViewport render checks intact.
+   - Because `wood_pierce.png` itself is upgraded from raw neon-green sketch to the 4-tone re-baked atlas, verify against the NEW `Sample.WOOD_ATLAS` (which `wood_reference_fidelity_test.gd` already loads dynamically from `Sample.WOOD_ATLAS.get_image()`!). Note: if `battle_wood_card_spacing.gdshader` applies dynamic `impact_flash` / `dissolve` uniforms, keep their defaults at `0.0` so `wood_reference_fidelity_test.gd` (which tests `BattleElementSampleVisual` directly without advancing `impact_flash`) remains pixel-exact against `Sample.WOOD_ATLAS`, OR explicitly pass `0.0` in the fidelity test!
+3. Check `tests/wood_dark_samples_test.gd`:
+   - Verify line 66 (`angles.size() > 12`): with `±14 deg` (`±0.24 rad`, 48 discrete 0.01-rad steps) across 24 spawns, `snappedf(rotation, 0.01)` still easily produces >12 distinct angles; verify in test run.
+   - Keeping `hframes = 4` + Bayer shader dissolve preserves line 64 (`dark.sprite.hframes == 4`) untouched.
+4. Run full verification suite via `tools/run_godot.py`:
+   - `python3 tools/run_godot.py --check-errors -- --script res://tests/wood_reference_fidelity_test.gd`
+   - `python3 tools/run_godot.py --check-errors -- --script res://tests/wood_dark_samples_test.gd -- --record-samples`
+   - `python3 tools/run_godot.py --check-errors -- --script res://tests/stage_8_element_layered_resolution_test.gd`
+   - `python3 tools/run_godot.py --check-errors -- --script res://tests/attack_effect_lab_test.gd`
+   - Visually inspect `/private/tmp/project-card-wood-dark-motion/` and `AttackEffectLab.tscn` against `fire-card.png` and `water-tail.png`.

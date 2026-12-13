@@ -196,7 +196,7 @@ func _assign_member_identity(owned_card: OwnedCard, existing_cards: Array[OwnedC
 	# 共享card_data和所有可变实例状态保持原归属，读档同样经过此入口。
 	for existing: OwnedCard in existing_cards:
 		if existing.get_battlefield_card() == owned_card.get_battlefield_card():
-			owned_card._battlefield_card = owned_card.card_data.duplicate() as CardData
+			owned_card.assign_distinct_battlefield_card()
 			return
 
 

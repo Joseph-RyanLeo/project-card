@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_flute"
+display_name = "殉葬乐师的骨笛"
+pack_id = &"styx_tomb"
+rarity = 1
+content_effect = &"styx_flute"
+card_type = 1
+equipment_type = 3
+base_value = 0
+max_health = 0
+race_type = 9
+equipment_action_delta = 0
+equipment_zeal_delta = -2
+equipment_health_delta = 0
+equipment_armor_delta = 0
+effect_text = "回响：所有友方亡灵各获得2点强化。"

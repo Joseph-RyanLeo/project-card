@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_bloated"
+display_name = "肿胀的行尸"
+pack_id = &"styx_tomb"
+rarity = 1
+content_effect = &"styx_bloated"
+action_type = 4
+base_value = 4
+cooldown_seconds = 6
+max_health = 8
+armor = 0
+runes = Array[int]([0, 1, 2])
+race_type = 5
+effect_text = "遗愿：为消灭本卡的随从随机施加1种疫病。"

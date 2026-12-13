@@ -22,6 +22,12 @@ func _preview_equipment_drop(at_position: Vector2, drag_data: Dictionary) -> boo
 	diagnostic_record("_preview_equipment_drop", began)
 	return result
 
+func _find_exact_equipment_snap(at_position: Vector2, drag_data: Dictionary, target_slot: BoardSlot, top_card: CardView, held_center_global: Vector2) -> Vector2:
+	var began := Time.get_ticks_usec()
+	var result := super._find_exact_equipment_snap(at_position, drag_data, target_slot, top_card, held_center_global)
+	diagnostic_record("_find_exact_equipment_snap", began)
+	return result
+
 func _show_intent_preview(
 	intent: Dictionary,
 	drag_data: Dictionary = {},

@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_blood_flower"
+display_name = "血魔花"
+pack_id = &"styx_tomb"
+rarity = 2
+content_effect = &"styx_blood_flower"
+action_type = 1
+base_value = 1
+cooldown_seconds = 2
+max_health = 16
+armor = 0
+runes = Array[int]([0, 1, 2])
+race_type = 8
+effect_text = "场上其他随从实际恢复生命时，本卡获得等量空白生命。"

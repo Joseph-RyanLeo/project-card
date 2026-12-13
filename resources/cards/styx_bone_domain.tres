@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_bone_domain"
+display_name = "白骨领域"
+pack_id = &"styx_tomb"
+rarity = 3
+content_effect = &"styx_bone_domain"
+card_type = 2
+spell_type = 1
+spell_trigger_kind = 2
+effect_text = "战斗开始后，每4秒为施法方召唤1个骸骨堆。"

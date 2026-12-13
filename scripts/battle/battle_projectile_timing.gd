@@ -12,6 +12,9 @@ enum TravelSpeedVariant {
 
 const TRAVEL_SPEED_VARIANT_COUNT: int = 3
 const SOLVER_STEPS: int = 26 # 二分求解命中时刻的迭代次数，越高越接近视觉曲线
+const WOOD_FRAME_COUNT := 16 # 木穿刺每个角度的原画帧数
+const WOOD_IMPACT_FRAME := 2 # 上方卡牌边缘开始露出刺尖的帧号
+const WOOD_FRAME_SECONDS := 0.05 # 原 GIF 每一帧的战斗秒数
 
 
 static func remap_travel_progress(
@@ -37,6 +40,8 @@ static func remap_travel_progress(
 
 
 static func calculate_impact_delay(profile: Dictionary, speed_variant: int) -> float:
+	if profile.get("mask_kind") == &"wood_thorns":
+		return WOOD_IMPACT_FRAME * WOOD_FRAME_SECONDS
 	var duration := maxf(float(profile.get("duration", 0.0)), 0.0)
 	var terminal_progress := (
 		1.0

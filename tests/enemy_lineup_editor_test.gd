@@ -71,11 +71,28 @@ func _editor_workflow() -> Dictionary:
 	check(variants.size() == 2 and variants[0].resolved_action_type != variants[1].resolved_action_type and variants.all(func(owned: OwnedCard) -> bool: return not owned.rune_revealed.has(true)), "每种合法行动有一张未刮开的收藏模板")
 	var pack: StringName = variants[0].card_data.pack_id
 	var picker: OptionButton = workspace.pack_picker
+	var forest_options: Array[int] = []
 	for index: int in range(1, picker.item_count):
-		if picker.get_item_metadata(index) != pack: continue
-		picker.item_selected.emit(index)
-		break
+		if picker.get_item_metadata(index) == pack:
+			picker.item_selected.emit(index)
+		if picker.get_item_metadata(index) == &"spirit_stained_forest":
+			forest_options.append(index)
 	check(not pack.is_empty() and workspace._pack == pack and table.get_filtered_collection_cards().all(func(card: CardData) -> bool: return card.pack_id == pack), "按所属卡包筛选收藏")
+	check(forest_options.size() == 1, "阵容调试根据资源归属自动列出一项灵染之森")
+	if forest_options.size() == 1:
+		var index := forest_options[0]
+		check(picker.get_item_text(index) == "灵染之森", "阵容调试使用卡包登记的中文名称")
+		picker.select(index)
+		picker.item_selected.emit(index)
+		var expected := {}
+		for card_id: StringName in workspace.registry:
+			if String(card_id).begins_with("forest_"):
+				expected[card_id] = true
+		var shown := {}
+		for definition: CardData in table.get_filtered_collection_cards():
+			shown[definition.id] = true
+		check(not expected.is_empty() and shown == expected, "选择灵染之森显示全包卡牌，且不夹带迷宫通用卡")
+	picker.select(0)
 	picker.item_selected.emit(0)
 	var sticker_pages: Array = workspace._sticker_pages
 	check(sticker_pages.map(func(page: Dictionary) -> String: return page.title) == ["基础纹章", "合成纹章", "符文贴纸", "伤势"], "工具箱合并为四页，按用途排序")

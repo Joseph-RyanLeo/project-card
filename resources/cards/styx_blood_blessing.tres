@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_blood_blessing"
+display_name = "血花刺福"
+pack_id = &"styx_tomb"
+rarity = 2
+content_effect = &"styx_blood_blessing"
+card_type = 2
+spell_type = 0
+spell_trigger_kind = 3
+spell_preparation_seconds = 10
+effect_text = "准备10秒。使最大生命最高的友方随从完全充能，生命上限和当前生命均降至1，失去的最大生命转为等量强化。"

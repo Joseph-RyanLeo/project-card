@@ -163,6 +163,21 @@ func get_owned_card(card_data: CardData) -> OwnedCard:
 	return _owned_cards_by_card.get(card_data) as OwnedCard
 
 
+func replace_owned_card(previous: CardData, replacement: OwnedCard) -> bool:
+	var horizontal_index := horizontal_cards.find(previous)
+	var layer_index := layer_cards.find(previous)
+	var card := replacement.get_battlefield_card()
+	if horizontal_index < 0 or layer_index < 0 or card == null:
+		return false
+	if contains(card):
+		replacement.assign_distinct_battlefield_card()
+		card = replacement.get_battlefield_card()
+	horizontal_cards[horizontal_index] = card
+	layer_cards[layer_index] = card
+	_owned_cards_by_card.erase(previous)
+	return bind_owned_card(card, replacement)
+
+
 func get_card_data_for_owned_instance(instance_id: StringName) -> CardData:
 	for card_data: CardData in horizontal_cards:
 		var owned := get_owned_card(card_data)

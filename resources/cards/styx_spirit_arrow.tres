@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_spirit_arrow"
+display_name = "虚灵箭"
+pack_id = &"styx_tomb"
+rarity = 2
+content_effect = &"styx_spirit_arrow"
+card_type = 2
+spell_type = 2
+spell_trigger_kind = 2
+effect_text = "每有1名亡魂被消灭，对随机敌方随从造成3点穿甲伤害。"

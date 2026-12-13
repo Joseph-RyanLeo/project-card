@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_scalpel"
+display_name = "解剖刀"
+pack_id = &"styx_tomb"
+rarity = 2
+content_effect = &"styx_scalpel"
+card_type = 1
+equipment_type = 1
+base_value = 0
+max_health = 0
+race_type = 9
+equipment_action_delta = 1
+equipment_zeal_delta = 0
+equipment_health_delta = 0
+equipment_armor_delta = 0
+effect_text = "突击：触发同排左右相邻友军的遗愿，包括装备遗愿。"

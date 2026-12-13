@@ -7,15 +7,18 @@ const DARK_ATLAS: Texture2D = preload("res://assets/effects/hand_drawn/dark_slas
 const WATER_ATLAS: Texture2D = preload("res://assets/effects/hand_drawn/water_shockwave.png")
 const WATER_SHADER: Shader = preload("res://shaders/battle_water_shockwave.gdshader")
 const WOOD_SHADER: Shader = preload("res://shaders/battle_wood_card_spacing.gdshader")
+const DARK_PREVIEW_SHADER: Shader = preload("res://shaders/battle_dark_slash.gdshader")
+const Timing = preload("res://scripts/battle/battle_projectile_timing.gd")
 const WOOD_CELL_SIZE := Vector2(160, 450) # 每个角度保留完整纵向轨迹、两段卡牌留白及所有残影
 const WOOD_ORIGINS: Array[Vector2] = [Vector2(78, 342), Vector2(53, 342), Vector2(71, 342)] # 原图下方卡牌中心在三个角度列内的位置
 const WOOD_CARD_HEIGHT := 136.0 # 原图每段卡牌占用的纵向长度，不能按两排中心距整体压缩
 const WOOD_REFERENCE_WIDTH := 70.0 # 调整器默认尺寸的参考值，默认保留原图像素比例
 const WOOD_ROW_DISTANCE := 160.0 # 原图上下两张卡牌的中心距：136卡高＋24排间空隙
-const WOOD_IMPACT_FRAME := 2.0 # 主刺穿过上方卡牌、首次在其上缘露出的原画帧号
-const WOOD_FRAME_SECONDS := 0.05 # 命中后每张原帧保持50毫秒，避免完整长刺帧被压缩跳过
 const DARK_CELL_SIZE := Vector2(224, 200) # 每击暗斩使用四张原画帧
 const DARK_ORIGINS: Array[Vector2] = [Vector2(104, 100), Vector2(105, 75), Vector2(104, 125)] # 每击白闪的原画中心，随机转动时仍围绕目标
+const DARK_SOURCE_ANGLES := [-18.0, 54.0, -3.0] # 重绘前各行主划方向，旋转前先从目标角度扣除
+const DARK_PREVIEW_ANGLES := [-32.0, 48.0, -6.0] # 首击与第二击交叉，第三击横向切开
+const DARK_ANGLE_JITTER := 6.0 # 重绘预览每击最大随机变化角度，单位度
 const WATER_CELL_SIZE := Vector2(128, 128) # 保留GIF每帧的完整透明画布和原画像素
 const WATER_FRAME_COUNT := 24 # 冲击波完整帧数，含尾部水滴消散
 const WATER_IMPACT_FRAME := 4 # 原画从此帧开始展开水花，对齐实际命中时刻
@@ -28,9 +31,10 @@ var _strike_index: int = 0
 var _water_points := PackedVector2Array()
 var water_ball: Sprite2D
 var _water_profile := {}
+var _revised_material: ShaderMaterial
 
 
-func configure(kind: StringName, points: PackedVector2Array, profile: Dictionary, sequence_index: int, card_height: float = WOOD_CARD_HEIGHT) -> void:
+func configure(kind: StringName, points: PackedVector2Array, profile: Dictionary, sequence_index: int, card_height: float = WOOD_CARD_HEIGHT, revised_sample: bool = false) -> void:
 	_kind = kind
 	_strike_index = randi_range(0, 2) if kind == &"wood_thorns" else posmod(sequence_index, 3)
 	sprite = Sprite2D.new()
@@ -40,9 +44,9 @@ func configure(kind: StringName, points: PackedVector2Array, profile: Dictionary
 	var width := float(profile["beam_height"])
 	if kind == &"wood_thorns":
 		sprite.texture = WOOD_ATLAS
-		sprite.hframes = 16
+		sprite.hframes = Timing.WOOD_FRAME_COUNT
 		sprite.vframes = 3
-		sprite.frame = _strike_index * 16
+		sprite.frame = _strike_index * Timing.WOOD_FRAME_COUNT
 		position = points[0]
 		var delta := points[-1] - points[0]
 		rotation = delta.angle() + PI * 0.5
@@ -58,6 +62,9 @@ func configure(kind: StringName, points: PackedVector2Array, profile: Dictionary
 		material.set_shader_parameter("row_gap", row_distance - card_height)
 		material.set_shader_parameter("canvas_height", canvas_height)
 		sprite.material = material
+		if revised_sample:
+			sprite.texture = load("res://assets/effects/hand_drawn/wood_pierce_preview.png") as Texture2D
+			_revised_material = material
 	elif kind == &"water_shockwave":
 		_water_profile = profile.duplicate()
 		_water_points = PackedVector2Array([points[0], points[-1]])
@@ -90,7 +97,15 @@ func configure(kind: StringName, points: PackedVector2Array, profile: Dictionary
 		sprite.scale = Vector2.ONE * width / DARK_CELL_SIZE.x
 		sprite.position = (DARK_CELL_SIZE * 0.5 - DARK_ORIGINS[_strike_index]) * sprite.scale
 		position = points[-1]
-		rotation = randf_range(-PI, PI)
+		if revised_sample:
+			sprite.texture = load("res://assets/effects/hand_drawn/dark_slash_preview.png") as Texture2D
+			_revised_material = ShaderMaterial.new()
+			_revised_material.shader = DARK_PREVIEW_SHADER
+			sprite.material = _revised_material
+			var angle := float(DARK_PREVIEW_ANGLES[_strike_index]) - float(DARK_SOURCE_ANGLES[_strike_index])
+			rotation = deg_to_rad(angle + randf_range(-DARK_ANGLE_JITTER, DARK_ANGLE_JITTER))
+		else:
+			rotation = randf_range(-PI, PI)
 		sprite.frame = _strike_index * 4
 		sprite.hide()
 	add_child(sprite)
@@ -99,8 +114,16 @@ func configure(kind: StringName, points: PackedVector2Array, profile: Dictionary
 func update_visual(progress: float, terminal_progress: float, elapsed: float, impact_delay: float) -> void:
 	if _kind == &"wood_thorns":
 		# 原帧自身表现跨越两张卡牌的穿刺，不再额外平移整张图或丢弃分段残影。
-		var frame_progress := elapsed / maxf(impact_delay, 0.001) * WOOD_IMPACT_FRAME if elapsed < impact_delay else WOOD_IMPACT_FRAME + (elapsed - impact_delay) / WOOD_FRAME_SECONDS
-		sprite.frame = _strike_index * 16 + clampi(floori(frame_progress), 0, 15)
+		var hit := elapsed >= impact_delay
+		var frame_progress := (
+			Timing.WOOD_IMPACT_FRAME + (elapsed - impact_delay) / Timing.WOOD_FRAME_SECONDS
+			if hit else elapsed / maxf(impact_delay, 0.001) * Timing.WOOD_IMPACT_FRAME
+		)
+		sprite.frame = _strike_index * Timing.WOOD_FRAME_COUNT + clampi(floori(frame_progress), 0, Timing.WOOD_FRAME_COUNT - 1)
+		if _revised_material != null:
+			var flash := 1.0 - smoothstep(3.0, 5.0, frame_progress) if hit else 0.0
+			_revised_material.set_shader_parameter("impact_flash", flash)
+			_revised_material.set_shader_parameter("dissolve", smoothstep(11.0, 15.0, frame_progress))
 	elif _kind == &"water_shockwave":
 		var hit := elapsed >= impact_delay
 		water_ball.visible = not hit
@@ -115,4 +138,7 @@ func update_visual(progress: float, terminal_progress: float, elapsed: float, im
 		var phase := clampf((progress - 1.0) / maxf(terminal_progress - 1.0, 0.001), 0.0, 1.0)
 		sprite.visible = progress >= 1.0 and phase < 1.0
 		sprite.frame = _strike_index * 4 + mini(floori(phase * 8.0), 3)
-		sprite.modulate.a = 1.0 - smoothstep(0.5, 1.0, phase)
+		if _revised_material != null:
+			_revised_material.set_shader_parameter("dissolve_phase", smoothstep(0.45, 1.0, phase))
+		else:
+			sprite.modulate.a = 1.0 - smoothstep(0.5, 1.0, phase)

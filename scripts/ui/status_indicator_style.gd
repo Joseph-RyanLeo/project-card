@@ -29,6 +29,13 @@ const ALIASES := {
 	&"magic_mark_3": "魔痕Ⅲ",
 }
 
+# 冥河专属贴纸暂无独立素材，仅借用图标，不改变状态名和说明。
+const STYX_FALLBACKS := {
+	&"凋零之源":"火焰剑", &"禁制之源":"盾牌Ⅲ", &"报业之源":"刺盾", &"混乱之源":"宝石", &"放逐之源":"斗篷",
+	&"凋零烙印":"暗蚀", &"禁制烙印":"脑死亡", &"报业烙印":"烧伤Ⅱ", &"混乱烙印":"混乱", &"放逐烙印":"魔痕Ⅲ",
+	&"鲜血疫病":"撕裂Ⅲ", &"冰寒疫病":"冻僵", &"朽坏疫病":"尸毒Ⅱ", &"识咒":"魔痕Ⅰ",
+}
+
 static var _texture_cache: Dictionary = {}
 
 
@@ -44,6 +51,7 @@ static func get_texture(kind: int, status_id: StringName) -> Texture2D:
 		EMBLEM_DIR if category == "emblem" else WOUND_DIR
 	) + filename + ".png"
 	if not ResourceLoader.exists(path):
+		if STYX_FALLBACKS.has(status_id): return get_texture(kind, StringName(STYX_FALLBACKS[status_id]))
 		return null
 	var texture := load(path) as Texture2D
 	if texture != null:

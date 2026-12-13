@@ -126,6 +126,7 @@ var battle_ever_defeated: bool = false
 var permanently_destroyed: bool = false
 var battle_summoned: bool = false
 var statistics_source_id: StringName = &"" # 衍生召唤物的战绩归原召唤卡，非持久状态
+var forest_soul_guard := false
 var runtime_base_target_multiplier: float = 1.0
 var death_action_value: float = 0.0
 var death_action_snapshot: Dictionary = {}
@@ -185,12 +186,41 @@ func replace_dragon_body(replacement: SquadData, now: float) -> void:
 	reset_action_cooldown()
 
 
+func replace_formation_members(replacement: SquadData, departed: Array[CardData]) -> void:
+	var action_changed := departed.has(get_action_source())
+	var vitals_changed := departed.has(get_vitals_source())
+	for previous: CardData in departed:
+		for rune_index: int in previous.runes.size():
+			var key := _rune_slot_key(previous, rune_index)
+			masked_rune_slots.erase(key)
+			runtime_rune_overrides.erase(key)
+			if fire_rune_reinforcement_sources.has(key):
+				modifiers.remove_source_instance(int(fire_rune_reinforcement_sources[key]))
+				fire_rune_reinforcement_sources.erase(key)
+	squad_data = replacement
+	_load_owned_card_injuries()
+	if vitals_changed:
+		runtime_permanent_armor_growth = 0.0
+		runtime_base_health_growth = 0.0
+		current_health = get_max_health()
+		current_armor = squad_data.get_effective_base_armor() - get_masked_emblem_bonus(&"base_armor")
+		for channel: StringName in fractional_accumulators:
+			fractional_accumulators[channel] = 0.0
+	if action_changed:
+		runtime_permanent_action_growth = 0.0
+		runtime_base_cooldown_override = -1.0
+		reset_action_cooldown()
+	else:
+		refresh_cooldown_after_modifier_change()
+
+
 func blocks_primary_target() -> bool:
 	var card := get_effect_source()
-	return card != null and card.id == &"crystal_dragon_head"
+	return forest_soul_guard or (card != null and card.id == &"crystal_dragon_head")
 
 
 func clear_precise_runtime() -> void:
+	forest_soul_guard = false
 	direct_damage_guard = Callable()
 	lethal_equipment_guard = Callable()
 	base_action_aura = Callable()
@@ -283,6 +313,15 @@ func get_effect_source() -> CardData:
 	return squad_data.get_effect_source() if squad_data != null else null
 
 
+static func is_forest_hollow(card: CardData) -> bool:
+	return card != null and String(card.content_effect).begins_with("forest_hollow_")
+
+
+func card_effects_suppressed() -> bool:
+	if has_runtime_keyword(&"styx_suppressed") or has_unmasked_wound(&"禁制烙印"): return true
+	return equipped_card_is(&"forest_mortal_heart") and not is_forest_hollow(get_effect_source())
+
+
 func grant_runtime_race(source_id: StringName, race_type: CardData.RaceType) -> void:
 	if source_id.is_empty():
 		return
@@ -290,6 +329,7 @@ func grant_runtime_race(source_id: StringName, race_type: CardData.RaceType) -> 
 
 
 func has_effective_race(race_type: CardData.RaceType) -> bool:
+	if race_type == CardData.RaceType.UNDEAD and (equipped_card_is(&"styx_incense") or equipped_card_is(&"styx_rest_ring")): return true
 	var source := get_effect_source()
 	return (source != null and source.race_type == race_type) or race_type in runtime_race_sources.values() or (race_type == CardData.RaceType.CONSTRUCT and has_unmasked_wound(&"结晶"))
 
@@ -346,9 +386,13 @@ func clear_runtime_action_type() -> void:
 	runtime_action_type_override = -1
 
 
+func has_active_rot() -> bool:
+	return has_unmasked_wound(&"朽坏疫病") and not equipped_card_is(&"styx_orb")
+
+
 func get_max_health() -> int:
 	if squad_data == null: return 0
-	if has_unmasked_wound(&"结晶"): return 1
+	if has_unmasked_wound(&"结晶") or has_active_rot(): return 1
 	var runes := get_active_rune_stat_bonus(&"max_health")
 	var health := squad_data.get_unconverted_max_health() + runes - squad_data.get_visible_rune_stat_bonus(&"max_health")
 	health += runtime_base_health_growth - get_masked_emblem_bonus(&"max_health")
@@ -430,9 +474,10 @@ func has_targeting_keyword(keyword: StringName) -> bool:
 		var wound_id := StringName(String(owner.wound_slots[slot_index].get("wound_id", "")))
 		if StringName(String((EmblemLibraryData.WOUND_BATTLE_EFFECTS.get(wound_id, {}) as Dictionary).get("keyword", ""))) == keyword:
 			return true
-	for card: CardData in squad_data.horizontal_cards:
-		if card != null and card.has_keyword(keyword) and (card.content_effect.is_empty() or (card == get_effect_source() and not is_banished and not has_effective_shadow() and not has_runtime_keyword(&"silenced"))):
-			return true
+	if not card_effects_suppressed():
+		for card: CardData in squad_data.horizontal_cards:
+			if card != null and card.has_keyword(keyword) and (card.content_effect.is_empty() or (card == get_effect_source() and not is_banished and not has_effective_shadow() and not has_runtime_keyword(&"silenced"))):
+				return true
 	var item := squad_data.get_equipped_item()
 	return item != null and item.card_data != null and item.card_data.has_keyword(keyword)
 
@@ -454,17 +499,17 @@ func get_active_rune_slots() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	if squad_data == null:
 		return result
-	for slot: Dictionary in squad_data.get_visible_rune_slots():
+	var visible_slots := squad_data.get_visible_rune_slots()
+	if (masking_forbidden or masked_rune_slots.is_empty()) and runtime_rune_overrides.is_empty():
+		return visible_slots
+	for slot: Dictionary in visible_slots:
 		var card := slot.get("card") as CardData
 		var rune_index := int(slot.get("rune_index", -1))
 		var key := _rune_slot_key(card, rune_index)
 		if masking_forbidden or not masked_rune_slots.has(key):
-			var active_slot := slot.duplicate(true)
-			if bool(active_slot.get("hidden", false)):
-				active_slot["element"] = -1
-			elif runtime_rune_overrides.has(key):
-				active_slot["element"] = int(runtime_rune_overrides[key])
-			result.append(active_slot)
+			if not bool(slot.get("hidden", false)) and runtime_rune_overrides.has(key):
+				slot["element"] = int(runtime_rune_overrides[key])
+			result.append(slot)
 	return result
 
 
@@ -908,6 +953,7 @@ func equipped_card_is(id: StringName) -> bool:
 func hellfire_multiplier() -> float:
 	var multiplier := 2.0 if has_unmasked_wound(&"业火") else 1.0
 	if equipped_card_is(&"hellstone_fragment"): multiplier *= 2.0
+	if has_unmasked_wound(&"报业烙印"): multiplier *= 2.0
 	return multiplier
 
 
@@ -997,6 +1043,13 @@ func destroy_armor_exact(amount: float, source_state: BattleSquadState = null, e
 	return effective
 
 
+func lose_health_without_damage(amount: float) -> void:
+	if amount <= 0: return
+	current_health -= amount
+	battle_health_lost += amount
+	health_lost_accumulated.emit({"state":self, "amount":amount, "accumulated_health_loss":battle_health_lost, "source":self, "effect_event":null})
+
+
 func apply_direct_health_damage_exact(amount: float, source_state: BattleSquadState = null, event: BattleEffectEvent = null) -> float:
 	return float(apply_damage_exact(amount, source_state, event, true)["health_damage"])
 
@@ -1023,6 +1076,7 @@ func apply_healing_exact(amount: float, source_state: BattleSquadState = null, e
 
 
 func apply_armor_exact(amount: float, source_state: BattleSquadState = null, event: BattleEffectEvent = null) -> float:
+	if has_active_rot(): return 0.0
 	var effective := minf(maxf(amount, 0.0), maxf(float(CardData.MAXIMUM_ARMOR) - current_armor, 0.0))
 	_set_exact_armor(current_armor + effective)
 	if effective > 0.0:
@@ -1153,7 +1207,7 @@ func _set_exact_armor(value) -> void:
 
 func has_active_content_effect(key: StringName) -> bool:
 	var source := get_effect_source()
-	return source != null and source.is_available and source.content_effect == key and not is_banished and not has_effective_shadow() and not has_runtime_keyword(&"silenced")
+	return source != null and source.is_available and source.content_effect == key and not is_banished and not has_effective_shadow() and not has_runtime_keyword(&"silenced") and not card_effects_suppressed()
 
 
 func has_effective_shadow() -> bool:

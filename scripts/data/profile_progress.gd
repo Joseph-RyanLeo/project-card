@@ -14,7 +14,7 @@ var profile: Dictionary = {
 	"collection": {}, "receipts": {}, "pack_choices_by_hero": {},
 	"tutorial": {"actually_completed": false, "skipped": false, "reward_claimed": false, "skip_eligible_at_creation": false, "records_version": 2, "read_hints": [], "hint_texts": {}},
 }
-var run: Dictionary = {"id": "", "stage": "hub", "hero": INITIAL_HERO, "pending_discoveries": {"cards": {}, "stickers": {}, "resources": {}}, "tasks": {}, "exhausted_spells": {}, "candidates": {}, "selection": [], "read_story_nodes": [], "supplies": [], "enabled_unlocks": {}, "ally_deaths": 0}
+var run: Dictionary = {"id": "", "stage": "hub", "hero": INITIAL_HERO, "pending_discoveries": {"cards": {}, "stickers": {}, "resources": {}}, "tasks": {}, "exhausted_spells": {}, "candidates": {}, "selection": [], "read_story_nodes": [], "supplies": [], "enabled_unlocks": {}, "ally_deaths": 0, "frost_summons": 0}
 
 
 func _init() -> void:
@@ -36,6 +36,7 @@ func restore_state(value: Dictionary) -> bool:
 	# D3-1存档没有总结字段；只迁移缺省值，不推算旧局积分。
 	if not r.has("summary"): r["summary"] = {}
 	if not r.has("supplies"): r["supplies"] = []
+	if not r.has("frost_summons"): r["frost_summons"] = 0
 	if not r.has("ally_deaths"): r["ally_deaths"] = 0
 	if not r.has("enabled_unlocks"): r["enabled_unlocks"] = {}
 	if not _migrate_hint_records(p, r): return false
@@ -407,6 +408,7 @@ func _valid_profile(p: Dictionary) -> bool:
 
 func _valid_run(r: Dictionary) -> bool:
 	if not r.get("twisted_camp_rested", false) is bool: return false
+	if not _integer(r.get("frost_summons", 0), 0, 9007199254740991): return false
 	if not r.get("selection") is Array or not _integer(r.get("ally_deaths", 0), 0, 9007199254740991): return false
 	if not r.get("supplies", []) is Array or not r.get("enabled_unlocks", {}) is Dictionary: return false
 	var enabled_unlocks: Dictionary = r.get("enabled_unlocks", {})

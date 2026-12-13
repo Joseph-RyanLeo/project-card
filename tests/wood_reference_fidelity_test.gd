@@ -81,18 +81,25 @@ func _run() -> void:
 	for variant: int in Timing.TRAVEL_SPEED_VARIANT_COUNT:
 		hits = 0
 		var delay := Timing.calculate_impact_delay(profile, variant)
-		var flight := Renderer.play(layer, PackedVector2Array([Vector2(320, 490), Vector2(320, 304)]), profile, Color.WHITE, Color.WHITE, func(): hits += 1, 1.0, variant, delay) as Sample
+		var speed := float(variant + 1)
+		var flight := Renderer.play(layer, PackedVector2Array([Vector2(320, 490), Vector2(320, 304)]), profile, Color.WHITE, Color.WHITE, func(): hits += 1, speed, variant, delay) as Sample
 		Renderer.set_flight_paused(flight, true)
 		var tween := flight.get_meta("flight_tween") as Tween
-		tween.custom_step(delay - 0.001)
-		check(hits == 0, "速度%d：延长原帧显示寿命不会提前结算伤害" % variant)
-		tween.custom_step(0.002)
-		check(hits == 1 and flight.sprite.frame % 16 == 2, "速度%d：仍在原有命中时刻进入上方卡牌的露出帧" % variant)
+		check(is_equal_approx(delay, 0.10) and is_equal_approx(float(flight.get_meta("visual_duration")), 0.80),
+			"%d倍速：原画决定100毫秒命中和800毫秒总播放时间" % int(speed))
+		tween.custom_step(0.049 / speed)
+		check(hits == 0 and flight.sprite.frame % 16 == 0, "%d倍速：发射后头50毫秒保留F0" % int(speed))
+		tween.custom_step(0.002 / speed)
+		check(hits == 0 and flight.sprite.frame % 16 == 1, "%d倍速：50毫秒时切到F1" % int(speed))
+		tween.custom_step(0.048 / speed)
+		check(hits == 0 and flight.sprite.frame % 16 == 1, "%d倍速：命中前保持F1" % int(speed))
+		tween.custom_step(0.002 / speed)
+		check(hits == 1 and flight.sprite.frame % 16 == 2, "%d倍速：100毫秒露尖与命中回调同时发生" % int(speed))
 		var complete_sequence := true
 		for frame: int in range(2, 16):
 			if flight.sprite.frame % 16 != frame: complete_sequence = false
-			tween.custom_step(0.05)
-		check(complete_sequence and hits == 1, "速度%d：命中后的2—15帧每帧保持50毫秒，完整长刺与残影没有跳帧" % variant)
+			tween.custom_step(0.05 / speed)
+		check(complete_sequence and hits == 1, "%d倍速：F2至F15保持每帧50毫秒且只命中一次" % int(speed))
 		await process_frame
 	view.queue_free()
 	await process_frame

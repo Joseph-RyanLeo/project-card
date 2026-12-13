@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+[ext_resource type="Texture2D" path="res://assets/card_art/spirit_stained_forest/stream_baby.png" id="2_art"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"forest_stream_baby"
+display_name = "溪流宝宝"
+pack_id = &"spirit_stained_forest"
+content_effect = &"forest_stream_baby"
+is_derived = true
+cooldown_seconds = 4.0
+max_health = 1
+runes = Array[int]([0, 1, 2])
+race_type = 7
+art_texture = ExtResource("2_art")
+inspection_art_layer_names = PackedStringArray()
+art_offset = Vector2i(-2, 8)
+art_finish_offsets = Dictionary[StringName, Vector2i]({
+&"overframe": Vector2i(-3, 17)
+})
+effect_text = "眼睛很大，让人羡慕"

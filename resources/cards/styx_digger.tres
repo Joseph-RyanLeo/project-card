@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_digger"
+display_name = "掘骨者"
+pack_id = &"styx_tomb"
+rarity = 0
+content_effect = &"styx_digger"
+action_type = 0
+base_value = 2
+cooldown_seconds = 6
+max_health = 2
+armor = 2
+runes = Array[int]([0, 1, 2])
+race_type = 6
+effect_text = "回响：为本方召唤1个骸骨堆。"

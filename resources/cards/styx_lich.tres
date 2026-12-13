@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_lich"
+display_name = "霜寒巫妖"
+pack_id = &"styx_tomb"
+rarity = 2
+content_effect = &"styx_lich"
+action_type = 2
+base_value = 5
+cooldown_seconds = 5
+max_health = 1
+armor = 8
+runes = Array[int]([0, 1, 2])
+race_type = 5
+effect_text = "回响：本场自身热诚+1；本次主行动命中时，目标热诚−2。"

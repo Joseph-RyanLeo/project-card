@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_gravedigger"
+display_name = "阴暗的掘墓者"
+pack_id = &"styx_tomb"
+rarity = 1
+content_effect = &"styx_gravedigger"
+action_type = 0
+base_value = 4
+cooldown_seconds = 4
+max_health = 5
+armor = 5
+runes = Array[int]([0, 1, 2])
+race_type = 2
+effect_text = "友方亡灵的攻击锁定本卡。遗愿：击杀方获得1件随机冥河墓穴装备，击杀随从有空位时佩戴。"

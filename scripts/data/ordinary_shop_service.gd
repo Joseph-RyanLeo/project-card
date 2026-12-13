@@ -470,6 +470,7 @@ func _eligible_cards(definitions: Array[CardData], owned_cards: Array, additiona
 	for definition: CardData in definitions:
 		if definition == null or not definition.is_available or definition.is_derived:
 			continue
+		if CardPackRegistryScript.is_encounter_pack(definition.pack_id): continue
 		if definition.pack_id == &"gilded_commission" and exclusive_pack != &"gilded_commission": continue
 		if not exclusive_pack.is_empty() and definition.pack_id != exclusive_pack: continue
 		if config.get("exclude_resource_related_cards", false) and definition.references_resource_rules(): continue

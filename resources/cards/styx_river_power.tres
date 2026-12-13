@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"styx_river_power"
+display_name = "冥河之力"
+pack_id = &"styx_tomb"
+rarity = 3
+content_effect = &"styx_river_power"
+card_type = 2
+spell_type = 1
+spell_trigger_kind = 2
+effect_text = "本场亡灵累计阵亡3次时，消灭双方所有亡灵，再重新召唤它们。"

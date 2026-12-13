@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/card_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"forest_ground_spikes"
+display_name = "地刺"
+pack_id = &"spirit_stained_forest"
+content_effect = &"forest_ground_spikes"
+rarity = 0
+card_type = 2
+spell_type = 2
+spell_trigger_kind = 1
+effect_text = "开战时，对双方前排的非植物随从各造成2点无类型伤害。"
