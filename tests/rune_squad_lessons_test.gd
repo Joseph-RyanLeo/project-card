@@ -28,8 +28,10 @@ func _verify_toolbox() -> void:
 	var blade_offset: Vector2 = main._rune_scraper_drag_data.hit_rect_offset / surface.get_global_transform_with_canvas().get_scale()
 	var blade_size: Vector2 = main._rune_scraper_drag_data.hit_rect_size / surface.get_global_transform_with_canvas().get_scale()
 	var point: Vector2
-	for index: int in 9:
-		var offset := Vector2(4 + (index % 3) * 10, 4 + (index / 3) * 10)
+	# 原生刀刃在四倍检视下约跨三格，逐行来回刮到揭晓。
+	for index: int in 22:
+		var stroke_row := index / 2
+		var offset := Vector2(1.5 if (stroke_row + index) % 2 == 0 else 21.5, 1.5 + stroke_row * 2)
 		point = surface.card_canvas_point(main._inspection_card_view.rune_area_position + offset) - surface.get_global_transform_with_canvas().basis_xform(blade_offset + blade_size * 0.5)
 		if index == 0: await pointer_button(point, true)
 		var motion := InputEventMouseMotion.new()
@@ -38,14 +40,15 @@ func _verify_toolbox() -> void:
 		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
 		root.push_input(motion, true)
 		await process_frame
-	check(owned.rune_revealed[0] and main._rune_scraper_mode, "真实擦到70%揭晓首枚符文，按住期间不中断笔画")
+		if owned.rune_revealed[0]: break
+	check(owned.rune_revealed[0] and main._rune_scraper_mode, "真实擦到80%揭晓首枚符文，按住期间不中断笔画")
 	await pointer_button(point, false)
 	await create_timer(0.4).timeout
 	check(not main._rune_scraper_mode and owned.rune_revealed[0] and is_instance_valid(main._inspection_overlay), "松手后自动收好刮刀讲解，保留检视，无需Esc退出工具")
 	var hint := await expected_hint("rune_basics")
 	await frames()
 	check(Rect2(0, 0, 1280, 720).encloses(hint.panel.get_rect()) and hint.instruction_label.get_minimum_size().y <= hint.instruction_label.size.y + 1, "五元素基础收益完整显示，正文没有越出画布或裁切")
-	for term: String in ["强化+2", "生命+2", "护甲+3", "热诚+1", "受击优先级", "Esc → 玩法教学"]:
+	for term: String in ["暗：强化+2", "生命+2", "护甲+3", "火：热诚+2", "受击优先级", "Esc → 玩法教学"]:
 		check(hint.instruction_label.text.contains(term), "真实揭晓后教学包含：" + term)
 	check(not hint.instruction_label.text.contains("×1.5"), "基础符文教学不重复牌型的具体规则")
 	await capture_pack("25_basic_runes")
@@ -123,7 +126,7 @@ func _verify_toolbox() -> void:
 	index_scroll.ensure_control_visible(basics_button)
 	await frames()
 	await click_control(basics_button)
-	check(review.text.contains("火：强化+2") and not review.text.contains("旧版基础教学快照"), "玩法教学回看使用当前基础符文说明")
+	check(review.text.contains("火：热诚+2") and review.text.contains("暗：强化+2") and not review.text.contains("旧版基础教学快照"), "玩法教学回看使用当前基础符文说明")
 	check(page.find_child("Teaching_tutorial_step_squad_patterns", true, false) == null, "旧档快照不会把进阶大全重新加回目录")
 	var pair_button: Button = page.find_child("Teaching_rune_pattern_pair", true, false)
 	index_scroll.ensure_control_visible(pair_button)

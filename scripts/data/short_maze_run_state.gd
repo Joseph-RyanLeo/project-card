@@ -1,15 +1,20 @@
 class_name ShortMazeRunState
 extends RefCounted
 
-## D2-8 已确认的第一层八天流程。Main负责实际奖励、商店和战斗，
+## Main 负责实际奖励、商店和战斗，
 ## 本类只保存推进状态，不能由动画回调替代正式事务调用。
+enum Period { DAWN, NOON, SUNSET, NIGHT }
 enum Step { DAY_START, CHOOSING, EVENT, BATTLE_PREPARE, BATTLE_ACTIVE, BATTLE_RESULT, ENDED }
 
-const DAYS: int = 8 # 短路线固定为第一层八天，第八天日末为Boss
+const DAYS: int = 8 # 常规每层八天
+const MINE := "twisted_vein"
+const FOREST := "spirit_stained_forest"
+const TOMB := "styx_tomb"
 const ROUND_KINDS: Array[String] = ["free_event", "paid_event", "shop", "battle"]
 const INITIAL_FAILURE_PROTECTION: int = 2 # 前两次普通失败可继续，第三次结束
 
-var route_days: int = DAYS # 本局路线终点；教程4天，第一层8天
+var first_floor_pack := MINE
+var route_days: int = DAYS # 本局路线终点，教程4天，常规8或16天
 var daily_pack_rewards: bool = true # 仅兼容Demo2固定日期礼包，新D3局按任务开放
 var skip_first_day_shop := false
 var day: int = 1
@@ -23,7 +28,21 @@ var claimed_pack_days: Array[int] = []
 var rng := RandomNumberGenerator.new()
 
 
-func initialize(seed_value: int, skip_initial_shop: bool = false) -> void:
+static func roll_first_floor(seed_value: int, tutorial: bool) -> String:
+	# 新局种子由 randi() 均匀生成，用一位等概率选择，不消耗局内随机序列。
+	return MINE if tutorial or (seed_value & 1) == 1 else FOREST
+
+
+static func pack_for_day(day_number: int, first_pack: String) -> String:
+	return TOMB if day_number > DAYS else first_pack
+
+
+func current_pack() -> String:
+	return pack_for_day(day, first_floor_pack)
+
+
+func initialize(seed_value: int, skip_initial_shop: bool = false, tutorial: bool = false) -> void:
+	first_floor_pack = roll_first_floor(seed_value, tutorial)
 	skip_first_day_shop = skip_initial_shop
 	day = 1
 	round_index = 0
@@ -41,6 +60,10 @@ func commit_day_start() -> bool:
 		return false
 	step = Step.CHOOSING
 	return true
+
+
+static func period_for_round(index: int) -> Period:
+	return [Period.DAWN, Period.NOON, Period.SUNSET, Period.NIGHT][index]
 
 
 func get_round_kind() -> String:
@@ -177,6 +200,7 @@ func capture_state() -> Dictionary:
 	return {
 		"state_version": 2,
 		"route_days": route_days,
+		"first_floor_pack": first_floor_pack,
 		"daily_pack_rewards": daily_pack_rewards,
 		"skip_first_day_shop": skip_first_day_shop,
 		"day": day,
@@ -204,6 +228,7 @@ func restore_state(snapshot: Dictionary) -> bool:
 		snapshot["state_version"] = 2
 	if not _valid_snapshot(snapshot):
 		return false
+	first_floor_pack = snapshot.get("first_floor_pack", MINE)
 	route_days = int(snapshot.get("route_days", DAYS))
 	daily_pack_rewards = snapshot.get("daily_pack_rewards", true)
 	skip_first_day_shop = snapshot.get("skip_first_day_shop", false)
@@ -224,6 +249,7 @@ func _valid_snapshot(snapshot: Dictionary) -> bool:
 	for key: String in ["state_version", "day", "round_index", "step", "failure_protection"]:
 		if not _whole_number(snapshot.get(key)):
 			return false
+	if snapshot.get("first_floor_pack", MINE) not in [MINE, FOREST]: return false
 	var saved_limit: Variant = snapshot.get("route_days", DAYS)
 	if not _whole_number(saved_limit) or int(saved_limit) not in [4, 8, 16] or not snapshot.get("daily_pack_rewards", true) is bool: return false
 	var saved_day := int(snapshot.day)

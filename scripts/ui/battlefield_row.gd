@@ -72,6 +72,7 @@ var _active_drag_preview_offset: Vector2 = Vector2.ZERO
 var _active_drag_visual: CardDragPreview
 var _active_drag_last_position := Vector2.INF
 var _active_stack_feedback_drag_data: Dictionary = {}
+var _stack_feedback_pointer := Vector2.ZERO
 var _merge_preview_anchor_card: CardData
 var _merge_preview_alignment_revision: int = 0
 var _preview_drag_visual: CardDragPreview
@@ -98,13 +99,9 @@ func _process(_delta: float) -> void:
 	if _active_stack_feedback_drag_data.is_empty():
 		set_process(false)
 		return
-	var local_position := (
-		placement_overlay
-		.get_global_transform_with_canvas()
-		.affine_inverse()
-		* CrtProjection.viewport_mouse(get_viewport())
-	)
-	_update_stack_target_feedback(local_position.x, _active_stack_feedback_drag_data)
+	# 布局动画会移动目标，抓取点仍使用本次输入的画布坐标，避免实体鼠标覆盖手柄或曲面坐标。
+	var local := placement_overlay.get_global_transform_with_canvas().affine_inverse() * _stack_feedback_pointer
+	_update_stack_target_feedback(local.x, _active_stack_feedback_drag_data)
 
 
 func get_squad_container() -> HBoxContainer:
@@ -581,12 +578,12 @@ func _find_exact_equipment_snap(
 		or _find_equipment_candidate_slot(at_position, drag_data) != target_slot
 	):
 		return Vector2.INF
-	var equipment_data := drag_data.get("card_data") as CardData
-	var equipment_texture := EquipmentIndicatorStyle.get_texture(equipment_data)
+	if not drag_data.get("card_data") is CardData:
+		return Vector2.INF
 	var inverse := top_card.get_global_transform_with_canvas().affine_inverse()
 	var profile_started_usec := Time.get_ticks_usec() if performance_trace_enabled else 0
 	var snapped_center := CardView.find_nearest_attachment_center(
-		equipment_texture,
+		EquipmentIndicatorStyle.PLACEMENT_MASK,
 		EquipmentIndicatorStyle.DISPLAY_SIZE,
 		inverse * held_center_global,
 		EQUIPMENT_DROP_TRAVEL
@@ -828,6 +825,7 @@ func update_stack_target_feedback_global(
 		stop_stack_target_feedback()
 		return
 	_active_stack_feedback_drag_data = data.duplicate()
+	_stack_feedback_pointer = pointer_global_position
 	set_process(true)
 	var local_position := (
 		placement_overlay
@@ -1653,10 +1651,12 @@ func _get_sticky_stack_target(
 	return previous_target if not continued_intent.is_empty() else null
 
 
-func _get_legal_stack_candidates(pointer_x: float, data: Dictionary) -> Array[Dictionary]:
+func _get_legal_stack_candidates(pointer_x: float, data: Dictionary, radius := INF) -> Array[Dictionary]:
 	var candidates: Array[Dictionary] = []
 	var drag_center_x := _get_drag_card_center_x(pointer_x, data)
 	for slot: BoardSlot in _get_visible_real_slots():
+		var distance := absf(drag_center_x - _get_slot_visual_rect(slot).get_center().x)
+		if distance > radius: continue
 		var intent := _build_capacity_fitting_merge_intent(
 			slot,
 			pointer_x,
@@ -1664,11 +1664,10 @@ func _get_legal_stack_candidates(pointer_x: float, data: Dictionary) -> Array[Di
 		)
 		if intent.is_empty():
 			continue
-		var slot_center_x := _get_slot_visual_rect(slot).get_center().x
 		candidates.append({
 			"slot": slot,
 			"intent": intent,
-			"distance": absf(drag_center_x - slot_center_x),
+			"distance": distance,
 		})
 	return candidates
 
@@ -1712,7 +1711,7 @@ func _update_stack_target_feedback(pointer_x: float, data: Dictionary) -> void:
 	var source_slot := data.get("source_slot") as BoardSlot
 	var candidates: Array[Dictionary] = []
 	if data.get("kind") == &"card":
-		candidates = _get_legal_stack_candidates(pointer_x, data)
+		candidates = _get_legal_stack_candidates(pointer_x, data, STACK_TARGET_FEEDBACK_RADIUS)
 	else:
 		var squad_target := _find_compact_squad_merge_target(pointer_x, data)
 		if squad_target != null:

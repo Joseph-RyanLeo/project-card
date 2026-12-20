@@ -4,6 +4,7 @@ extends RefCounted
 ## 纹章与伤势使用用户提供的 14×14 原生像素贴纸，不重绘、不放大。
 
 const CardSlotLayout = preload("res://scripts/data/card_slot_layout.gd")
+const LineupMarkers = preload("res://scripts/data/lineup_markers.gd")
 
 const DISPLAY_SIZE := Vector2(14, 14) # 实际纹章与伤势贴纸保持用户素材的14×14逻辑尺寸
 const EMBLEM_DIR := "res://assets/card_ui/status/emblems/"
@@ -46,6 +47,9 @@ static func get_texture(kind: int, status_id: StringName) -> Texture2D:
 	var cache_key := "%s:%s" % [category, String(status_id)]
 	if _texture_cache.has(cache_key):
 		return _texture_cache[cache_key] as Texture2D
+	if status_id == LineupMarkers.WOUND or LineupMarkers.EMBLEMS.has(status_id):
+		_texture_cache[cache_key] = LineupMarkers.sticker_texture(status_id)
+		return _texture_cache[cache_key]
 	var filename := String(ALIASES.get(status_id, String(status_id)))
 	var path := (
 		EMBLEM_DIR if category == "emblem" else WOUND_DIR

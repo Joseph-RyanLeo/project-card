@@ -5,16 +5,14 @@ enum Chapter { VIDEO, AUDIO, CONTROLS, FEATURES, TOOLS }
 const Art = preload("res://scripts/ui/arcade_monitor.gd")
 const BookCoverTransition = preload("res://scripts/ui/book_cover_transition.gd")
 const SPREAD = preload("res://assets/ui/settings_book/spread.png")
-const CLOSED_BOOK_ART = preload("res://assets/ui/settings_book/closed.png")
 const PAGES = preload("res://assets/ui/settings_book/pages.png")
 const TAB_ART = preload("res://assets/ui/settings_book/tabs.png")
 const OPTION_PAPER = preload("res://assets/ui/settings_book/option_paper.png")
 const CHAPTERS := ["视频设置", "音频设置", "操作设置", "游戏功能设置", "开发者工具"]
-const SPREAD_POSITION := Vector2(135, 72) # 新原稿的书封左上角
-const PAGE_ORIGIN := Vector2(170, 94) # 新原稿的最上层纸面左上角
 const PAGE_SIZE := Vector2(400, 512) # 单张活动纸面的原生尺寸
+const PAGE_ORIGIN := BookCoverTransition.CENTER - PAGE_SIZE * Vector2(1.0, 0.5) # 左页左上角
 const TAB_OVERLAP := 20 # 新原稿书签藏在右页边缘下的像素宽度
-const TAB_TOP := 114 # 第一枚书签的原稿高度
+const TAB_TOP := PAGE_ORIGIN.y + 20 # 第一枚书签距纸页顶边的距离
 const TAB_LABEL_MARGIN := 2 # 书签文字与右侧像素边框的最小距离
 const TAB_REST_Z := 1 # 普通书签在书封之前、纸面之后
 const PAPER_Z := 2 # 首层静止纸面与翻页底层
@@ -24,21 +22,13 @@ const TAB_RECTS := [
 	Rect2(0, 0, 103, 32), Rect2(0, 46, 87, 32), Rect2(0, 91, 98, 32),
 	Rect2(0, 137, 87, 32), Rect2(0, 182, 113, 32), Rect2(0, 227, 105, 32),
 ] # 六枚原稿书签的像素范围
-const CLOSED_PAPER := Rect2i(7, 22, 30, 512) # 闭合图里的浅色纸叠
-const PAPER_EDGE_LAYERS := Vector3i(154, 162, 170) # 展开图左侧两层纸叠及顶页的原稿位置
-const CLOSED_TAB_MARKS: Array[Rect2i] = [
-	Rect2i(15, 42, 3, 32), Rect2i(18, 88, 3, 32), Rect2i(21, 133, 3, 32),
-	Rect2i(23, 179, 3, 32), Rect2i(26, 224, 3, 32), Rect2i(29, 269, 3, 32),
-] # 闭合图上六枚书签的细条，保留空白签的对应位置
-const LEFT_COLUMN := Vector2(214, 151) # 左页内容从原稿撕边纸片位置开始
-const RIGHT_COLUMN := Vector2(594, 151) # 右页排版起点
 const COLUMN_WIDTH := 332 # 每页内容宽度，与原稿纸片宽度一致
+const LEFT_COLUMN := PAGE_ORIGIN + Vector2(44, 57) # 保留撕边纸片在页内的位置
+const RIGHT_COLUMN := Vector2(BookCoverTransition.CANVAS.x - LEFT_COLUMN.x - COLUMN_WIDTH, LEFT_COLUMN.y) # 两栏距书脊等宽
 const ROW_HEIGHT := 52 # 设置项目背景的最小高度，足够容纳纸片上下撕边
 const ROW_GAP := 12 # 同一页内设置项目的间距
-const FOOTER_Y := 540 # 保存提示和返回按钮的顶部位置
+const FOOTER_Y := PAGE_ORIGIN.y + PAGE_SIZE.y - ROW_HEIGHT - 14 # 页脚纸片下沿留白
 const DIM_ALPHA := 0.48 # 打开书时的大厅压暗程度，沿用原稿暗幕透明度
-const OPEN_SECONDS := 0.32 # 规则书从闭合侧面展开的时长
-const CLOSE_SECONDS := 0.19 # 规则书双页合回闭合侧面的时长
 const INK := Color("382319") # 书上的文字颜色
 
 var _pages: Array[Control] = []
@@ -61,10 +51,8 @@ func _build_layout() -> void:
 	theme = _make_paper_theme()
 	_cover = BookCoverTransition.new()
 	add_child(_cover)
-	var cover_bounds := Rect2(SPREAD_POSITION, SPREAD.get_size())
-	_cover.setup(cover_bounds, CLOSED_BOOK_ART, DIM_ALPHA)
+	_cover.setup(SPREAD.get_size(), Rect2(PAGE_ORIGIN, PAGE_SIZE), DIM_ALPHA, true)
 	_book = _cover.spread
-	Art.picture(_book, SPREAD, cover_bounds)
 	_build_tabs()
 	_paper = Control.new()
 	_paper.z_index = PAPER_Z
@@ -83,15 +71,16 @@ func _build_layout() -> void:
 	var status_paper := _paper_panel(_footer)
 	status_paper.position = Vector2(LEFT_COLUMN.x, FOOTER_Y)
 	status_paper.size.x = COLUMN_WIDTH
+	status_paper.set_meta("book_scrap", true)
 	_build_status(status_paper)
 	var back := Style.button(_footer, "返回", "SettingsBackButton", closed.emit)
 	back.custom_minimum_size = Vector2(144, ROW_HEIGHT) # 返回按钮宽度，保留完整纸边
 	back.position = Vector2(RIGHT_COLUMN.x + COLUMN_WIDTH - back.custom_minimum_size.x, FOOTER_Y)
 	back.size = back.custom_minimum_size
-	var cover_tabs: Array[Control] = []
-	cover_tabs.assign(_tabs)
-	cover_tabs.append(_book.get_node("ReservedSettingsTab") as Control)
-	_cover.map_details(CLOSED_PAPER, PAPER_EDGE_LAYERS, PAGE_ORIGIN.y, CLOSED_TAB_MARKS, cover_tabs, PAPER_Z)
+	back.set_meta("book_scrap", true)
+	for option: OptionButton in [display_option, name_font_option]:
+		var popup := option.get_popup()
+		popup.visibility_changed.connect(_cover.occlude_scraps.bind(popup))
 	reset_chapter()
 
 
@@ -182,6 +171,7 @@ func _build_chapter(index: int) -> void:
 	for column: VBoxContainer in [left, right]:
 		for control: Control in column.get_children():
 			control.custom_minimum_size.y = ROW_HEIGHT
+			control.set_meta("book_scrap", true)
 
 
 func _column(parent: Control, origin: Vector2) -> VBoxContainer:
@@ -250,7 +240,7 @@ func animate_book(opening: bool) -> void:
 	if not opening and is_instance_valid(_page_tween):
 		_page_tween.kill()
 		_finish_chapter_turn()
-	await _cover.animate(opening, OPEN_SECONDS if opening else CLOSE_SECONDS)
+	await _cover.animate(opening)
 
 
 func _select_chapter(index: int) -> void:
@@ -280,7 +270,9 @@ func _select_chapter(index: int) -> void:
 		turning_tabs.append(crossed)
 		_tabs[crossed].hide()
 	curl.attach_bookmarks(turning_tabs, _draw_turning_tab)
+	_cover.turn_pages(curl)
 	_paper.hide()
+	_refresh_scraps.call_deferred()
 	_page_tween = curl.animate(self, _finish_chapter_turn, CollectionPageCurl.SECTION_SECONDS)
 
 
@@ -292,15 +284,17 @@ func _turn_face(index: int, side: int) -> Control:
 	face.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 	face.theme = theme
 	Art.picture(face, _paper_textures[side], Rect2(Vector2.ZERO, PAGE_SIZE))
-	# 只复制这一帧的显示状态，真实设置控件和它们的信号留在原页。
+	# 标题、选项列和页脚均以双页为坐标系。只复制本侧的子树，避免另一整栏复制后又被裁掉。
 	for content: Control in [_pages[index], _footer]:
-		var snapshot := content.duplicate(0) as Control
-		snapshot.position = -face.position
-		snapshot.show()
-		# 手柄会枚举可点击控件，纸面副本也必须从可选目标中排除。
-		for control: Control in snapshot.find_children("*", "Control", true, false):
-			control.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		face.add_child(snapshot)
+		for column: Control in content.get_children():
+			if not face.get_rect().has_point(column.position): continue
+			var snapshot := column.duplicate(0) as Control
+			snapshot.position = column.position - face.position
+			# 手柄会枚举可点击控件，纸面副本也必须从可选目标中排除。
+			snapshot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			for control: Control in snapshot.find_children("*", "Control", true, false):
+				control.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			face.add_child(snapshot)
 	return face
 
 
@@ -314,6 +308,13 @@ func _finish_chapter_turn() -> void:
 		_pages[i].visible = i == _chapter
 	_sync_bookmarks()
 	_paper.show()
+	_refresh_scraps.call_deferred()
+
+
+func _refresh_scraps() -> void:
+	# 容器完成排版后，读取真实选项的边界。翻页期间改用静止页和活动页的快照。
+	var curl := _turn_overlay.get_node("MovingPage") as CollectionPageCurl if _turn_overlay != null else null
+	_cover.mount_scraps(_turn_overlay if curl else _paper, curl, PAGES, OPTION_PAPER)
 
 
 func _sync_bookmarks() -> void:

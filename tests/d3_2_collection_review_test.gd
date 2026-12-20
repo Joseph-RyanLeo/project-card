@@ -55,7 +55,7 @@ func _run() -> void:
 		var card := collection.create_card(load("res://resources/cards/" + name + ".tres"))
 		cards.append(card)
 	check(progress.finish_run(cards, [], 5, "abandoned", 3, [{"day": 1, "won": true, "ending": ""}, {"day": 2, "won": true, "ending": ""}], 2) and progress.show_selection(), "以正式结算生成跨品级与行动方式候选")
-	check(RunSaveService.new().save_checkpoint(shell.run_slots.get_slot_path(0), {"schema_version": RunSaveService.SCHEMA_VERSION, "profile_progress": progress.capture_state()}) == OK, "真实临时JSON保存候选与已入账积分")
+	check(RunSaveService.new().save_checkpoint(shell.run_slots.get_slot_path(0), {"schema_version": RunSaveService.SCHEMA_VERSION, "profile_progress": progress.capture_state()}) == OK, "真实临时JSON保存候选与已入账声望")
 	root.add_child(shell)
 	shell.apply_display_mode(shell.DisplayMode.WINDOW_720P)
 	await frames()
@@ -115,8 +115,8 @@ func _run() -> void:
 	await create_timer(0.8).timeout
 	var score := RunScoreService.card_score(panel._cells[fire_id].view.get_owned_card())
 	var score_text := text_rows(details)
-	check(score_text.contains("单卡基础积分：%d" % score.total) and score_text.contains("品级：%d" % score.parts.grade) and score_text.contains("本局倍率：1.2"), "积分页复用正式计分器，显示单卡基础分、组成及本局倍率")
-	check(score_text.contains("统一向下取整") and shell.slot_progress.profile.points == balance, "查看积分构成不重复发分或逐卡另行取整")
+	check(score_text.contains("单卡基础声望：%d" % score.total) and score_text.contains("品级：%d" % score.parts.grade) and score_text.contains("本局倍率：1.2"), "声望页复用正式计分器，显示单卡基础分、组成及本局倍率")
+	check(score_text.contains("统一向下取整") and shell.slot_progress.profile.points == balance, "查看声望构成不重复发分或逐卡另行取整")
 	await capture_review("07_score_details")
 	await key(KEY_ESCAPE)
 	await wait_inspection_closed(panel)
@@ -129,7 +129,7 @@ func _run() -> void:
 	await key(KEY_ESCAPE)
 	await create_timer(0.5).timeout
 	check(not is_instance_valid(panel._inspection), "动画途中关闭不会迟到弹出详情")
-	check(shell.slot_progress.run.candidates == original and shell.slot_progress.run.selection.size() == 1, "筛选、动画、详情和积分全程不改候选或选择")
+	check(shell.slot_progress.run.candidates == original and shell.slot_progress.run.selection.size() == 1, "筛选、动画、详情和声望全程不改候选或选择")
 	print("D3-2 collection review checks: %d, failures: %d" % [checks, failures])
 	shell.free()
 	await frames()

@@ -66,6 +66,10 @@ func _capture(name_value: String) -> void:
 
 func _run() -> void:
 	create_timer(45).timeout.connect(func(): push_error("事件卡片专项超时"); quit(1))
+	# 默认布景回归不读取开发者本地的自定义关卡或详情页。
+	var decor_data = preload("res://scripts/data/event_decor.gd")
+	decor_data._loaded = true
+	decor_data._cache = {}
 	if DisplayServer.get_name() != "headless": await _test_native_tarot_back()
 	shell = DISPLAY.instantiate()
 	main = shell.get_node("RenderContainer/InternalViewport/DesignCanvas/Main")
@@ -85,6 +89,19 @@ func _run() -> void:
 	maze.story_events.config.appearance.bone_tower = {"floors": [1], "formal": true}
 	var chosen_index := _deal("ioann_prayer")
 	await create_timer(0.6).timeout
+	var decor := maze._event_table._board.get_node("EventMine") as TextureRect
+	check(decor.mouse_filter == Control.MOUSE_FILTER_IGNORE and decor.z_index > maze._event_table._deck.z_index, "摆件可覆盖牌堆且不接管点击")
+	if DisplayServer.get_name() != "headless":
+		var image := decor.texture.get_image()
+		# 相机视口以两倍分辨率采样，检验范围按实际纹理与桌面尺寸换算。
+		var pixels_per_unit := Vector2(image.get_size()) / decor.size
+		var deck: Button = maze._event_table._deck
+		var center := Rect2i((deck.position - decor.position) * pixels_per_unit, deck.size * pixels_per_unit)
+		check(image.get_region(center).get_used_rect().size == Vector2i.ZERO, "抽牌区保持透明")
+		for x: int in [0, center.end.x]:
+			var side := image.get_region(Rect2i(x, 0, center.position.x, image.get_height()))
+			check(side.get_used_rect().has_area(), "抽牌桌两侧均有摆件")
+	await _capture("mine-deck")
 	await _click(maze._event_table._deck)
 	if maze._event_table.busy: await maze._event_table.choices_ready
 	check(chosen_index >= 0 and maze._event_table.cards.size() == 3, "实际牌桌发出三张候选")
@@ -99,8 +116,9 @@ func _run() -> void:
 	var deck_top: EventCardView = maze._event_table.find_child("DeckTopCard", true, false)
 	check(deck_top.tarot_back == maze._event_table.cards[0].tarot_back, "中央牌堆与首张候选使用相同牌背")
 	if deck_top.tarot_back != null:
-		var deck_art := deck_top.get_parent().get_child(0) as TextureRect
-		check(deck_art.texture is AtlasTexture and deck_art.position.y == EventCardView.CARD_SIZE.y, "中央牌堆的旧顶牌只留下下方叠牌厚度")
+		var stack: Node3D = maze._event_table._board.get_node("TableTray")._root.get_node("CardStack")
+		var top := stack.get_child(-1) as MeshInstance3D
+		check(stack.is_visible_in_tree() and is_equal_approx(top.position.y + top.mesh.size.y * 0.5, 0.96), "中央实体牌堆与森林路牌等高")
 	var paths := maze.run.paths.duplicate(true)
 	var rng_state := maze.run.rng.state
 	maze.refresh()
@@ -125,6 +143,7 @@ func _run() -> void:
 		quit(1)
 		return
 	var selected: EventCardView = maze._event_table.get_node("SelectedEventCard")
+	check(maze._event_table.find_child("EventMine", true, false) == null, "抽牌摆件随旧板退场，给正文和奖励让位")
 	check(selected.face_up and selected.position.x < maze._event_table.get_node("EventDescription").position.x, "正面牌在左，描述和操作在右")
 	await _capture("prayer")
 	check(maze.choose_story_option(0), "祈愿领取太阳")

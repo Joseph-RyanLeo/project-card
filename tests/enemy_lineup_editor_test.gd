@@ -23,12 +23,113 @@ func _run() -> void:
 	create_timer(28).timeout.connect(func(): push_error("阵容调试专项超时"); quit(1))
 	for path: String in [DRAFT, EXPORT, SAVE, SAVE + ".bak"]: DirAccess.remove_absolute(path)
 	root.size = Vector2i(1280, 720)
+	await _repeat_cards()
 	var levels := await _editor_workflow()
 	await _test_lineup_trial_playback()
 	await _real_encounter(levels)
 	for path: String in [DRAFT, EXPORT, SAVE, SAVE + ".bak"]: DirAccess.remove_absolute(path)
 	print("阵容调试专项：%d 项，%d 失败" % [assertions, failures])
 	quit(1 if failures else 0)
+
+
+func _repeat_cards() -> void:
+	var draft := "/private/tmp/project-card-repeat-%d.json" % OS.get_process_id()
+	var editor := LineupEditor.new()
+	editor.draft_path = draft
+	editor.export_path = draft + ".export"
+	root.add_child(editor)
+	editor._duplicate_lineup(true)
+	var workspace := editor.workspace
+	var table := workspace.table
+	var ids := {}
+	for row: BattlefieldRow in [table.enemy_front_row, table.enemy_back_row]:
+		var member := _first_template(workspace, &"forest_chief")
+		var drag := {"kind": &"card", "source_type": &"collection", "owned_card": member, "card_data": member.get_battlefield_card()}
+		check(table._transfer_card(drag, &"board", row, 0), "从模板放入同名随从")
+		var item := _first_template(workspace, &"forest_chief_amulet")
+		check(table._equip_item_on_squad(row, {"source_type": &"collection", "owned_card": item, "drop_intent": {"operation": &"equip_item", "target_slot": row.get_squads()[0]}}), "两队装备同名护符")
+		for instance: OwnedCard in [member, item]:
+			ids[instance.instance_id] = true
+	check(ids.size() == 4, "同名随从和同名装备都拥有独立实例")
+	await _edit_minion_stats(table)
+	var saved := editor._save_draft()
+	check(saved, "重复卡草稿保存 " + editor._status.text)
+	if saved:
+		editor._export_level()
+		var levels: Dictionary = Catalog.read_document(editor.export_path).get("levels", {})
+		check(levels.has("maze_1"), "同名卡阵容可以导出")
+		var prepared := editor._prepare(levels.maze_1[3])
+		var metrics := Metrics.measure(prepared)
+		check(metrics.health == 39 and metrics.armor == 11, "正式导出重建后耐久指标包含生命和护甲差额")
+		await process_frame
+		editor.free()
+		editor = LineupEditor.new()
+		editor.draft_path = draft
+		root.add_child(editor)
+		editor._select_lineup(3)
+		workspace = editor.workspace
+		table = workspace.table
+		var loaded: SquadData = table.enemy_front_row.get_squads()[0].get_squad_data()
+		check(loaded.get_preview_action_value() == 5 and loaded.get_effective_max_health() == 19 and loaded.get_effective_base_armor() == 6 and is_equal_approx(loaded.get_preview_action_interval(), BattleRules.get_action_interval(6, 1)), "重开草稿保留四项绿字")
+		var another := _first_template(workspace, &"forest_chief")
+		check(not ids.has(another.instance_id), "重开后新模板编号与已有随从不冲突")
+		check(table._transfer_card({"kind": &"card", "source_type": &"collection", "owned_card": another, "card_data": another.get_battlefield_card()}, &"board", table.enemy_front_row, 1) and editor._save_draft(), "重开后继续添加第三张并保存")
+		var reopened: Dictionary = Catalog.read_document(draft).levels.maze_1[3]
+		var encounter: Dictionary = Builder.new().restore(reopened.visual.encounter, editor.registry)
+		check(encounter.get("owned", []).size() == 5, "读回三名随从与两件装备")
+		workspace.toggle_view()
+		var ally := _first_template(workspace, &"ember_squire")
+		table._transfer_card({"kind": &"card", "source_type": &"collection", "owned_card": ally, "card_data": ally.get_battlefield_card()}, &"board", table.front_row, 0)
+		check(editor._start_trial(false), "读档后可用调整后的阵容试打")
+		var state: BattleSquadState = table.battle_controller.enemy_states[0]
+		check(state.get_zeal_layers() == 1 and is_equal_approx(state.get_action_interval(), loaded.get_preview_action_interval()) and state.current_armor == 6 and state.get_max_health() == 19, "实际试打采用调节后的热诚、护甲与生命")
+		check(state.get_display_action_value() == 15, "试打攻击包含原始 4、手调 1 和酋长保护加成 10")
+		editor._return_to_formation()
+	await process_frame
+	editor.free()
+	for path: String in [draft, draft + ".export"]:
+		if FileAccess.file_exists(path): DirAccess.remove_absolute(path)
+
+
+func _edit_minion_stats(table: Control) -> void:
+	var slot: BoardSlot = table.enemy_front_row.get_squads()[0]
+	var squad := slot.get_squad_data()
+	var owned := squad.get_action_source_instance()
+	var other: OwnedCard = table.enemy_back_row.get_squads()[0].get_squad_data().get_action_source_instance()
+	var view := slot.get_primary_card_view()
+	view.inspection_requested.emit(view, view.card_data, owned)
+	await create_timer(0.32).timeout
+	var panel := table._inspection_overlay.get_node_or_null("LineupStatToolbox") as PanelContainer
+	check(panel != null and panel.is_visible_in_tree(), "布阵右键检视随从显示数值工具箱")
+	if panel == null: return
+	(panel.find_child("bonus_zeal_minus", true, false) as Button).pressed.emit()
+	check(squad.get_preview_action_interval() > owned.card_data.cooldown_seconds, "减少热诚会延长冷却")
+	(panel.find_child("ResetStats", true, false) as Button).pressed.emit()
+	check(owned.permanent_growth.is_empty() and squad.get_effective_base_armor() == 5, "重置只移除本卡调整并保留装备")
+	for key: String in ["bonus_value_plus", "bonus_armor_plus", "bonus_max_health_minus", "bonus_zeal_plus"]:
+		var point := (panel.find_child(key, true, false) as Button).get_global_rect().get_center()
+		_pointer_motion(point, point, false)
+		_pointer_button(point, true)
+		_pointer_button(point, false)
+	await create_timer(CardView.STAT_CHANGE_SECONDS + 0.1).timeout
+	var card: CardView = table._inspection_card_view
+	check(card.value_label._stat_base_text == "4" and card.value_label._stat_delta_text == "1" and card.armor_label._stat_base_text == "0" and card.armor_label._stat_delta_text == "6", "攻击与护甲只改差额，装备加成继续叠加")
+	check(card.health_label._stat_base_text == "20" and not card.health_label._stat_positive and card.health_label.text == "19" and card.cooldown_label._stat_color == RuneNumberDisplay.STAT_GAIN_COLOR, "生命减益与冷却加速实时反映在检视卡面")
+	check(other.permanent_growth.is_empty() and owned.card_data.cooldown_seconds == 6.0, "同名随从及共享基础冷却不受影响")
+	var stacked := SquadData.from_owned_card(owned)
+	var right := _first_template(table.lineup_workspace, &"ember_squire")
+	var member := right.get_battlefield_card()
+	stacked.horizontal_cards.append(member)
+	stacked.layer_cards.append(member)
+	stacked.bind_owned_card(member, right)
+	check(stacked.get_preview_action_value() == 5 and stacked.get_action_source_zeal() == 1 and stacked.get_effective_max_health() == right.card_data.max_health and stacked.get_effective_base_armor() == right.card_data.armor, "横叠左卡只贡献攻击和热诚")
+	stacked.horizontal_cards.reverse()
+	check(stacked.get_preview_action_value() == right.card_data.base_value and stacked.get_action_source_zeal() == 0 and stacked.get_effective_max_health() == 19 and stacked.get_effective_base_armor() == 1, "横叠右卡只贡献生命和护甲")
+	await _capture_screen("stat-toolbox")
+	table._toggle_inspection_library()
+	await create_timer(0.3).timeout
+	check(not panel.visible, "展开贴纸工具箱不会与调节面板重叠")
+	table._close_card_inspection(true)
 
 
 func _editor_workflow() -> Dictionary:
@@ -55,7 +156,15 @@ func _editor_workflow() -> Dictionary:
 	table.recent_bookmark_button.pressed.emit()
 	await create_timer(0.7).timeout
 	check(editor._management.visible and table.get_displayed_collection_cards().is_empty(), "蓝签翻到阵容管理而非最近使用")
+	var import_button := editor._management.find_child("ImportLineups", true, false) as Button
+	check(import_button.is_visible_in_tree() and editor._management.get_global_rect().encloses(import_button.get_global_rect()), "导入按钮位于蓝签管理页内")
+	var windows_path := "C:/Users/DevelopmentUser2026/AppData/Roaming/Godot/app_userdata/Project Card/enemy_lineups.json"
+	editor._status.text = "已导出\n" + windows_path
+	await process_frame
+	await process_frame
+	check(editor._status.get_content_height() <= editor._status.size.y and editor._status.get_content_width() <= editor._status.size.x and editor._management.get_global_rect().encloses(editor._status.get_global_rect()), "Windows 长路径在管理页内完整换行显示")
 	await _capture_screen("blue")
+	editor._status.text = ""
 	table.recent_bookmark_button.pressed.emit()
 	await create_timer(0.7).timeout
 	var right_click := InputEventMouseButton.new()
@@ -173,11 +282,13 @@ func _editor_workflow() -> Dictionary:
 	editor.name_edit.text_changed.emit("掩护编队")
 	check(editor._save_draft(), "同关卡保存第五套独立阵容")
 	editor._export_level()
+	check(editor._status.text == "已导出\n" + ProjectSettings.globalize_path(EXPORT) and editor._status.selection_enabled, "导出显示可选中复制的完整实际文件路径")
 	var saved := Catalog.read_document(DRAFT)
 	var exported := Catalog.read_document(EXPORT)
 	var level: Array = saved.get("levels", {}).get("maze_1", [])
 	check(level.size() == 5 and level[3].name == "夹击编队" and level[4].name == "掩护编队", "独立名称和阵容按同一关卡保存")
 	check(exported.get("version") == 1 and exported.get("levels", {}).get("maze_1", []) == level, "导出正式可读取的版本与配置结构")
+	_check_level_groups(editor, level)
 	editor._sessions.clear()
 	editor._select_level(0)
 	check(editor.lineup_picker.item_count == 5, "从已保存的草稿恢复五套阵容")
@@ -246,9 +357,72 @@ func _editor_workflow() -> Dictionary:
 	editor._switch_button.pressed.emit()
 	await create_timer(0.5).timeout
 	await _capture_screen("desk")
+	await _check_import(editor)
 	lab.free()
 	await process_frame
 	return exported.get("levels", {})
+
+
+func _check_import(editor: LineupEditor) -> void:
+	var before := FileAccess.get_file_as_bytes(DRAFT)
+	var incoming: Dictionary = Catalog.read_document(Catalog.FORMAL_PATH).levels
+	var invalid := EXPORT + ".invalid.json"
+	var bad := incoming.duplicate(true)
+	bad.forest_4[0].visual.encounter.collection.cards[0].card_id = "unknown_minion"
+	Catalog.write_document(invalid, bad)
+	editor._preview_import(invalid)
+	check(editor._status.text.contains("导入失败") and not editor.has_node("ConfirmLineupImport") and FileAccess.get_file_as_bytes(DRAFT) == before, "后续关卡无效时整份拒绝且不改草稿")
+	DirAccess.remove_absolute(invalid)
+	var button := editor._management.find_child("ImportLineups", true, false) as Button
+	button.pressed.emit()
+	var picker := editor.get_node("LineupImportPicker") as FileDialog
+	check(picker.visible and picker.access == FileDialog.ACCESS_FILESYSTEM and picker.file_mode == FileDialog.FILE_MODE_OPEN_FILE, "导入按钮打开文件选择器")
+	picker.current_path = ProjectSettings.globalize_path(Catalog.FORMAL_PATH)
+	await process_frame
+	picker.get_ok_button().pressed.emit()
+	await process_frame
+	await process_frame
+	var confirm := editor.get_node_or_null("ConfirmLineupImport") as ConfirmationDialog
+	check(confirm != null and confirm.visible, "导入前确认关卡范围 " + editor._status.text)
+	if confirm == null: return
+	confirm.get_cancel_button().pressed.emit()
+	await process_frame
+	check(FileAccess.get_file_as_bytes(DRAFT) == before and editor._pack == ShortMazeRunState.MINE, "取消导入不改变关卡和文件")
+	editor._sessions["forest_2"] = []
+	editor._preview_import(Catalog.FORMAL_PATH)
+	confirm = editor.get_node("ConfirmLineupImport")
+	confirm.get_ok_button().pressed.emit()
+	await process_frame
+	var saved: Dictionary = Catalog.read_document(DRAFT).levels
+	check(saved.forest_2 == incoming.forest_2 and saved.forest_4 == incoming.forest_4 and saved.maze_1.size() == 5 and saved.has("forest_8"), "多关导入完整保留可视化数据与其他关卡草稿")
+	check(editor._pack == ShortMazeRunState.FOREST and editor._day == 2 and editor.lineup_picker.item_count == incoming.forest_2.size() and editor._working == incoming.forest_2[0], "导入后刷新已有会话并打开首关")
+	editor._select_level(3)
+	check(editor._lineups == incoming.forest_4 and not editor._prepare(editor._working).has("error"), "切换到第二个导入关卡可试打")
+
+
+func _check_level_groups(editor: LineupEditor, mine: Array) -> void:
+	var regions := editor.region_picker
+	var levels := editor.level_picker
+	var titles := ["1层 · 扭曲矿脉", "1层 · 灵染之森", "2层 · 冥河墓穴", "3层", "4层", "新手教程"]
+	var first_days := [1, 1, 9, 17, 25, 1]
+	var counts := [8, 8, 8, 8, 4, 4]
+	check(regions.item_count == titles.size(), "按楼层排列两个一层区域、后续楼层和教程")
+	for index: int in titles.size():
+		regions.select(index)
+		regions.item_selected.emit(index)
+		check(regions.get_item_text(index) == titles[index] and levels.item_count == counts[index] and editor._day == first_days[index] and editor._tutorial == (index == 5), "%s 仅显示本组关卡并定位首关" % titles[index])
+		if editor._pack != ShortMazeRunState.FOREST: continue
+		for offset: int in levels.item_count:
+			levels.select(offset)
+			levels.item_selected.emit(offset)
+			var day := offset + 1
+			var expected := editor._reference_lineups()
+			check(levels.get_item_text(offset) == "1-%d" % day and editor._day == day and editor.lineup_picker.item_count == expected.size() and editor._working.id == expected[0].id, "灵染之森 1-%d 可选且载入对应正式阵容" % day)
+		check(editor._save_draft(), "灵染之森 1-8 可保存草稿")
+		editor._export_level()
+		var exported: Dictionary = Catalog.read_document(editor.export_path).levels
+		check(exported.has("forest_8") and exported.forest_8 == Catalog.read_document(editor.draft_path).levels.forest_8 and exported.maze_1 == mine, "森林末关独立保存和导出，不覆盖矿脉配置")
+	editor._select_region(0)
 
 
 func _test_lineup_trial_playback() -> void:
@@ -274,6 +448,15 @@ func _test_lineup_trial_playback() -> void:
 			break
 	ally.apply_permanent_growth(OwnedCard.STAT_MAX_HEALTH, 300)
 	table._transfer_card({"kind": &"card", "source_type": &"collection", "owned_card": ally, "card_data": ally.card_data}, &"board", table.front_row, 0)
+	await create_timer(0.3).timeout
+	await _click_in_display(shell, table.front_row.get_squads()[0].get_primary_card_view(), MOUSE_BUTTON_RIGHT)
+	await create_timer(0.3).timeout
+	var reduce := table.find_child("bonus_armor_minus", true, false) as Button
+	check(is_instance_valid(reduce), "显示壳内右键我方随从也能调整数值")
+	if is_instance_valid(reduce):
+		await _click_in_display(shell, reduce)
+		check(ally.get_effective_base_armor() == ally.card_data.armor - 1, "我方调节只影响试打实例")
+		table._close_card_inspection(true)
 	await _click_in_display(shell, editor._start_button)
 	await create_timer(0.3).timeout
 	var controller: BattleController = table.battle_controller
@@ -300,6 +483,7 @@ func _test_lineup_trial_playback() -> void:
 	var slot: BoardSlot = table.front_row.get_squads().front()
 	await _click_in_display(shell, slot.get_primary_card_view(), MOUSE_BUTTON_RIGHT)
 	check(paused and is_instance_valid(table._inspection_overlay), "同桌试打暂停时仍可右键检视战场卡牌")
+	check(not table._inspection_overlay.has_node("LineupStatToolbox"), "试打中检视为只读")
 	await _press_trial_key(KEY_ESCAPE)
 	await create_timer(0.45).timeout
 	check(paused and not is_instance_valid(table._inspection_overlay), "试打退出检视后保留手动暂停")

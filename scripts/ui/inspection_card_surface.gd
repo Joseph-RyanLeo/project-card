@@ -4,6 +4,9 @@ extends TextureRect
 ## 整张卡先合成后倾斜；命中点使用与着色器相同的逆投影，避免贴纸错位。
 const CrtProjection = preload("res://scripts/ui/crt_projection.gd")
 const SHADER = preload("res://shaders/card_preview_3d.gdshader")
+const REVEAL_SHAKE_SECONDS := 0.26 # 符文揭晓后整卡震动衰减时间
+const REVEAL_SHAKE_PIXELS := Vector2(7, 5) # 检视画面上横纵最大位移，单位为逻辑像素
+const SHAKE_STRENGTH := [0.36, 0.60, 1.0] # I、II、III 级相对震幅
 const FocusOutline = preload("res://scripts/ui/focus_outline.gd")
 const EffectPopup = preload("res://scripts/ui/card_effect_popup.gd")
 const PADDING := Vector2(18, 18) # 容纳卡面外角标和贴纸
@@ -20,6 +23,8 @@ var tilt_locked := false
 var drop_handler: Callable
 var sticker_help_handler: Callable
 var _sticker_popup: CanvasLayer
+var _reveal_shake: Tween
+var _shake_strength := 0.0 # 同帧收刀时只播放最强一档
 var _drop_preview: TextureRect
 var _fusion_highlights: Control
 var _fusion_targets: Array[Dictionary] = []
@@ -66,7 +71,7 @@ func _setup_content(value: Control, content_size: Vector2) -> void:
 	viewport.transparent_bg = true
 	viewport.disable_3d = true
 	viewport.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST # 内层放大原画仍保留硬像素；不能只设置最终纹理的采样
-	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	add_child(viewport)
 	value.reparent(viewport)
 	value.position = content_padding
@@ -105,6 +110,41 @@ func _process(delta: float) -> void:
 	if get_hovered_sticker_help().is_empty(): return
 	if not is_instance_valid(_sticker_popup): _sticker_popup = EffectPopup.shared(get_tree())
 	_sticker_popup.show_sticker(self)
+
+
+func capture_rune_coating(origin: Vector2) -> Image:
+	# 每槽只在首次动刀、刷新遮罩前读取一次。合成画面已包含超框叠底和浮雕明暗。
+	if DisplayServer.get_name() == "headless":
+		return null
+	var frame := viewport.get_texture().get_image()
+	if frame == null or frame.is_empty():
+		return null
+	var corner := Vector2i(((card.position + origin) * render_scale).round())
+	var coat := frame.get_region(Rect2i(corner, Vector2i((card.rune_slot_size * render_scale).round())))
+	if coat.get_size() != Vector2i.ONE * RuneRevealCoverStyle.MASK_SIZE:
+		coat.resize(RuneRevealCoverStyle.MASK_SIZE, RuneRevealCoverStyle.MASK_SIZE, Image.INTERPOLATE_NEAREST)
+	return coat
+
+
+func play_rune_reveal(index: int, scraped: PackedByteArray, coating: Image) -> void:
+	if not is_instance_valid(card): return
+	var level := card.play_rune_reveal(index, scraped, coating, REVEAL_SHAKE_SECONDS)
+	var strength: float = SHAKE_STRENGTH[level - 1]
+	# 与卡包撕封共用合成后位移。只移动整张卡的画面，刀头、命中和检视开合布局保持原位。
+	if is_instance_valid(_reveal_shake) and _reveal_shake.is_valid():
+		if _reveal_shake.get_total_elapsed_time() == 0.0:
+			_shake_strength = maxf(_shake_strength, strength)
+			return
+		_reveal_shake.kill()
+	_shake_strength = strength
+	_reveal_shake = create_tween()
+	_reveal_shake.tween_method(_set_reveal_shake, 0.0, 1.0, REVEAL_SHAKE_SECONDS)
+
+
+func _set_reveal_shake(progress: float) -> void:
+	var seconds := progress * REVEAL_SHAKE_SECONDS
+	var shake := Vector2(sin(seconds * 83.0), -sin(seconds * 107.0)) * REVEAL_SHAKE_PIXELS
+	effect.set_shader_parameter("visual_offset", (shake * _shake_strength * (1.0 - progress)).round() / scale)
 
 
 func get_hovered_sticker_help() -> Dictionary:

@@ -132,8 +132,8 @@ func _test_spells() -> void:
 	var actor := _fight.player_states[0]
 	_check(actor.modifiers.get_additive(BattleModifier.Stat.ACTION_VALUE) == 3.0 and actor.modifiers.get_additive(BattleModifier.Stat.MAX_HEALTH) == 5.0, "平民英雄正常释放给Ⅰ级队长+3/+5")
 	_check(_fight.player_states[1].modifiers.get_additive(BattleModifier.Stat.MAX_HEALTH) == 0.0, "平民英雄跳过IV级队长")
-	_check(actor.current_health == militia.get_effective_max_health() + 6 and actor.get_active_rune_stat_bonus(&"base_armor") == 2 and actor.get_zeal_layers() == 2, "元素爆发同步生命、护甲和暗热诚")
-	_check(actor.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT) == 4.0, "元素爆发只将火强化翻倍一次")
+	_check(actor.current_health == militia.get_effective_max_health() + 6 and actor.get_active_rune_stat_bonus(&"base_armor") == 2 and actor.get_zeal_layers() == 4, "元素爆发同步生命、护甲和火热诚")
+	_check(actor.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT) == 4.0, "元素爆发只将暗强化翻倍一次")
 	var foe := _fight.enemy_states[0]
 	_check(foe.get_zeal_layers() == -10 and _fight.gilded.next_delay(0.0) == 10.0, "干扰覆盖开场十秒")
 	_fight.elapsed_seconds = 10.0
@@ -217,12 +217,20 @@ func _test_equipment_and_copy() -> void:
 	var summoner := _squad("kalis_summoner")
 	summoner.equip_item(insect)
 	var reserve := _owned("shieldwall_private")
+	reserve.rune_revealed.fill(true)
+	reserve.rare_runes.assign([{"name":"王冠","level":3}])
+	reserve.set_emblem_slot(0, {"instance_id":"copy_emblem", "emblem_id":"火把"})
+	reserve.set_wound_slot(0, {"instance_id":"copy_wound", "wound_id":"中毒Ⅰ", "level":1})
 	reserve.apply_permanent_growth(OwnedCard.STAT_MAX_HEALTH, 7)
 	_start([summoner, _squad("militia")], [_squad("musketeer")], [], [reserve])
 	_kill(_fight.player_states[1])
 	var copied: BattleSquadState = _fight.player_states.back()
 	var copy_owner: OwnedCard = copied.squad_data.get_effect_source_instance()
 	_check(copied.battle_summoned and copied.formation_index == 1 and copy_owner.instance_id != reserve.instance_id and copy_owner.get_permanent_growth(OwnedCard.STAT_MAX_HEALTH) == 7, "喀利斯在腾空位置临时复制未部署实例")
+	_check(copy_owner.rune_revealed == reserve.rune_revealed and copy_owner.resolved_runes == reserve.resolved_runes and copy_owner.rare_runes == reserve.rare_runes, "喀利斯副本保留符文显现、元素及图案等级")
+	_check(copy_owner.emblem_slots == reserve.emblem_slots and copy_owner.wound_slots == reserve.wound_slots, "喀利斯副本继承纹章和伤势")
+	copy_owner.rare_runes[0].clear()
+	_check(reserve.rare_runes[0].level == 3, "副本不与原卡共享图案数据")
 	_check(insect.progress_by_source.get(&"insect_blade_summons", 0) == 10, "全队成功召唤使虫刃跨战进度达标")
 	var enemy := _fight.enemy_states[0]
 	enemy.current_health = 20.0

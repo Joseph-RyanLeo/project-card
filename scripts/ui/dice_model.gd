@@ -22,6 +22,20 @@ var faces: Array[Dictionary] = []
 var _rounding: Dictionary
 
 
+static func lighting() -> ShaderMaterial:
+	var paint := ShaderMaterial.new()
+	paint.shader = preload("res://shaders/dice_light.gdshader")
+	return paint
+
+
+# 填充面没有贴图，UV 可携带明暗值，避免按颜色误判数字和金边。
+static func polygon_uv(count: int, value: Vector2) -> PackedVector2Array:
+	var uv := PackedVector2Array()
+	uv.resize(count)
+	uv.fill(value)
+	return uv
+
+
 func set_sides(side_count: int) -> void:
 	sides = side_count
 	var mesh := Geometry.build(sides)
@@ -107,7 +121,7 @@ func draw_on(canvas: Control, center: Vector2, rotation: Basis, radius: float, h
 		var inset := minf(edge_width * 0.5 / (float(face.radius) * radius), 0.35)
 		for index: int in points.size():
 			points[index] = points[index].lerp(projected_center, inset)
-		canvas.draw_colored_polygon(points, color)
+		canvas.draw_colored_polygon(points, color, polygon_uv(points.size(), Vector2(0, brightness - 1.0)))
 		if i >= sides or axes.z.z < 0.24: continue # 切角面不编号，掠视角只保留边线。
 		if sides == 4:
 			for index: int in face.indices:
@@ -127,6 +141,7 @@ func _draw_rounding(canvas: Control, center: Vector2, rotation: Basis, radius: f
 	if _rounding.is_empty(): return
 	var points := PackedVector2Array()
 	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
 	var triangle_normals: PackedVector3Array = _rounding.triangle_normals
 	var round_vertices: PackedVector3Array = _rounding.vertices
@@ -136,9 +151,11 @@ func _draw_rounding(canvas: Control, center: Vector2, rotation: Basis, radius: f
 		for i: int in range(triangle * 3, triangle * 3 + 3):
 			indices.append(points.size())
 			points.append(center + _xy(rotation * round_vertices[i]) * radius)
-			colors.append(SHADE.lerp(LIT, _brightness(rotation * round_normals[i])))
+			var brightness := _brightness(rotation * round_normals[i])
+			colors.append(SHADE.lerp(LIT, brightness))
+			uvs.append(Vector2(0, brightness - 1.0))
 	if not indices.is_empty():
-		RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), indices, points, colors)
+		RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), indices, points, colors, uvs)
 
 
 func _brightness(normal: Vector3) -> float:

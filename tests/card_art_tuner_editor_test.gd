@@ -138,6 +138,8 @@ func _run() -> void:
 	tuner.value_spin_box.value = 7
 	tuner.health_spin_box.value = 12
 	tuner.armor_spin_box.value = 9
+	check(tuner.cooldown_spin_box.value == 6 and tuner.cooldown_spin_box.editable, "读取随从基础冷却")
+	tuner.cooldown_spin_box.value = 5.5
 	select_finish(CardFinishPreview.Finish.FOIL)
 	tuner.preview_art_offset = Vector2i(2, -3)
 	await process_frame
@@ -160,7 +162,7 @@ func _run() -> void:
 	check(persisted.display_name == "新的名称" and persisted.base_value == 7 and persisted.max_health == 12 and persisted.armor == 9 and persisted.get_art_offset_for_finish(&"foil") == Vector2i(1, -3) and persisted.art_offset == Vector2i(1, -3), "从闪卡预览保存后磁盘读回非超框共用取景")
 	check(persisted.background_style == alley and persisted.get_background_offset(alley) == Vector2i(7, -5) and persisted.get_background_offset(plaza) == Vector2i(0, 4) and persisted.get_background_offset(original) == Vector2i(2, 0), "选中的背景和三组位置可从磁盘读回")
 	check(persisted.get_background_offset(plaza, true) == Vector2i(0, -4), "随从超框背景位置独立保存")
-	check(persisted.id == &"tuner_edit_fixture" and persisted.cooldown_seconds == 6 and persisted.content_effect == &"kept_effect" and persisted.keywords == [&"kept_keyword"], "保存保留稳定ID冷却效果与关键词")
+	check(persisted.id == &"tuner_edit_fixture" and persisted.cooldown_seconds == 5.5 and persisted.content_effect == &"kept_effect" and persisted.keywords == [&"kept_keyword"], "保存小数冷却并保留稳定ID、效果与关键词")
 	check(not tuner._has_unsaved_changes(source), "保存清除当前草稿脏标记")
 	enter_text(tuner.name_input, "")
 	tuner.save_button.pressed.emit()
@@ -181,6 +183,7 @@ func _run() -> void:
 	tuner.card_data = equipment
 	tuner.value_spin_box.value = -2
 	tuner.health_spin_box.value = -3
+	check(not tuner.cooldown_spin_box.visible, "装备不显示随从冷却")
 	tuner.armor_spin_box.value = 11
 	await process_frame
 	check(tuner.preview_card.card_data.equipment_action_delta == -2 and tuner.preview_card.card_data.equipment_health_delta == -3 and tuner.preview_card.card_data.equipment_armor_delta == 11, "装备编辑正确的修正字段")

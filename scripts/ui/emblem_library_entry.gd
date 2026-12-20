@@ -237,6 +237,7 @@ func _uses_drop_feedback() -> bool:
 
 static func _add_shadow(host: Control, visual: TextureRect, offset: Vector2) -> TextureRect:
 	var shadow := TextureRect.new()
+	shadow.material = preload("res://shaders/pixel_shadow.tres")
 	shadow.texture = visual.texture
 	shadow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	shadow.stretch_mode = TextureRect.STRETCH_SCALE

@@ -35,6 +35,10 @@ func _run() -> void:
 	root.add_child(shell)
 	await frames()
 	check(shell.main_screen == null and shell.slot_progress == null and shell.start_menu.visible, "启动只显示主菜单，不预建本局")
+	var dock := shell.start_menu._slot_decorations[0].get_node("CartridgeSlots/hero") as Control
+	shell.start_menu.refresh()
+	check(is_instance_valid(dock) and shell.start_menu._slot_decorations[0].get_node("CartridgeSlots/hero") == dock, "重复刷新时保留未变的机身卡带插槽")
+	check(not shell._gamepad_pointer.is_processing() and shell._gamepad_pointer.is_processing_input(), "未操作手柄时仅监听输入，不逐帧轮询")
 	check(shell.start_menu.find_child("SlotSummary", true, false) == null, "选档顶部没有额外的状态和积分标题")
 	var original_window_size := root.size
 	root.size = Vector2i(1280, 800)

@@ -37,7 +37,8 @@ func _ready() -> void:
 	add_to_group("card_indicator_views")
 	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	# 日月星和哨位复用这里的默认显示。装备在 configure 中独立设置两个子节点。
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	custom_minimum_size = get_indicator_size()
 	size = get_indicator_size()
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -49,21 +50,10 @@ func _ready() -> void:
 	_indicator_visual.name = "IndicatorVisual"
 	_indicator_visual.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_indicator_visual.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_indicator_visual.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_indicator_visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_indicator_visual.size = get_indicator_size()
 	add_child(_indicator_visual)
-	_indicator_shadow = TextureRect.new()
-	_indicator_shadow.name = "IndicatorShadow"
-	_indicator_shadow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_indicator_shadow.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_indicator_shadow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_indicator_shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_indicator_shadow.size = get_indicator_size()
-	_indicator_shadow.position = EquipmentIndicatorStyleScript.SHADOW_OFFSET
-	_indicator_shadow.modulate = EquipmentIndicatorStyleScript.SHADOW_COLOR
-	_indicator_shadow.show_behind_parent = true
-	_indicator_shadow.z_index = -1
+	_indicator_shadow = EquipmentIndicatorStyleScript.create_shadow(get_indicator_size())
 	add_child(_indicator_shadow)
 	move_child(_indicator_shadow, 0)
 	if not mouse_entered.is_connected(_on_mouse_entered):
@@ -87,16 +77,10 @@ func configure(
 	source_row = row
 	source_slot = slot
 	drag_enabled = can_drag
-	var indicator_texture: Texture2D = (
-		EquipmentIndicatorStyleScript.get_texture(item.card_data)
-		if item != null
-		else null
-	)
-	if is_instance_valid(_indicator_visual):
-		_indicator_visual.texture = indicator_texture
-		_indicator_visual.self_modulate = EquipmentIndicatorStyleScript.TEMPORARY_EQUIPMENT_TINT if item != null and item.is_temporary_equipment() else Color.WHITE
-	if is_instance_valid(_indicator_shadow):
-		_indicator_shadow.texture = indicator_texture
+	if is_instance_valid(_indicator_visual) and is_instance_valid(_indicator_shadow):
+		EquipmentIndicatorStyleScript.bind_visual(
+			_indicator_visual, _indicator_shadow, item.card_data if item != null else null
+		)
 	_update_cursor_and_tooltip()
 
 

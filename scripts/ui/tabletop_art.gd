@@ -5,6 +5,18 @@ const DIR := "res://assets/ui/shop_event_20261020/"
 const BOARD_SIZE := Vector2(902, 351) # 商店与事件棋盘的原生尺寸
 const SCREEN_POSITION := Vector2(189, 0) # 原稿顶边完整显示，不再叠加世界视角和素材的上移补偿
 
+const Tray = preload("res://scripts/ui/table_tray.gd")
+
+static func tray(parent: Control, light_source: Control, shop := false) -> Tray:
+	var view := Tray.LAYER.instantiate() as TextureRect
+	view.set_script(Tray)
+	var board := view as Tray
+	board.name = "TableTray"
+	board.size = BOARD_SIZE
+	board.setup(light_source, shop)
+	parent.add_child(board)
+	return board
+
 static func atlas(file: String, region: Rect2) -> AtlasTexture:
 	var texture := AtlasTexture.new()
 	texture.atlas = load(DIR + file)

@@ -4,6 +4,7 @@ extends SceneTree
 ## 使用真实 BattleController、Main、BattlefieldRow 与 BoardSlot，不使用 mock。
 
 const MAIN_SCENE: PackedScene = preload("res://scenes/Main.tscn")
+const PixelAction = preload("res://scripts/battle/pixel_action_visual.gd")
 const BattleController = preload("res://scripts/battle/battle_controller.gd")
 const BattleSquadState = preload("res://scripts/battle/battle_squad_state.gd")
 const BattleRules = preload("res://scripts/battle/battle_rules.gd")
@@ -21,6 +22,7 @@ func _init() -> void:
 
 func _run() -> void:
 	root.size = Vector2i(1280, 720)
+	preload("res://scripts/battle/battle_attack_effect_profiles.gd").reload_profiles(false)
 	_test_runtime_sources_isolation_and_rule_config()
 	await _test_weighted_targeting_and_five_actions()
 	await _test_timeline_batches_and_results()
@@ -746,11 +748,9 @@ func _test_main_battle_loop_and_restart() -> void:
 	main.battle_controller.resolve_next_batch()
 	await process_frame
 	var action_beam := main.battle_effect_layer.get_node_or_null("ElementEnergyBeam") as Node2D
-	var action_beam_mesh := action_beam.get_node_or_null("BeamMesh") as MeshInstance2D if action_beam != null else null
-	var action_beam_material := action_beam_mesh.material as ShaderMaterial if action_beam_mesh != null else null
 	_expect(
-		action_beam_material != null
-		and action_beam_material.shader.resource_path == "res://shaders/battle_energy_beam.gdshader",
+		action_beam is PixelAction
+		and action_beam.points.size() >= 2 and action_beam.has_meta("flight_tween"),
 		"近战、远程、法术、治疗或防御行动会在来源与目标之间生成弹道"
 	)
 	main.battle_controller.resolve_next_batch()

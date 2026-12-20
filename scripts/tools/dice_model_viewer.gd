@@ -144,6 +144,7 @@ func _build_canvas(stage: Control) -> void:
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_canvas.add_child(_viewport)
 	_surface = Control.new()
+	_surface.material = DiceModel.lighting()
 	_surface.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_surface.draw.connect(_draw_model)
 	_viewport.add_child(_surface)
@@ -176,6 +177,7 @@ func _sync_pixel_viewport() -> void:
 	_texture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if supersample else CanvasItem.TEXTURE_FILTER_NEAREST
 	_smoothing_material.set_shader_parameter("edge_only", _pixel_mode == PixelMode.EDGE_AA)
 	_texture.material = _smoothing_material if supersample else null
+	(_surface.material as ShaderMaterial).set_shader_parameter("samples_per_pixel", float(sampling))
 	_viewport.size = raster_size * sampling
 	_texture.size = Vector2(raster_size) * block
 	_surface.scale = Vector2.ONE * float(sampling) / block
@@ -207,6 +209,7 @@ func _play_roll() -> void:
 	_result_label.text = "1d%d · 投掷中" % _model.sides
 	_roll = EventDiceRoll.new()
 	_roll.show_caption = false
+	_roll.use_parent_material = true
 	_roll.presentation_scale = ROLL_SCALE
 	_roll.motion_scale = ROLL_SCALE
 	_surface.add_child(_roll)

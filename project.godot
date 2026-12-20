@@ -19,7 +19,7 @@ config/version="0.2.83"
 run/main_scene="res://scenes/StartMenu.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/Project Card"
-config/features=PackedStringArray("4.7")
+config/features=PackedStringArray("4.8")
 config/icon="res://icon.svg"
 config/custom_user_dir_name.linuxbsd="godot/app_userdata/Project Card"
 

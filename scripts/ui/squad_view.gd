@@ -241,14 +241,19 @@ func set_battle_status(
 	if not is_node_ready():
 		return
 	var display_data := get_display_data()
+	# 倒计时每帧变化，牌型和参与高亮的格子通常不变。光环能单独改变牌型，不能只比元素。
+	var pattern_changed := is_preview() or pattern_result == null or _battle_pattern_result == null \
+		or _battle_pattern_result.pattern_type != pattern_result.pattern_type \
+		or _battle_pattern_result.participating_indices != pattern_result.participating_indices \
+		or _battle_active_rune_slots != active_rune_slots
 	_battle_pattern_result = pattern_result
-	_battle_active_rune_slots.assign(active_rune_slots)
-	_refresh_pattern_label(display_data, float(display_data.get_display_width()))
-	var highlighted_runes_by_card := _get_highlighted_runes_by_card(
-		display_data,
-		_displayed_pattern_result,
-		_battle_active_rune_slots
-	)
+	var highlighted_runes_by_card := {}
+	if pattern_changed:
+		_battle_active_rune_slots.assign(active_rune_slots)
+		_refresh_pattern_label(display_data, float(display_data.get_display_width()))
+		highlighted_runes_by_card = _get_highlighted_runes_by_card(display_data, _displayed_pattern_result, _battle_active_rune_slots)
+	else:
+		_displayed_pattern_result = pattern_result
 	var action_source := display_data.get_action_source()
 	var vitals_source := display_data.get_vitals_source()
 	_target_priority_weight = target_weight
@@ -264,9 +269,10 @@ func set_battle_status(
 		var masked_wound_indices: Array[int] = []
 		masked_wound_indices.assign(masked_wounds_by_card.get(card_view.card_data, []))
 		card_view.set_battle_status_slot_states(spent_indices, masked_wound_indices)
-		card_view.set_rune_pattern_highlights(
-			_get_card_highlight_indices(highlighted_runes_by_card, card_view.card_data)
-		)
+		if pattern_changed:
+			card_view.set_rune_pattern_highlights(
+				_get_card_highlight_indices(highlighted_runes_by_card, card_view.card_data)
+			)
 		if card_view.card_data == action_source:
 			if target_weight >= 0:
 				card_view.set_battle_target_weight(target_weight)
@@ -290,9 +296,7 @@ func set_battle_status(
 			card_view.set_battle_vitals(current_health, current_armor)
 		else:
 			card_view.clear_battle_vitals()
-	battle_status_label.text = ""
-	if fatigue_stacks > 0:
-		battle_status_label.text = "疲劳 %d" % fatigue_stacks
+	battle_status_label.text = "疲劳 %d" % fatigue_stacks if fatigue_stacks > 0 else ""
 	battle_status_label.visible = fatigue_stacks > 0
 	_refresh_target_priority_badge()
 
@@ -782,18 +786,6 @@ func enrich_drag_data(data: Dictionary, card_data: CardData) -> Dictionary:
 	)
 	if squad_data != null and _locked_drag_card != null:
 		enriched["owned_card"] = squad_data.get_owned_card(_locked_drag_card)
-		var equipped_item := squad_data.get_equipped_item()
-		if (
-			equipped_item != null
-			and (
-				_locked_drag_kind == &"squad"
-				or squad_data.get_card_count() == 1
-			)
-		):
-			enriched["attached_equipment_data"] = equipped_item.card_data
-			enriched["equipment_indicator_position"] = (
-				squad_data.get_equipment_indicator_position()
-			)
 	if _locked_drag_kind == &"squad" and squad_data != null:
 		var horizontal_index := squad_data.horizontal_cards.find(_locked_drag_card)
 		var squad_grab_position: Vector2 = enriched.get("grab_local_position", Vector2.ZERO)
@@ -1075,6 +1067,7 @@ func _sync_equipment_indicator_hover_offset() -> void:
 
 
 func refresh_celestial_indicators(data: SquadData) -> void:
+	if _celestial_views.is_empty() and (data == null or data.indicator_attachments.is_empty()): return
 	var retained: Dictionary = {}
 	if data != null and not (_drag_hidden_card != null and data.get_card_count() == 1):
 		for attachment: Dictionary in data.indicator_attachments:
@@ -1456,7 +1449,6 @@ func _ensure_stack_target_snapshots() -> void:
 			data.get_equipment_indicator_position(equipped_item)
 			- EQUIPMENT_INDICATOR_SIZE * 0.5
 		)
-		if equipped_item.is_temporary_equipment(): indicator_snapshot.modulate = EquipmentIndicatorStyleScript.TEMPORARY_EQUIPMENT_TINT
 		indicator_snapshot.modulate.a = PREVIEW_ALPHA if is_preview() else 1.0
 		_stack_target_snapshot_layer.add_child(indicator_snapshot)
 	for attachment: Dictionary in data.indicator_attachments:
@@ -1488,6 +1480,7 @@ func _create_mode_timer() -> void:
 
 func _create_squad_shadow() -> void:
 	_squad_shadow = Panel.new()
+	_squad_shadow.material = preload("res://shaders/pixel_shadow.tres")
 	_squad_shadow.name = "SquadInteractionShadow"
 	_squad_shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_squad_shadow.show_behind_parent = true

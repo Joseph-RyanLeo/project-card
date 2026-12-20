@@ -1,6 +1,8 @@
 shader_type canvas_item;
 render_mode unshaded;
 
+#include "res://shaders/pixel_shadow.gdshaderinc"
+
 #include "res://shaders/pixel_gold_foil.gdshaderinc"
 
 // 采用翻页参考的折线、圆柱弯曲、翻折背面三部分；所有几何计算在原图像素空间完成。
@@ -68,7 +70,7 @@ void fragment() {
 			result = over(result, vec4(back_color, back.a));
 		} else if (distance_to_fold <= radius) {
 			float arc_angle = asin(clamp(distance_to_fold / radius, 0.0, 1.0));
-			float shade = mix(0.55, 1.0, cos(arc_angle));
+			float shade = pixel_light(mix(0.55, 1.0, cos(arc_angle)), FRAGCOORD.xy);
 			vec2 front_point = point + normal * (radius * arc_angle - distance_to_fold);
 			result = front_color(TEXTURE, front_point, image_size, shade);
 			vec2 back_point = point + normal * (radius * (PI - arc_angle) - distance_to_fold);

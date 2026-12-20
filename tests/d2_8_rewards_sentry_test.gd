@@ -85,12 +85,32 @@ func _run() -> void:
 	_expect(variants.size() == 4, "四种外观均可随机出现")
 	for index: int in 4:
 		var texture := Style.get_texture(index)
-		_expect(texture != null and texture.get_size() == Vector2(46 if index % 2 == 0 else 47, 54), "哨位第%d款图集切片大小正确" % index)
+		_expect(texture != null and texture.get_size() == Vector2(176, 196) and texture.get_image().has_mipmaps(),
+			"哨位第%d款使用四倍正交贴图与多级采样" % index)
 		var indicator := Indicator.new()
 		indicator.visual_variant = index
 		var visual := Style.create_visual(indicator)
-		_expect(visual.texture == texture and visual.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "哨位按固定外观显示并使用像素采样")
+		_expect(visual.texture == texture and visual.size == Vector2(44, 49) and visual.custom_minimum_size == visual.size
+			and visual.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			and visual.material == preload("res://shaders/indicator_light.tres"), "哨位商店预览保留原占位和固定涂装")
 		visual.free()
+		var view := preload("res://scripts/ui/sentry_indicator_view.gd").new()
+		view.sentry_data = indicator.capture_state()
+		view.drag_enabled = true
+		root.add_child(view)
+		var preview := CelestialDragPreview.new()
+		preview.configure(view.build_drag_data(Vector2(8, 13)))
+		var shadow := preview.visual.get_child(0) as TextureRect
+		_expect(view.size == Vector2(44, 49) and view._indicator_visual.size == view.size
+			and view._indicator_shadow.size == view.size and view._indicator_shadow.texture == texture
+			and view._indicator_visual.texture == texture and view._indicator_visual.material == preload("res://shaders/indicator_light.tres"),
+			"哨位第%d款库存、命中和投影尺寸与原图一致" % index)
+		_expect(preview.visual.texture == texture and preview.visual.size == view.size and preview.visual.position == Vector2(-8, -13)
+			and preview.visual.material == view._indicator_visual.material and shadow.size == view.size
+			and shadow.material == preload("res://shaders/pixel_shadow.tres"),
+			"哨位第%d款偏抓不跳动，携带预览沿用实物和网点阴影" % index)
+		preview.free()
+		view.free()
 	_expect(Indicator.from_state({"instance_id": "bad", "visual_variant": 4}) == null and Style.get_texture(-1) == null, "非法外观拒绝恢复和显示")
 	print("Reward sample counts: ", counts)
 	print("D2-8 rewards/sentry: %d assertions, %d failures" % [assertions, failures])

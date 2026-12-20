@@ -104,13 +104,17 @@ var runtime_permanent_armor_growth: float = 0.0 # 本场已记账的永久护甲
 var runtime_base_health_growth: float = 0.0 # 本场已记账的永久基础生命
 var runtime_base_action_bonus: float = 0.0 # 跨战事件提供的基础数值，不改收藏原卡
 var masked_rune_slots: Dictionary = {} # 本场被遮蔽的符文槽；键由卡牌实例与槽位组成，值保留显示所需定位
-var fire_rune_reinforcement_sources: Dictionary = {} # 可见火符文槽→未消耗强化的来源；遮蔽时暂时停用
+var dark_rune_reinforcement_sources: Dictionary = {} # 暗符文槽对应的强化来源，消耗后仍保留记录以防重复发放
 var battle_active_injury_ids: Array[StringName] = [] # 由后续伤势系统注入的本场生效伤势身份；D2-4不自行生成伤势
 var battle_injury_levels: Dictionary = {} # 伤势身份→等级；遮蔽优先级依据实例槽位等级而非名称猜测
 var injury_mask_sources: Dictionary = {} # 伤势身份→遮蔽运行实例集合；多个来源独立到期
 var runtime_keyword_sources: Dictionary = {} # 临时关键词→效果实例集合；每个来源独立撤销，不改写共享卡牌资源
 var runtime_race_sources: Dictionary = {} # 本场附加种族；保留原种族并按来源叠加
 var runtime_rune_overrides: Dictionary = {} # 本场符文元素覆盖；键为卡牌实例与槽位
+var delayed_rush := false
+var rare_spent: Dictionary = {} # 按原卡槽记录本场已消耗的披风和盾牌
+var first_ranged_done := false
+var cross_health := 0.0 # 十字转化的本场生命上限
 var protection_charges_by_source: Dictionary = {} # 保护N的来源→剩余次数
 var emblem_shadow_source_ids: Dictionary = {} # 斗篷纹章实例到临时关键词来源ID；每枚按本场确定的持续时间到期
 var sleep_source_until: Dictionary = {} # 休眠来源实例→确定性战斗时钟到期时间
@@ -194,9 +198,9 @@ func replace_formation_members(replacement: SquadData, departed: Array[CardData]
 			var key := _rune_slot_key(previous, rune_index)
 			masked_rune_slots.erase(key)
 			runtime_rune_overrides.erase(key)
-			if fire_rune_reinforcement_sources.has(key):
-				modifiers.remove_source_instance(int(fire_rune_reinforcement_sources[key]))
-				fire_rune_reinforcement_sources.erase(key)
+			if dark_rune_reinforcement_sources.has(key):
+				modifiers.remove_source_instance(int(dark_rune_reinforcement_sources[key]))
+				dark_rune_reinforcement_sources.erase(key)
 	squad_data = replacement
 	_load_owned_card_injuries()
 	if vitals_changed:
@@ -249,13 +253,17 @@ func clear_precise_runtime() -> void:
 	_supernova_maximum_bonus = 0.0
 	_supernova_health_before = 0.0
 	masked_rune_slots.clear()
-	fire_rune_reinforcement_sources.clear()
+	dark_rune_reinforcement_sources.clear()
 	battle_active_injury_ids.clear()
 	battle_injury_levels.clear()
 	injury_mask_sources.clear()
 	runtime_keyword_sources.clear()
 	runtime_race_sources.clear()
 	runtime_rune_overrides.clear()
+	rare_spent.clear()
+	delayed_rush = false
+	first_ranged_done = false
+	cross_health = 0.0
 	protection_charges_by_source.clear()
 	emblem_shadow_source_ids.clear()
 	sleep_source_until.clear()
@@ -338,6 +346,10 @@ func set_runtime_rune_override(card: CardData, rune_index: int, element: CardDat
 	if card == null or rune_index < 0:
 		return false
 	runtime_rune_overrides[_rune_slot_key(card, rune_index)] = int(element)
+	if element == CardData.ElementType.DARK:
+		apply_dark_rune_reinforcement()
+	sync_dark_rune_reinforcement_activity()
+	refresh_cooldown_after_modifier_change()
 	return true
 
 
@@ -352,11 +364,15 @@ func grant_protection(source_id: StringName, charges: int = 1) -> void:
 func get_protection_count() -> int:
 	var count := 0
 	for charges: int in protection_charges_by_source.values(): count += charges
+	count += rare_slots("披风").size()
 	return count
 
 
 func consume_protection() -> bool:
 	var before := get_protection_count()
+	if spend_rare("披风"):
+		protection_changed.emit(before, before - 1)
+		return true
 	for source_id: StringName in protection_charges_by_source.keys():
 		var remaining := int(protection_charges_by_source[source_id])
 		if remaining <= 0:
@@ -406,16 +422,16 @@ func get_max_health() -> int:
 				temporary_health += minf(modifier.value, 0.0)
 	health += temporary_health
 	if has_unmasked_wound(&"业火"): health *= 0.5
-	return clampi(roundi(health + _supernova_maximum_bonus), 0, CardData.MAXIMUM_HEALTH)
+	return clampi(roundi(health + _supernova_maximum_bonus + cross_health), 0, CardData.MAXIMUM_HEALTH)
 
 
-func get_target_weight() -> int:
+func get_target_weight(active_slots: Variant = null) -> int:
 	if blocks_primary_target():
 		return 0
 	var base := float(CardData.get_base_target_priority_for_action(get_effective_action_type())) * runtime_base_target_multiplier
 	var item := squad_data.get_equipped_item() if squad_data != null else null
 	if item != null and item.card_data.content_effect == &"portable_mine_lamp" and not is_banished and not has_effective_shadow() and not has_runtime_keyword(&"silenced"): base += 1.0
-	base += float(get_active_rune_stat_bonus(&"target_priority"))
+	base += float(get_active_rune_stat_bonus(&"target_priority", active_slots))
 	if has_unmasked_wound(&"暗蚀") and not priority_reduction_forbidden:
 		base -= 4.0
 	var priority_delta := modifiers.get_additive(BattleModifier.Stat.TARGET_PRIORITY)
@@ -520,10 +536,11 @@ func has_active_rune_slots() -> bool:
 	return false
 
 
-func get_active_rune_stat_bonus(stat: StringName) -> int:
-	var slots := get_active_rune_slots()
+func get_active_rune_stat_bonus(stat: StringName, active_slots: Variant = null) -> int:
+	# 同次显示刷新可传入已解析的符文。空数组也是有效结果，只有 null 需要重新取值。
+	var slots: Array[Dictionary] = get_active_rune_slots() if active_slots == null else active_slots
 	if priority_reduction_forbidden and stat == &"target_priority":
-		return slots.filter(func(slot: Dictionary) -> bool: return int(slot.get("element", -1)) == CardData.ElementType.LIGHT).size() * rune_base_multiplier
+		slots = slots.filter(func(slot: Dictionary) -> bool: return int(slot.get("element", -1)) == CardData.ElementType.LIGHT)
 	return SquadData.sum_rune_stat_bonus(slots, stat) * rune_base_multiplier
 
 
@@ -548,27 +565,85 @@ func get_active_runes() -> Array[CardData.ElementType]:
 	return get_rune_pattern_result().visible_runes
 
 
-func get_rune_pattern_result() -> RunePatternResult:
-	var pattern := RunePatternRules.identify_slots(get_active_rune_slots())
+func rare_slots(symbol: String) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if squad_data == null or is_banished or not squad_data.has_rare_runes(): return result
+	var slots := get_active_rune_slots()
+	if not slots.any(func(slot: Dictionary) -> bool: return slot.rare == symbol): return result
+	for i: int in _pattern_for(slots).participating_indices:
+		var slot := slots[i]
+		if slot.rare == symbol and not rare_spent.has(_rune_slot_key(slot.card, slot.rune_index)):
+			result.append(slot)
+	return result
+
+
+func spend_rare(symbol: String) -> bool:
+	var slots := rare_slots(symbol)
+	if slots.is_empty(): return false
+	rare_spent[_rune_slot_key(slots[0].card, slots[0].rune_index)] = true
+	return true
+
+
+func _rare_bonus(zeal := false) -> int:
+	if squad_data == null or is_banished or not squad_data.has_rare_runes(): return 0
+	var slots := get_active_rune_slots()
+	return SquadData.rare_bonus(slots, _pattern_for(slots), get_effective_action_type(), not squad_data.get_equipped_items().is_empty(), zeal)
+
+
+func get_rune_pattern_result(active_slots: Variant = null) -> RunePatternResult:
+	return _pattern_for(get_active_rune_slots() if active_slots == null else active_slots)
+
+
+func _pattern_for(slots: Array[Dictionary]) -> RunePatternResult:
+	var pattern := RunePatternRules.identify_slots(slots)
 	if pattern.pattern_type == RunePatternResult.PatternType.PAIR and pair_upgrade_aura.is_valid() and pair_upgrade_aura.call(self):
 		pattern.pattern_type = RunePatternResult.PatternType.THREE_OF_A_KIND
 		pattern.promoted_pair = true
 	return pattern
 
 
-func track_fire_rune_reinforcement(card: CardData, rune_index: int, source_id: int) -> void:
-	fire_rune_reinforcement_sources[_rune_slot_key(card, rune_index)] = source_id
+func apply_dark_rune_reinforcement(add_to_tracked: bool = false) -> void:
+	for slot: Dictionary in get_active_rune_slots():
+		if int(slot.get("element", -1)) != CardData.ElementType.DARK:
+			continue
+		var card := slot.get("card") as CardData
+		var owner := squad_data.get_owned_card(card)
+		var rune_index := int(slot.get("rune_index", -1))
+		var key := _rune_slot_key(card, rune_index)
+		var tracked := dark_rune_reinforcement_sources.has(key)
+		if tracked and not add_to_tracked: continue
+		var modifier := BattleModifier.new()
+		modifier.stat = BattleModifier.Stat.REINFORCEMENT
+		modifier.mode = BattleModifier.Mode.ADD
+		modifier.value = SquadData.DARK_RUNE_REINFORCEMENT * (3 if slot.rare == "王冠" else 1) * (1 if tracked else rune_base_multiplier)
+		# 每队最多三卡九槽，用原槽编号，避免遮蔽或转色时出现来源重号。
+		var slot_id := squad_data.horizontal_cards.find(card) * 3 + rune_index + 1
+		modifier.source_instance_id = dark_rune_reinforcement_sources.get(key, -3000000 - runtime_id * 10 - slot_id)
+		modifier.effect_id = &"visible_dark_rune"
+		modifier.source_runtime_id = runtime_id
+		modifier.contribution_sources.append({
+			"role": "强化",
+			"amount": modifier.value,
+			"source_name": "暗符文",
+			"source_card_name": card.display_name if card != null else "未知卡牌",
+			"source_card_id": String(card.id) if card != null else "",
+			"source_owned_card_instance_id": String(owner.instance_id) if owner != null else "",
+			"trigger_name": "符文生效",
+			"source_status": "resolved",
+		})
+		modifiers.add_modifier(modifier)
+		dark_rune_reinforcement_sources[key] = modifier.source_instance_id
 
 
-func sync_fire_rune_reinforcement_activity() -> void:
-	if fire_rune_reinforcement_sources.is_empty():
+func sync_dark_rune_reinforcement_activity() -> void:
+	if dark_rune_reinforcement_sources.is_empty():
 		return
 	var active_keys: Dictionary = {}
 	for slot: Dictionary in get_active_rune_slots():
-		if int(slot.get("element", -1)) == CardData.ElementType.FIRE:
+		if int(slot.get("element", -1)) == CardData.ElementType.DARK:
 			active_keys[_rune_slot_key(slot.get("card") as CardData, int(slot.get("rune_index", -1)))] = true
-	for key: Variant in fire_rune_reinforcement_sources:
-		modifiers.set_source_instance_active(int(fire_rune_reinforcement_sources[key]), active_keys.has(key))
+	for key: Variant in dark_rune_reinforcement_sources:
+		modifiers.set_source_instance_active(int(dark_rune_reinforcement_sources[key]), active_keys.has(key))
 
 
 func mask_rune_slot(card: CardData, rune_index: int) -> bool:
@@ -585,8 +660,9 @@ func mask_rune_slot(card: CardData, rune_index: int) -> bool:
 				"card": card,
 				"rune_index": rune_index,
 			}
-			if fire_rune_reinforcement_sources.has(key):
-				modifiers.set_source_instance_active(int(fire_rune_reinforcement_sources[key]), false)
+			if dark_rune_reinforcement_sources.has(key):
+				modifiers.set_source_instance_active(int(dark_rune_reinforcement_sources[key]), false)
+			if slot.element == CardData.ElementType.FIRE: refresh_cooldown_after_modifier_change()
 			current_armor = maxf(0.0, current_armor - float(armor_before - get_active_rune_stat_bonus(&"base_armor")))
 			if converts_life_bonus(true): adjust_converted_armor(get_active_rune_stat_bonus(&"max_health") - health_before)
 			return true
@@ -599,8 +675,9 @@ func unmask_rune_slot(card: CardData, rune_index: int) -> bool:
 	var key := _rune_slot_key(card, rune_index)
 	if not masked_rune_slots.erase(key):
 		return false
-	if fire_rune_reinforcement_sources.has(key):
-		modifiers.set_source_instance_active(int(fire_rune_reinforcement_sources[key]), true)
+	apply_dark_rune_reinforcement()
+	sync_dark_rune_reinforcement_activity()
+	refresh_cooldown_after_modifier_change()
 	current_armor = minf(float(CardData.MAXIMUM_ARMOR), current_armor + float(get_active_rune_stat_bonus(&"base_armor") - armor_before))
 	if converts_life_bonus(true): adjust_converted_armor(maxf(get_active_rune_stat_bonus(&"max_health") - health_before, 0.0))
 	return true
@@ -795,7 +872,7 @@ func get_action_value_without_reinforcement() -> int:
 	return clampi(
 		roundi(
 			# 金币强化按贪婪压值前的有效数值计算；正式卡面值仍通过 get_action_base_value() 显示为1。
-			float(squad_data.get_effective_action_base_value(get_unmasked_active_injuries(), true, false, get_effective_base_action_multiplier(), get_runtime_base_action_growth()))
+			float(squad_data.get_effective_action_base_value(get_unmasked_active_injuries(), true, false, get_effective_base_action_multiplier(), get_runtime_base_action_growth())) + _rare_bonus()
 			+ modifiers.get_additive(BattleModifier.Stat.ACTION_VALUE)
 		),
 		0,
@@ -806,7 +883,7 @@ func get_action_value_without_reinforcement() -> int:
 func get_action_base_value() -> int:
 	if get_action_source() == null or squad_data == null:
 		return 0
-	return clampi(squad_data.get_effective_action_base_value(get_unmasked_active_injuries(), true, true, get_effective_base_action_multiplier(), get_runtime_base_action_growth()) - get_masked_emblem_bonus(&"base_value"), 0, CardData.MAXIMUM_BASE_VALUE)
+	return clampi(squad_data.get_effective_action_base_value(get_unmasked_active_injuries(), true, true, get_effective_base_action_multiplier(), get_runtime_base_action_growth()) + _rare_bonus() - get_masked_emblem_bonus(&"base_value"), 0, CardData.MAXIMUM_BASE_VALUE)
 
 
 func get_runtime_base_action_growth() -> float:
@@ -866,9 +943,9 @@ func get_doorboard_toy_bonus() -> int:
 func get_zeal_layers() -> int:
 	return (
 		roundi(modifiers.get_additive(BattleModifier.Stat.ZEAL)) - get_masked_emblem_bonus(&"zeal")
-		+ get_active_rune_stat_bonus(&"zeal")
+		+ get_active_rune_stat_bonus(&"zeal") + _rare_bonus(true)
 		+ gilded_zeal_penalty
-		+ (squad_data.get_equipment_zeal_delta() if squad_data != null else 0)
+		+ (squad_data.get_action_source_zeal() + squad_data.get_equipment_zeal_delta() if squad_data != null else 0)
 		+ (
 			squad_data.get_visible_status_static_modifier(
 				&"zeal",
@@ -1059,7 +1136,11 @@ func apply_healing_exact(amount: float, source_state: BattleSquadState = null, e
 		return 0.0
 	var before: float = float(current_health)
 	var received_amount := amount + modifiers.get_additive(BattleModifier.Stat.HEALING_RECEIVED)
-	var effective := minf(maxf(received_amount, 0.0), maxf(float(get_max_health()) - current_health, 0.0))
+	var missing := maxf(float(get_max_health()) - current_health, 0.0)
+	if source_state != null and received_amount > missing and not source_state.rare_slots("十字").is_empty():
+		cross_health += received_amount - missing
+		missing = maxf(float(get_max_health()) - current_health, 0.0)
+	var effective := minf(maxf(received_amount, 0.0), missing)
 	_set_exact_health(current_health + effective)
 	if effective > 0.0:
 		_accumulate(CHANNEL_HEALING, effective, source_state, event)

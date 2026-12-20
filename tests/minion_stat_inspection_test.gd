@@ -19,7 +19,7 @@ func _run() -> void:
 	definition.max_health = 10
 	definition.armor = 4
 	definition.cooldown_seconds = 3.0
-	definition.runes.assign([CardData.ElementType.FIRE, CardData.ElementType.WATER, CardData.ElementType.WOOD])
+	definition.runes.assign([CardData.ElementType.DARK, CardData.ElementType.WATER, CardData.ElementType.WOOD])
 	var owner := OwnedCard.new()
 	owner.initialize(definition, &"stat_test:1", 0)
 	owner.resolved_runes.assign(definition.runes)
@@ -59,7 +59,7 @@ func _run() -> void:
 	for roll: Tween in [health_roll, armor_roll]:
 		roll.custom_step(CardView.STAT_CHANGE_SECONDS)
 	card.set_inspection_stat_breakdown(false)
-	_check_single(card.value_label, "8", up, "常态数值含火符文强化")
+	_check_single(card.value_label, "8", up, "常态数值含暗符文强化")
 	_check_single(card.health_label, "15", up, "常态生命")
 	_check_single(card.armor_label, "5", down, "常态护甲")
 	_check_single(card.cooldown_label, "2.8", Color.WHITE, "常态冷却")
@@ -159,22 +159,48 @@ func _check_inspection_lifecycle(owner: OwnedCard) -> void:
 	_check(is_zero_approx(inspected.inspection_stat_progress) and inspected.value_label.material == null, "完整关闭时在原位置合回正常颜色的当前值")
 	await create_timer(0.35).timeout
 	_check(not is_instance_valid(main._inspection_overlay), "完整关卡后清理检视")
-	main._open_card_inspection(owner.card_data, owner, null, true)
+	# 普通收卡由包装驱动，末张由入藏演出接管。走正式小包，保留两条独立的融合路径。
+	_check(main.owned_card_collection.add_existing(owner), "首张检视卡归入本局收藏")
+	var middle := main.owned_card_collection.create_card(load("res://resources/cards/militia.tres"))
+	var last := main.owned_card_collection.create_card(owner.card_data)
+	# 永久成长计入基础值。末张显现暗符文，提供可拆解的临时 +2 强化。
+	last.resolved_runes.assign(owner.card_data.runes)
+	last.rune_revealed.assign([true, false, false])
+	main._sync_legacy_collection_cards()
+	main._open_shop_pack_inspection({"kind": "card_pack", "size": "small"}, null, true, [owner, middle, last])
+	var pack := main._card_pack_opening
+	await main._inspection_tween.finished
+	for index: int in pack.cards.size():
+		if pack._background_cards.size() == pack.cards.size(): break
+		await process_frame
+	pack.auto_tear()
+	var timeout := create_timer(3.0)
+	while pack.phase != CardPackOpening.Phase.INSPECTING and timeout.time_left > 0.0:
+		await process_frame
+	_check(pack.phase == CardPackOpening.Phase.INSPECTING, "真实小包完成撕封和揭晓")
+	if pack.phase != CardPackOpening.Phase.INSPECTING:
+		main.free()
+		return
 	inspected = main._inspection_card_view
-	var pack := CardPackOpening.new()
-	main.add_child(pack)
-	pack.set_process(false)
-	pack.cards.assign([owner])
-	pack.surface = main._inspection_surface
-	pack.overlay = main._inspection_overlay
-	pack.glow = CardPackOpening.Glow.new()
-	pack.overlay.add_child(pack.glow)
-	pack._reveal_card(false)
 	await create_timer(CardView.INSPECTION_STAT_SPLIT_SECONDS + 0.05).timeout
 	_check(inspected.inspection_stat_progress == 1.0, "开包卡实际揭晓后完成拆解")
 	pack.collect_current()
-	await create_timer(float(pack.effects.collect_seconds) + 0.05).timeout
-	_check(pack.phase == CardPackOpening.Phase.FINISHED and inspected.inspection_stat_progress == 0.0, "开包收卡在离场结束前合回单值")
+	leave = inspected._inspection_stat_tween
+	leave.pause()
+	leave.custom_step(float(pack.effects.collect_seconds))
+	_check(main._inspection_owned_card == middle and is_zero_approx(inspected.inspection_stat_progress), "开包收卡在离场结束前合回单值")
+	pack.collect_current()
+	inspected = main._inspection_card_view
+	await create_timer(CardView.INSPECTION_STAT_SPLIT_SECONDS + 0.05).timeout
+	_check(main._inspection_owned_card == last and inspected.has_inspection_stat_breakdown()
+		and inspected.inspection_stat_progress == 1.0, "末张检视卡完整拆解")
+	var last_surface := main._inspection_surface
+	pack.collect_current()
+	_check(pack.phase == CardPackOpening.Phase.FINISHED and is_instance_valid(main._card_acquisition)
+		and main._card_acquisition._card == last_surface, "末张保留同一检视卡交给入藏演出")
+	await create_timer(CardView.INSPECTION_STAT_FUSE_SECONDS + 0.05).timeout
+	_check(is_instance_valid(inspected) and is_zero_approx(inspected.inspection_stat_progress)
+		and inspected.value_label.material == null, "末张入藏时合回单值")
 	main.free()
 
 
@@ -197,11 +223,11 @@ func _check_preparation_neighbor(main: MainScript) -> void:
 	var inspected := main._inspection_card_view
 	_check_split(inspected.value_label, "1", "1", true, up, Vector2(1, 10))
 	_check(inspected._inspection_stat_tween != null, "备战乡邻差额播放已有的拆解动画")
-	militia.resolved_runes[0] = CardData.ElementType.FIRE
+	militia.resolved_runes[0] = CardData.ElementType.DARK
 	militia.rune_revealed[0] = true
 	main._refresh_owned_card_status_visuals(militia)
 	await create_timer(CardView.STAT_CHANGE_SECONDS + 0.05).timeout
-	_check_single(source.value_label, "4", up, "火符文强化加到乡邻后的备战总值")
+	_check_single(source.value_label, "4", up, "暗符文强化加到乡邻后的备战总值")
 	_check_split(inspected.value_label, "1", "3", true, up, Vector2(1, 10))
 	main._close_card_inspection(true)
 	row.remove_squad_slot(row.get_squads()[2])

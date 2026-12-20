@@ -21,7 +21,7 @@ func _run() -> void:
 	_test_brain_death_rush_echo_sleep()
 	_test_light_blood_keyword()
 	_test_masked_wound_effects_and_paused_clock()
-	_test_covered_emblem_clock_and_masked_fire_rune()
+	_test_covered_emblem_clock_and_masked_dark_rune()
 	_test_wound_action_windows()
 	_test_poison_damage_windows()
 	_test_construct_poison_immunity()
@@ -246,7 +246,7 @@ func _test_masked_wound_effects_and_paused_clock() -> void:
 	_free(fracture_controller)
 
 
-func _test_covered_emblem_clock_and_masked_fire_rune() -> void:
+func _test_covered_emblem_clock_and_masked_dark_rune() -> void:
 	var apple_card := _card(&"covered_apple_card", CardData.ActionType.MELEE)
 	apple_card.emblem_slot_count = 1
 	apple_card.wound_slot_count = 2
@@ -303,22 +303,22 @@ func _test_covered_emblem_clock_and_masked_fire_rune() -> void:
 	_expect(not cloak_state.has_runtime_keyword(&"emblem_shadow"), "斗篷的有效15秒走完后影蔽到期")
 	_free(cloak_controller)
 
-	var fire_card := _card(&"masked_fire_rune", CardData.ActionType.MELEE)
-	fire_card.runes.assign([CardData.ElementType.WOOD])
-	var fire_owner := OwnedCard.new()
-	fire_owner.initialize(fire_card, &"masked_fire_sticker_owner", 1002)
-	fire_owner.set_rune_sticker(0, {"instance_id": &"masked_fire_sticker", "emblem_id": &"火贴纸", "element": CardData.ElementType.FIRE})
-	var fire_controller := _start(
-		[_entry(SquadData.from_owned_card(fire_owner), &"player_front", 0, 60.0)],
-		[_entry(SquadData.from_card(_card(&"fire_mask_enemy", CardData.ActionType.MELEE)), &"enemy_front", 0, 60.0)]
+	var dark_card := _card(&"masked_dark_rune", CardData.ActionType.MELEE)
+	dark_card.runes.assign([CardData.ElementType.WOOD])
+	var dark_owner := OwnedCard.new()
+	dark_owner.initialize(dark_card, &"masked_dark_sticker_owner", 1002)
+	dark_owner.set_rune_sticker(0, {"instance_id": &"masked_dark_sticker", "emblem_id": &"暗贴纸", "element": CardData.ElementType.DARK})
+	var dark_controller := _start(
+		[_entry(SquadData.from_owned_card(dark_owner), &"player_front", 0, 60.0)],
+		[_entry(SquadData.from_card(_card(&"dark_mask_enemy", CardData.ActionType.MELEE)), &"enemy_front", 0, 60.0)]
 	)
-	var fire_state := fire_controller.player_states[0]
-	_expect(is_equal_approx(fire_state.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT), 2.0), "火贴纸覆盖木符文后提供一次未消耗强化")
-	fire_state.mask_rune_slot(fire_card, 0)
-	_expect(is_zero_approx(fire_state.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT)), "符文贴纸所在槽遮蔽期间暂时停用火强化")
-	fire_state.unmask_rune_slot(fire_card, 0)
-	_expect(is_equal_approx(fire_state.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT), 2.0), "火符文解除遮蔽后恢复尚未消耗的强化")
-	_free(fire_controller)
+	var dark_state := dark_controller.player_states[0]
+	_expect(is_equal_approx(dark_state.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT), 2.0), "暗贴纸覆盖木符文后提供一次未消耗强化")
+	dark_state.mask_rune_slot(dark_card, 0)
+	_expect(is_zero_approx(dark_state.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT)), "符文贴纸所在槽遮蔽期间暂时停用暗强化")
+	dark_state.unmask_rune_slot(dark_card, 0)
+	_expect(is_equal_approx(dark_state.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT), 2.0), "暗符文解除遮蔽后恢复尚未消耗的强化")
+	_free(dark_controller)
 
 
 func _test_wound_action_windows() -> void:

@@ -132,9 +132,9 @@ func _run() -> void:
 	check(main._drop_emblem_on_inspection_card(main._inspection_card_view, initial_emblem_position, emblem), "普通纹章可真实粘贴")
 	check(initial_emblem_index >= 0 and not owned.emblem_slots[initial_emblem_index].is_empty(), "粘贴后纹章保存在对应实例槽")
 	var scraper_control: TextureRect = main.emblem_library._scraper
-	var scraper_data: Dictionary = scraper_control._build_drag_data(scraper_control.blade_point, false)
 	await _click(scraper_control.get_global_rect().get_center())
-	var emblem_pointer := _pointer_for_blade_center(main._inspection_surface, scraper_data, initial_emblem_position + Vector2(8, 8))
+	var scraper_data: Dictionary = main._rune_scraper_drag_data.duplicate()
+	var emblem_pointer := _pointer_for_blade_center(main._inspection_surface, scraper_data, initial_emblem_position)
 	await _click(emblem_pointer)
 	check(owned.emblem_slots[initial_emblem_index].is_empty() and main.emblem_library.get_inventory_item(&"interaction_torch").is_empty(), "真实点击刀头移除纹章且不返还工作包")
 	check(main.scraper_count == scrapers_before_reveal - 1, "移除纹章只消耗一把刮刀")
@@ -160,6 +160,9 @@ func _run() -> void:
 			wound_entry = entry
 			break
 	var wound_item := wound_entry._build_drag_data(wound_entry.size * 0.5, false) if wound_entry != null else {}
+	if wound_item.has("drag_visual"):
+		wound_item.drag_visual.free()
+		wound_item.erase("drag_visual")
 	var wound_state: Dictionary = (wound_item.get("definition", {}) as Dictionary).get("returned_state", {})
 	check(not wound_state.is_empty(), "控制台伤势条目绑定真实库存实例")
 	check(not main._can_drop_emblem_on_inspection_card(main._inspection_card_view, emblem_position, wound_item), "伤势不能投到纹章槽")
@@ -183,7 +186,7 @@ func _run() -> void:
 	check(main._drop_emblem_on_inspection_card(main._inspection_card_view, wound_position, wound_item) and wound_index >= 0 and not owned.wound_slots[wound_index].is_empty() and owned.emblem_slots == original_emblems, "伤势只写入伤势槽，不写入纹章槽")
 	check(main.emblem_library.get_inventory_item(StringName(String(wound_state.instance_id))).is_empty(), "伤势粘贴后从同一工具箱移除真实实例")
 	var scrapers_before_wound: int = main.scraper_count
-	var wound_pointer := _pointer_for_blade_center(main._inspection_surface, scraper_data, wound_position + Vector2(8, 8))
+	var wound_pointer := _pointer_for_blade_center(main._inspection_surface, scraper_data, wound_position)
 	await _click(wound_pointer)
 	check(owned.wound_slots[wound_index].is_empty() and main.scraper_count == scrapers_before_wound - 1, "真实刀头点击移除伤势并消耗一把刮刀")
 	check(not main._can_drop_emblem_on_inspection_card(main._inspection_card_view, wound_position, wound_item), "已占用的伤势槽拒绝再次投放")

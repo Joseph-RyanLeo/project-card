@@ -13,6 +13,8 @@ enum TwoCardLayout {
 	EXPANDED,
 }
 
+const FIRE_RUNE_ZEAL := 2 # 每枚生效火符文持续提供的热诚
+const DARK_RUNE_REINFORCEMENT := 2 # 每枚生效暗符文提供的下一次行动强化
 const MAX_CARD_COUNT: int = 3 # 单个小队允许包含的随从卡上限
 const SINGLE_UNIT_COUNT: int = 3 # 单卡小队占用的战场单元数
 const COMPACT_DOUBLE_UNIT_COUNT: int = 4 # 紧密双卡小队占用的战场单元数
@@ -271,6 +273,11 @@ func get_equipment_zeal_delta() -> int:
 	return int(get_equipment_stat_bonus(&"zeal"))
 
 
+func get_action_source_zeal() -> int:
+	var owner := get_action_source_instance()
+	return roundi(owner.get_permanent_growth(OwnedCard.STAT_BONUS_ZEAL)) if owner != null else 0
+
+
 func get_emblem_zeal_delta() -> int:
 	return get_visible_status_static_modifier(&"zeal")
 
@@ -318,9 +325,10 @@ func get_visible_rune_stat_bonus(stat: StringName) -> int:
 static func sum_rune_stat_bonus(slots: Array[Dictionary], stat: StringName) -> int:
 	var total := 0
 	for slot: Dictionary in slots:
+		var before := total
 		match int(slot.get("element", -1)):
 			CardData.ElementType.FIRE:
-				if stat == &"reinforcement": total += 2
+				if stat == &"zeal": total += FIRE_RUNE_ZEAL
 			CardData.ElementType.WATER:
 				if stat == &"max_health": total += 2
 			CardData.ElementType.WOOD:
@@ -328,8 +336,9 @@ static func sum_rune_stat_bonus(slots: Array[Dictionary], stat: StringName) -> i
 			CardData.ElementType.LIGHT:
 				if stat in [&"max_health", &"base_armor", &"target_priority"]: total += 1
 			CardData.ElementType.DARK:
-				if stat == &"zeal": total += 1
+				if stat == &"reinforcement": total += DARK_RUNE_REINFORCEMENT
 				elif stat == &"target_priority": total -= 1
+		if slot.get("rare") == "王冠": total += 2 * (total - before)
 	return total
 
 
@@ -378,15 +387,42 @@ func get_display_base_armor(member: CardData, rune_bonus: int, growth: float = 0
 	return clampi(roundi(base), 0, CardData.MAXIMUM_ARMOR)
 
 
+func has_rare_runes() -> bool:
+	for member: CardData in horizontal_cards:
+		var owned := get_owned_card(member)
+		if owned != null and not owned.rare_runes.is_empty(): return true
+	return false
+
+
+static func rare_bonus(slots: Array[Dictionary], pattern: RunePatternResult, action: int, equipped: bool, zeal := false) -> int:
+	var bonus := 0
+	for i: int in pattern.participating_indices:
+		match slots[i].rare:
+			"锻台":
+				if equipped: bonus += 1
+			"宝剑":
+				if not zeal and action == CardData.ActionType.MELEE: bonus += 1
+			"巫帽":
+				if not zeal and action == CardData.ActionType.MAGIC: bonus += 3
+	return bonus
+
+
+func _preview_rare_bonus(zeal := false) -> int:
+	if not has_rare_runes(): return 0
+	var slots := get_visible_rune_slots()
+	return rare_bonus(slots, RunePatternRules.identify_slots(slots), get_effective_action_type(), not get_equipped_items().is_empty(), zeal)
+
+
 func get_preview_action_value() -> int:
-	return get_effective_action_base_value() + get_visible_rune_stat_bonus(&"reinforcement")
+	return get_effective_action_base_value() + _preview_rare_bonus() + get_visible_rune_stat_bonus(&"reinforcement")
 
 
 func get_preview_action_interval() -> float:
 	var action_source := get_action_source()
 	if action_source == null:
 		return -1.0
-	return BattleRules.get_action_interval(action_source.cooldown_seconds, get_equipment_zeal_delta() + get_emblem_zeal_delta() + get_visible_rune_stat_bonus(&"zeal"))
+	var zeal := _preview_rare_bonus(true) + get_action_source_zeal() + get_equipment_zeal_delta() + get_emblem_zeal_delta() + get_visible_rune_stat_bonus(&"zeal")
+	return BattleRules.get_action_interval(action_source.cooldown_seconds, zeal)
 
 
 func get_equipment_indicator_position(item: OwnedCard = null) -> Vector2:
@@ -534,10 +570,12 @@ func get_max_health_bonus(positive_only: bool = false) -> float:
 
 func get_effective_base_armor() -> int:
 	var base := get_card_native_stat(get_vitals_source(), OwnedCard.STAT_BASE_ARMOR)
+	var owner := get_vitals_source_instance()
 	var crystallized_health := get_crystallization_extra_health()
 	return clampi(
 		roundi(
 			base + get_visible_rune_stat_bonus(&"base_armor")
+			+ (owner.get_permanent_growth(OwnedCard.STAT_BONUS_ARMOR) if owner != null else 0.0)
 			+ get_visible_status_static_modifier(&"base_armor")
 			+ get_equipment_stat_bonus(&"base_armor")
 			+ (CelestialIndicator.MOON_ARMOR if has_indicator(CelestialIndicator.Kind.MOON) else 0)
@@ -666,6 +704,15 @@ func get_card_x_positions() -> Array[float]:
 	return positions
 
 
+func covered_rune_indices(owned: OwnedCard) -> Array:
+	var member := get_card_data_for_owned_instance(owned.instance_id)
+	if member == null or horizontal_cards.size() < 2: return []
+	var covered := range(member.runes.size())
+	for slot: Dictionary in get_visible_rune_slots():
+		if slot.card == member: covered.erase(slot.rune_index)
+	return covered
+
+
 func get_visible_rune_counts() -> Array[int]:
 	var counts: Array[int] = []
 	counts.resize(horizontal_cards.size())
@@ -686,14 +733,14 @@ func get_visible_rune_slots() -> Array[Dictionary]:
 		var card_layer_index := layer_cards.find(card_data)
 		if card_layer_index < 0:
 			continue
+		var owned := get_owned_card(card_data)
 		var rune_count := mini(card_data.runes.size(), RUNE_SLOT_CENTER_X.size())
 		for rune_index: int in rune_count:
 			var world_center_x := (
 				x_positions[card_index] + RUNE_SLOT_CENTER_X[rune_index]
 			)
-			if _is_card_center_covered_by_upper_layer(world_center_x, card_layer_index, x_positions):
+			if card_layer_index > 0 and _is_card_center_covered_by_upper_layer(world_center_x, card_layer_index, x_positions):
 				continue
-			var owned := get_owned_card(card_data)
 			var sticker: Dictionary = owned.rune_stickers[rune_index] if owned != null and rune_index < owned.rune_stickers.size() else {}
 			var is_known := owned == null or (rune_index < owned.rune_revealed.size() and owned.rune_revealed[rune_index]) or not sticker.is_empty()
 			visible_slots.append({
@@ -702,10 +749,12 @@ func get_visible_rune_slots() -> Array[Dictionary]:
 				"rune_index": rune_index,
 				"element": (owned.get_effective_rune(rune_index) if owned != null else card_data.runes[rune_index]) if is_known else -1,
 				"hidden": not is_known,
+				"rare": owned.active_rare_name(rune_index) if owned != null else "",
 				"sticker_id": sticker.get("emblem_id", &""),
 				"world_center_x": world_center_x,
 			})
 
+	if horizontal_cards.size() <= 1: return visible_slots
 	# 水平顺序只能确定卡牌的左、中、右位置；这里再按每个真实可见
 	# 槽位的画面中心排序，才得到玩家实际看到的从左到右符文序列。
 	visible_slots.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:

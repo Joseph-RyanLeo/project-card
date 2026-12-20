@@ -76,10 +76,15 @@ func _check_overlap(kind: int) -> void:
 	check(card.card_frame.material == null and is_equal_approx(float(card._identity_effect.get_shader_parameter("rarity_blend_amount")), 1.0), "卡框恢复新品级时图标颜色同时到达，不晚一拍")
 	card._identity_tween.custom_step(1.0)
 	var gpu_image := await _render_icon(card)
-	var raw := card._get_identity_texture(card.card_data).get_image()
+	var raw := CardView._get_identity_texture(card.card_data).get_image()
 	raw.convert(Image.FORMAT_RGBA8)
 	var expected := Image.create(16, 16, false, Image.FORMAT_RGBA8)
-	expected.blit_rect(raw, Rect2i(Vector2i.ZERO, raw.get_size()), (Vector2i(16, 16) - raw.get_size()) / 2)
+	var origin := (expected.get_size() - raw.get_size()) / 2
+	if kind != CardData.CardType.MINION:
+		# 99×136 裸卡上的非随从图标水平居中，底部留 2 像素。换算到固定的轮播画布再逐像素比较。
+		var on_card := Vector2i((99 - raw.get_width()) / 2, 134 - raw.get_height())
+		origin = on_card - Vector2i(card.race_icon.position)
+	expected.blit_rect(raw, Rect2i(Vector2i.ZERO, raw.get_size()), origin)
 	check(_same_pixels(gpu_image, expected), "四类暗卡中央图标的最终GPU颜色与当前品级的原始素材一致")
 	check(card.action_icon.get_rect() == action_rect and card.race_icon.get_rect() == race_rect and card.card_data.id.is_empty(), "双重渐变仍固定图标位置并保留脱敏定义")
 	card.queue_free()

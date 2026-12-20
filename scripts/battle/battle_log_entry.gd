@@ -55,7 +55,7 @@ func to_bbcode() -> String:
 		])
 	if events.is_empty():
 		return "\n".join(clauses)
-	var prefix := _format_state_name(source) if source != null else (events[0].log_qualifier if not events[0].log_qualifier.is_empty() else "系统")
+	var prefix := format_state_name(source) if source != null else (events[0].log_qualifier if not events[0].log_qualifier.is_empty() else "系统")
 	return "%s%s%s" % [prefix, "，同时" if not direct_effect_lines.is_empty() else "", "；".join(clauses)]
 
 
@@ -68,7 +68,7 @@ static func format_number(value: float) -> String:
 	return result
 
 
-static func _format_state_name(state: BattleSquadState) -> String:
+static func format_state_name(state: BattleSquadState) -> String:
 	if state == null or state.get_effect_source() == null:
 		return "未知目标"
 	var side_name := "我方" if state.side == BattleSquadState.Side.PLAYER else "敌方"
@@ -81,8 +81,8 @@ static func _format_event_target_name(event: BattleEffectEvent) -> String:
 	if event != null and event.resource_target != null:
 		var prefix := "我方" if int(event.resource_target.get("side")) == BattleSquadState.Side.PLAYER else "敌方"
 		return "%s%s" % [prefix, String(event.resource_target.call("get_display_name"))]
-	return _format_state_name(event.target if event != null else null)
+	return format_state_name(event.target if event != null else null)
 
 
 static func _placeholder_clause(event: BattleEffectEvent) -> String:
-	return "对%s%s" % [_format_state_name(event.target), event.log_qualifier]
+	return "对%s%s" % [format_state_name(event.target), event.log_qualifier]

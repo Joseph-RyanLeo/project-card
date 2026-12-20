@@ -99,7 +99,7 @@ func _run() -> void:
 	var miner := legacy_owned(ore, &"legacy_miner", 3, 1, 2)
 	miner.resolved_runes.assign([4, 1])
 	miner.rune_revealed[0] = true
-	miner.record_rune_scrape_pixels(1, [Vector2i(11, 11)])
+	miner.record_rune_scrape_pixels(1, [Vector2i(46, 46)])
 	miner.rune_stickers[1] = {"emblem_id": "火元素", "element": 0, "instance_id": "old_element"}
 	miner.wound_slots[2] = {"wound_id": &"中毒Ⅰ", "level": 1}
 	miner.emblem_slots[0] = {"emblem_id": &"种子", "instance_id": &"old_seed"}

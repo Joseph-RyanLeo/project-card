@@ -119,28 +119,32 @@ static func story_hint(text: String) -> Dictionary:
 		else: narrative.append(line)
 	return {"title": "任务剧情", "dialogue": dialogue, "story_text": "\n".join(narrative), "instruction": "", "anchor": "event"}
 
-static func all() -> Dictionary:
+## 内部资格检查只读目录。对外返回之前再拷贝所需记录，避免查一项时深拷贝整张任务表。
+static func _catalog() -> Dictionary:
 	if _tasks.is_empty():
 		var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PATH))
 		for task: Dictionary in data.tasks: _tasks[task.id] = task
-	return _tasks.duplicate(true)
+	return _tasks
+
+static func all() -> Dictionary:
+	return _catalog().duplicate(true)
 
 static func get_task(id: String) -> Dictionary:
-	return all().get(id, {})
+	return _catalog().get(id, {}).duplicate(true)
 
 static func available(progress: ProfileProgress, id: String) -> bool:
-	var task := get_task(id)
+	var task: Dictionary = _catalog().get(id, {})
 	if task.is_empty() or not task.implemented: return false
 	return String(task.requires).is_empty() or progress.profile.tasks.get(task.requires, {}).get("completed", false)
 
 static func visible_tasks(progress: ProfileProgress) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	for id: String in all():
+	for id: String in _catalog():
 		if available(progress, id): result.append(get_task(id))
 	return result
 
 static func rewards_for(id: String) -> Dictionary:
-	var rewards: Dictionary = get_task(id).get("rewards", {}).duplicate(true)
+	var rewards: Dictionary = _catalog().get(id, {}).get("rewards", {}).duplicate(true)
 	if id == "supply_first":
 		rewards.items = []
 		for emblem: Dictionary in EmblemLibraryData.DEFINITIONS:
@@ -157,7 +161,7 @@ static func selected(progress: ProfileProgress, category: String) -> String:
 
 static func progress_text(id: String) -> String:
 	# 来源里的制作备注留在原始字段；玩家页面只展示对白与可执行的提示。
-	var value: String = get_task(id).get("source", {}).get("进程描述", "")
+	var value: String = _catalog().get(id, {}).get("source", {}).get("进程描述", "")
 	value = value.replace("（获得纹章包 ×1。首次打开时可增加一个简短的纹章用途提示）", "获得纹章包 ×1。\n纹章可从工具箱粘贴到随从的纹章槽，在卡牌检视中操作。")
 	value = value.replace("（教学弹窗：基础战斗\n建议以实际战斗界面配合箭头，依次介绍：\n如何部署随从，组成出战队伍。\n如何开始战斗，以及战斗中的行动如何执行。\n如何判断敌我状态，以及胜利和失败条件。）", "基础战斗：从收藏将随从拖入前排或后排，组成队伍。准备好后点击开始战斗；随从按冷却自动行动。观察生命、护甲与战斗结果，再决定下一步。")
 	value = value.replace("（介绍近战远程攻击的特效）", "观察近战与远程的攻击表现：近战接近目标挥击，远程会发射弹道；命中后结算伤害。")

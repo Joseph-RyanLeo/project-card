@@ -96,7 +96,7 @@ func _run() -> void:
 		check(main.emblem_library._scraper_groove.visible and main.emblem_library._scraper_groove.position == scraper.position and scraper.size == Vector2(59, 59), "工具箱有与刮刀真实轮廓对齐的凹槽")
 		await click(scraper.get_global_rect().get_center())
 		check(main._rune_scraper_mode and not scraper.visible and Input.mouse_mode == Input.MOUSE_MODE_HIDDEN, "点击工具箱拿起刮刀，原位仅留凹槽且隐藏系统指针")
-		check(main._rune_scraper_visual.size == scraper.size and main._rune_scraper_visual.scale == scraper.get_global_transform_with_canvas().get_scale(), "手持刮刀与工具箱内显示尺寸完全一致")
+		check(main._rune_scraper_visual.get_global_rect().size == scraper.texture.get_size(), "手持刮刀使用原生尺寸，不继承工具箱倍率")
 		await move(Vector2(1080, 440))
 		await capture("compact-held-scraper")
 		await key(KEY_ESCAPE)

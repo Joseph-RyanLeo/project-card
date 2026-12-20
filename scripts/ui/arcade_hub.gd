@@ -32,6 +32,7 @@ const BLINK_SECONDS := 1.02 # 街机PLAY一亮一暗的周期
 const GLOW_MARGIN := 8.0 # PLAY高亮向字形外扩散的范围
 const GLOW_COLOR := Vector3(1.0, 0.95, 0.75) # 指向PLAY时的暖白高亮色
 
+var next_run_seed := randi() # 大厅预览和点击 PLAY 共用本次抽签
 var progress: ProfileProgress
 var save_loadout: Callable
 var monitor: Control
@@ -73,7 +74,6 @@ func _ready() -> void:
 	if not _arriving: monitor = Monitor.new()
 	monitor.position = MONITOR_POSITION
 	_rack.add_child(monitor)
-	if not _arriving: monitor.show_signal(Monitor.PictureSignal.STAGE, Monitor.MINE, false)
 	_build_play()
 	_status = _label(monitor, "", Rect2(62, 69, 440, 36), 18)
 	_status.add_theme_color_override("font_outline_color", Color("25131a"))
@@ -108,7 +108,7 @@ func reveal_arrival() -> void:
 	await reveal.finished
 	var flash := create_tween()
 	flash.tween_method(monitor.flash, 0.0, 0.5, ARRIVAL_FLASH_SECONDS * 0.5)
-	flash.tween_callback(monitor.show_signal.bind(Monitor.PictureSignal.STAGE, Monitor.MINE, false))
+	flash.tween_callback(_show_stage)
 	flash.tween_method(monitor.flash, 0.5, 1.0, ARRIVAL_FLASH_SECONDS * 0.5)
 	await flash.finished
 	monitor.flash(0.0)
@@ -199,7 +199,12 @@ func _clear(parent: Control) -> void:
 		child.queue_free()
 
 
+func _show_stage() -> void:
+	monitor.show_stage(ShortMazeRunState.roll_first_floor(next_run_seed, _installed.main == "tutorial"), false)
+
+
 func _redraw() -> void:
+	if not _arriving: _show_stage()
 	_clear(_library)
 	_clear(_dock)
 	_build_hero_shelf()
@@ -246,7 +251,7 @@ func _build_task_shelves() -> void:
 		var art_size := Monitor.task_size(task.category)
 		var at := Vector2(1339 + (index % 3) * 145, 140 + (index / 3) * 142 - art_size.y) # 底边贴齐原稿货架
 		var bounds := Rect2(at, art_size)
-		var button := Monitor.hotspot(_library, bounds, "Offer_" + task.id, "%s · %d 积分" % [_task_name(task.id), task.price], task_requested.emit.bind(task.id))
+		var button := Monitor.hotspot(_library, bounds, "Offer_" + task.id, "%s · %d 声望" % [_task_name(task.id), task.price], task_requested.emit.bind(task.id))
 		_draw_task(button, Vector2.ZERO, task, Monitor.TaskArt.FOR_SALE)
 	if offers.is_empty():
 		_label(_library, "暂无可购买的任务", Rect2(1300, 175, 444, 74), 21)

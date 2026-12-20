@@ -12,24 +12,41 @@ func capture_ui(label: String) -> Image:
 
 func verify_filters_and_search() -> void:
 	var book: Control = main.get_node("%BookPanel")
-	check(main.rarity_buttons.get_parent() == book and main.rarity_buttons.z_index < main.get_node("%PageStackArt").z_index, "稀有度标签在纸叠下方")
-	var before := await capture_ui("collection")
-	var stack: TextureRect = main.get_node("%PageStackArt")
-	var source: Image = stack.texture.get_image()
-	var errors := 0
-	for x: int in range(400, 510):
-		var point := Vector2i(x, 2)
-		if not before.get_pixelv(Vector2i(stack.global_position) + point).is_equal_approx(source.get_pixelv(point)):
-			errors += 1
-	check(errors == 0, "稀有度下端与书页重叠处真实像素由书页遮挡")
+	var cover: Control = main._collection_book
+	var tabs: Control = main.rarity_buttons
+	check(tabs.get_parent() == book and tabs.z_index < main.regular_pages_art.z_index
+		and not main.get_node("%PageStackArt").visible, "稀有度标签在实体书页下方，平面纸叠已隐藏")
+	await capture_ui("collection")
+	# 与实体书厚度测试共用三维视口，比较同一页有无标签时露出和被纸面遮住的真实像素。
+	var paper := Rect2i(cover._paper)
+	var first := tabs.get_child(0) as Control
+	var last := tabs.get_child(tabs.get_child_count() - 1) as Control
+	var bounds := Rect2i(first.get_global_rect().merge(last.get_global_rect()))
+	bounds.position -= Vector2i(cover.global_position)
+	var visible_area := Rect2i(bounds.position, Vector2i(bounds.size.x, paper.position.y - bounds.position.y))
+	var overlap := Rect2i(Vector2i(bounds.position.x, paper.position.y), Vector2i(bounds.size.x, 3))
+	var before: Image = cover._view.get_texture().get_image()
+	tabs.hide()
+	await RenderingServer.frame_post_draw
+	var without_tabs: Image = cover._view.get_texture().get_image()
+	tabs.show()
+	await RenderingServer.frame_post_draw
+	check(bounds.intersects(overlap) and before.get_region(visible_area).get_data() != without_tabs.get_region(visible_area).get_data()
+		and before.get_region(overlap).get_data() == without_tabs.get_region(overlap).get_data(),
+		"稀有度上段可见，下端与实体书页的重叠像素由书页遮挡")
 	var bookmark: Control = main.recent_bookmark_button
-	check(bookmark.global_position.y == 374, "书签常规状态下移20像素到世界Y742")
+	var anchor := book.global_position + Vector2(793, -5)
+	check(bookmark.global_position == anchor and bookmark.z_index == main.BOOKMARK_REST_Z, "蓝签压在普通书页下方，露出原生签头")
 	await _click(bookmark)
-	await create_timer(0.3).timeout
-	check(main.collection_bookmark_active and bookmark.global_position.y == 354, "选中书签停在此前常规位置世界Y722")
+	if main.is_page_turning(): await main._page_tween.finished
+	check(main.collection_bookmark_active and main.recent_left_page_art.is_visible_in_tree()
+		and bookmark.global_position == anchor and bookmark.z_index == main.BOOKMARK_PAGE_Z,
+		"选中蓝签后翻到最近使用页，签头原位抬到纸面前方")
 	await _click(bookmark)
-	await create_timer(0.3).timeout
-	check(not main.collection_bookmark_active and bookmark.global_position.y == 374, "书签恢复新常规位置")
+	if main.is_page_turning(): await main._page_tween.finished
+	check(not main.collection_bookmark_active and main.regular_pages_art.is_visible_in_tree()
+		and bookmark.global_position == anchor and bookmark.z_index == main.BOOKMARK_REST_Z,
+		"再次点击恢复普通纸页和蓝签原位层级")
 	var edit: LineEdit = main.search_edit
 	check(edit.scale == Vector2.ONE and edit.size == Vector2(50, 14), "搜索输入区按原生尺寸绘制和命中，不缩放")
 	var font := edit.get_theme_font("font") as FontFile
@@ -155,6 +172,25 @@ func verify_indicators() -> void:
 	var sun: CelestialIndicator = controller.items[2]
 	var moon_view: Control = controller._tray_views[moon.instance_id]
 	var sun_view: Control = controller._tray_views[sun.instance_id]
+	var owned: OwnedCard = main.owned_card_collection.find_first_by_definition(load("res://resources/cards/musketeer.tres"))
+	var slot: BoardSlot = main.front_row.add_squad(SquadData.from_owned_card(owned), 0)
+	await process_frame
+	var card: CardView = slot.get_primary_card_view()
+	var covered_point := card.get_global_transform_with_canvas() * Vector2(14, 40)
+	controller.begin_click_carry(moon_view.build_drag_data(Vector2(9, 11)), moon_view.get_global_rect().get_center())
+	await create_timer(0.13).timeout
+	controller._preview.global_position += covered_point - controller._preview.get_visual_center()
+	check(controller._resolve_drop_target(controller._get_carry_pointer_position()).is_empty(), "事件板遮挡前排时，月亮不能穿透面板附着")
+	controller.finish_drop()
+	check(not slot.get_squad_data().has_indicator(moon.kind), "遮挡处松手保留月亮库存和卡面状态")
+	await create_timer(0.2).timeout
+	# 下半视角的事件板覆盖我方两排。先用正式收板按钮露出卡面，才能真实点到附着物。
+	if not main._tabletop_panels_parked:
+		await _click(main._tabletop_park_button)
+		await create_timer(0.4).timeout
+	check(main._tabletop_panels_parked and main.front_row._drop_enabled, "收起事件板后前排可交互")
+	moon_view = controller._tray_views[moon.instance_id]
+	sun_view = controller._tray_views[sun.instance_id]
 	await pick_native(moon_view, Vector2(1, moon_view.size.y * 0.5))
 	var preview: CelestialDragPreview = controller._preview
 	var offset := preview.get_visual_center() - preview.global_position
@@ -163,10 +199,6 @@ func verify_indicators() -> void:
 	await create_timer(0.2).timeout
 	moon_view = controller._tray_views[moon.instance_id]
 	check(not Rect2(moon_view.position, moon_view.size).grow(1).intersects(Rect2(sun_view.position, sun_view.size)), "指示物丢到另一枚上方时自动避让，不能重叠")
-	var owned: OwnedCard = main.owned_card_collection.find_first_by_definition(load("res://resources/cards/musketeer.tres"))
-	var slot: BoardSlot = main.front_row.add_squad(SquadData.from_owned_card(owned), 0)
-	await process_frame
-	var card: CardView = slot.get_primary_card_view()
 	await pick_native(moon_view, Vector2(1, moon_view.size.y * 0.5))
 	preview = controller._preview
 	offset = preview.get_visual_center() - preview.global_position
@@ -179,9 +211,14 @@ func verify_indicators() -> void:
 	check(slot.get_squad_data().has_indicator(moon.kind), "按指示物中心真实附着到小队")
 	# 点击携带也按同一图像中心，回收时与太阳和哨位共用避让。
 	var view: Control = slot.get_celestial_indicator(moon.instance_id)
-	await _click(view)
+	await move_pointer(view.get_global_rect().get_center())
+	var hovered: Control = shell.internal_viewport.gui_get_hovered_control()
+	await press_pointer(true)
+	await press_pointer(false)
 	await create_timer(0.13).timeout
-	check(not controller._data.is_empty(), "实际点击拿起同一枚指示物")
+	var picked: bool = controller.is_click_carrying() and controller._data.get("indicator") == moon
+	check(picked, "实际点击拿起同一枚指示物（目标=%s 命中=%s 坐标=%s 可拖动=%s）" % [view, hovered, pointer, view.drag_enabled])
+	if not picked: return
 	preview = controller._preview
 	offset = preview.get_visual_center() - preview.global_position
 	await move_pointer(sun_view.get_global_rect().get_center() - offset)

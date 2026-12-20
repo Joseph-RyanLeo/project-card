@@ -1,31 +1,22 @@
 class_name SentryIndicatorStyle
 extends RefCounted
 
-const SOURCE: Texture2D = preload("res://assets/card_ui/sentry/source/sentry_variants.png")
-const CELLS: Array[Rect2] = [Rect2(0, 0, 44, 49), Rect2(49, 0, 44, 49), Rect2(0, 59, 44, 49), Rect2(49, 59, 44, 49)] # 去除透明留白，四款保持原生44×49像素
-static var _textures: Dictionary = {}
+## 四个外观编号沿用存档顺序，放大贴图不改变逻辑占位。
+const DISPLAY_SIZE := Vector2(44, 49) # 哨位的显示、命中和携带尺寸
+const TEXTURES: Array[Texture2D] = [
+	preload("res://assets/props/indicators/other/sentry.png"),
+	preload("res://assets/props/indicators/other/sentry_2.png"),
+	preload("res://assets/props/indicators/other/sentry_3.png"),
+	preload("res://assets/props/indicators/other/sentry_4.png"),
+]
 
 
 static func get_texture(variant: int) -> Texture2D:
-	if variant < 0 or variant >= CELLS.size():
-		return null
-	if not _textures.has(variant):
-		var texture := AtlasTexture.new()
-		texture.atlas = SOURCE
-		texture.region = CELLS[variant]
-		_textures[variant] = texture
-	return _textures[variant]
+	return TEXTURES[variant] if variant >= 0 and variant < TEXTURES.size() else null
 
 
 static func create_visual(indicator: SentryIndicator) -> TextureRect:
 	if indicator == null:
 		return null
-	var view := TextureRect.new()
-	view.texture = get_texture(indicator.visual_variant)
-	if view.texture == null:
-		view.free()
-		return null
-	view.size = view.texture.get_size()
-	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	return view
+	var texture := get_texture(indicator.visual_variant)
+	return CelestialIndicatorStyle.create_token(texture, DISPLAY_SIZE) if texture != null else null

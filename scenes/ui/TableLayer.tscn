@@ -1,0 +1,51 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Shader" path="res://shaders/tabletop_toy.gdshader" id="1_toy"]
+
+[sub_resource type="ShaderMaterial" id="Toy"]
+resource_local_to_scene = true
+shader = ExtResource("1_toy")
+
+[sub_resource type="ViewportTexture" id="TableTexture"]
+viewport_path = NodePath("Table")
+
+[sub_resource type="Environment" id="Studio"]
+background_mode = 1
+background_color = Color(0.126, 0.064, 0.064, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.93, 0.84, 0.84, 1)
+ambient_light_energy = 0.43
+
+[node name="TableLayer" type="TextureRect"]
+material = SubResource("Toy")
+offset_right = 1280.0
+offset_bottom = 1240.0
+mouse_filter = 2
+texture_filter = 1
+texture = SubResource("TableTexture")
+expand_mode = 1
+
+[node name="Table" type="SubViewport" parent="."]
+transparent_bg = true
+own_world_3d = true
+gui_disable_input = true
+size = Vector2i(1280, 1240)
+render_target_update_mode = 1
+
+[node name="Camera" type="Camera3D" parent="Table"]
+position = Vector3(0, 10.01808, 1.73648)
+rotation_degrees = Vector3(-80, 0, 0)
+projection = 1
+keep_aspect = 0
+size = 12.8
+environment = SubResource("Studio")
+
+[node name="Window" type="DirectionalLight3D" parent="Table"]
+rotation_degrees = Vector3(-72, -180, 0)
+shadow_enabled = true
+shadow_bias = 0.045
+shadow_normal_bias = 0.8
+directional_shadow_mode = 0
+directional_shadow_max_distance = 17.0
+light_color = Color(1, 0.926, 0.84, 1)
+light_energy = 0.51

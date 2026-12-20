@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/table_piece.gd" id="1_layer"]
+[ext_resource type="PackedScene" path="res://assets/ui/battle_kit/runner.glb" id="2_model"]
+
+[node name="TableclothDecor" type="TextureRect"]
+z_index = -80
+offset_left = 0.0
+offset_right = 1280.0
+offset_bottom = 720.0
+mouse_filter = 2
+script = ExtResource("1_layer")
+asset = ExtResource("2_model")
+elevation = 0.17
+surface = 0.05

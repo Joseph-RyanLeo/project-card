@@ -1,0 +1,26 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/ui/TableLayer.tscn" id="1_layer"]
+[ext_resource type="PackedScene" path="res://assets/ui/oak_table/oak_table.glb" id="2_model"]
+
+[ext_resource type="Script" path="res://scripts/ui/table_lighting.gd" id="3_light"]
+
+[node name="WoodWorld" instance=ExtResource("1_layer")]
+script = ExtResource("3_light")
+z_index = -100
+offset_left = 0.0
+offset_right = 1280.0
+offset_bottom = 1240.0
+
+[node name="Table" parent="." index="0"]
+size = Vector2i(1280, 1240)
+transparent_bg = false
+positional_shadow_atlas_size = 2048
+
+[node name="Camera" parent="Table" index="0"]
+cull_mask = 1
+position = Vector3(0, 10.01808, 1.73648)
+size = 12.8
+
+[node name="Oak" parent="Table" instance=ExtResource("2_model")]
+position = Vector3(0, -0.134, 0)

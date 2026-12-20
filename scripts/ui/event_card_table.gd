@@ -8,6 +8,8 @@ const CardView = preload("res://scripts/ui/event_card_view.gd")
 const TarotBacks = preload("res://scripts/data/event_tarot_backs.gd")
 const Art = preload("res://scripts/ui/tabletop_art.gd")
 const Header = preload("res://scripts/ui/tabletop_header.gd")
+const Decor = preload("res://scripts/data/event_decor.gd")
+const MINE_DECOR := preload("res://scenes/ui/EventMine.tscn")
 const Dust = preload("res://scripts/ui/event_landing_dust.gd")
 const DiceRoll = preload("res://scripts/ui/event_dice_roll.gd")
 const EventRewards = preload("res://scripts/ui/event_reward_presentation.gd")
@@ -61,6 +63,7 @@ const REVEAL_MAX_SPEED: float = 8.0 # 连点加速的上限
 const REFERENCE_CARD_GAP := 12.0 # 随从预览离鼠标和画面边缘的间距
 const DIM_ALPHA: float = 0.70 # 三选一时除候选牌外的背景压暗程度
 var main: Control
+var external_tray := false # 布景编辑器在两页下共用同一块受光托盘
 var cards: Array[Button] = []
 var detail_body: VBoxContainer
 var result_lines: Array[Control] = []
@@ -69,6 +72,8 @@ var chosen_index := -1
 var _nyx_road_index := -1
 var _paths: Array[Dictionary] = []
 var _board: Control
+var _decor_key := ""
+var _decor_deal := ""
 var _tabletop_header: Control
 var _modal: Control
 var _dim: ColorRect
@@ -91,12 +96,23 @@ var _result_text_action: Callable
 var _reference_owner: Control
 var _reference_card: Control
 
+static func paper_label(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 16) # 事件纸面正文使用清晰的黑体字号
+	label.add_theme_constant_override("line_spacing", 3) # 多行事件描述的行间留白
+	label.add_theme_color_override("font_color", Color("513124"))
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return label
+
+
 func _board_surface() -> Control:
 	var board := Control.new()
 	board.size = TABLE_SIZE
 	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(board)
-	Art.art(board, "event_board.png", Vector2.ZERO)
+	if not external_tray:
+		Art.tray(board, main.get_node("WorldContent/WoodWorld") if main else null)
 	_tabletop_header = Header.new()
 	_tabletop_header.main = main
 	board.add_child(_tabletop_header)
@@ -110,7 +126,27 @@ class DeckButton extends Button:
 		return Rect2(Vector2(0, -DECK_LEVEL_POSE.w), size + Vector2(0, DECK_LEVEL_POSE.w)).has_point(point)
 
 
-func show_choices(paths: Array[Dictionary], animate: bool, deal_key: String = "", nyx_road_index: int = -1) -> void:
+func refresh_decor() -> void:
+	if is_instance_valid(_board) and not _decor_key.is_empty():
+		_apply_decor(_board,_decor_key)
+
+
+func _apply_decor(board: Control, key: String) -> void:
+	var choice := Decor.pick(Decor.active(),key,_decor_deal)
+	var view := board.get_node_or_null("EventMine")
+	# 未配置的详情页保持原来的空白，不继承抽牌页的矿脉。
+	if key.begins_with(Decor.DETAIL) and choice.is_empty():
+		if view: view.free()
+		return
+	if not view:
+		view = MINE_DECOR.instantiate()
+		view.z_index = 80 # 高于顶栏、牌堆和正文，低于独立的三选一遮罩和检视层
+		view.bind_tray(board.get_node("TableTray"))
+		board.add_child(view)
+	view.show_layout(choice.get("layout",{}))
+
+
+func show_choices(paths: Array[Dictionary], animate: bool, deal_key: String = "", nyx_road_index: int = -1, decor_key := "") -> void:
 	custom_minimum_size = TABLE_SIZE
 	size = TABLE_SIZE
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -118,6 +154,9 @@ func show_choices(paths: Array[Dictionary], animate: bool, deal_key: String = ""
 	_nyx_road_index = nyx_road_index
 	_choice_backs = TarotBacks.pick_for_round(_paths, deal_key)
 	_board = _board_surface()
+	_decor_deal = deal_key
+	_decor_key = decor_key
+	_apply_decor(_board,decor_key)
 	_deck = DeckButton.new()
 	_deck.name = "EventDeck"
 	_deck.position = DECK_POSITION
@@ -126,15 +165,16 @@ func show_choices(paths: Array[Dictionary], animate: bool, deal_key: String = ""
 	for state: String in ["normal", "hover", "pressed", "focus"]:
 		_deck.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	_board.add_child(_deck)
-	var deck_art := Art.art(_deck, "event_deck.png", Vector2.ZERO)
+	var tray := _board.get_node("TableTray") as Art.Tray
+	var deck_art: Node
+	if tray.lighting and not _paths.is_empty():
+		deck_art = tray.mount_deck(Rect2(DECK_POSITION, CardView.CARD_SIZE))
+	else:
+		deck_art = Art.art(_deck, "event_deck.png", Vector2.ZERO)
 	if not _paths.is_empty():
-		# 下层直接画第二张待抽的牌，抬起顶牌时露出的牌背与发牌一致。
-		var depth_origin := Vector2(0, CardView.CARD_SIZE.y)
-		deck_art.texture = Art.atlas("event_deck.png", Rect2(depth_origin, _deck.size - depth_origin))
-		deck_art.position = depth_origin
-		deck_art.size = deck_art.texture.get_size()
 		_add_deck_card(mini(1, _paths.size() - 1), "DeckNextCard")
 		_deck_shadow = TextureRect.new()
+		_deck_shadow.material = preload("res://shaders/pixel_shadow.tres")
 		_deck_shadow.texture = CardView.BACK
 		_deck_shadow.position = Vector2(2, 3) # 顶牌投影与牌堆错开几个像素
 		_deck_shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -148,7 +188,8 @@ func show_choices(paths: Array[Dictionary], animate: bool, deal_key: String = ""
 	_deck.pressed.connect(_deal)
 
 
-func _gather_deck(deck_art: Control) -> void:
+func _gather_deck(deck_art: Node) -> void:
+	deck_art.hide()
 	_deck.disabled = true
 	for child: CanvasItem in _deck.get_children(): child.hide()
 	_deck_arrival = create_tween().set_parallel(true)
@@ -179,12 +220,19 @@ func _gather_deck(deck_art: Control) -> void:
 		elif _deck_wants_hover or _deck.is_hovered(): set_deck_hover(true))
 
 
-func _add_deck_card(index: int, card_name: String) -> EventCardView:
+func _path_card(index: int) -> EventCardView:
 	var card := CardView.new()
-	card.name = card_name
 	card.definition = _paths[index]
 	card.tarot_back = _choice_backs[index].get("texture")
 	card.tarot_reversed = _choice_backs[index].get("reversed", false)
+	var lighting := (_board.get_node("TableTray") as Art.Tray).lighting
+	if lighting and card.tarot_back: card.material = lighting.tarot_gold
+	return card
+
+
+func _add_deck_card(index: int, card_name: String) -> EventCardView:
+	var card := _path_card(index)
+	card.name = card_name
 	card.disabled = true
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_deck.add_child(card)
@@ -248,11 +296,8 @@ func _deal() -> void:
 	var total_width := card_size.x * _paths.size() + CHOICE_GAP * (_paths.size() - 1)
 	var start := Vector2((1280.0 - total_width) * 0.5, (720.0 - card_size.y) * 0.5)
 	for index: int in _paths.size():
-		var card := CardView.new()
+		var card := _path_card(index)
 		card.name = "EventChoice%d" % index
-		card.definition = _paths[index]
-		card.tarot_back = _choice_backs[index].get("texture")
-		card.tarot_reversed = _choice_backs[index].get("reversed", false)
 		card.z_index = _paths.size() - index # 先抽的牌在上，后抽的牌始终从下面飞出
 		_modal.add_child(card)
 		if index == _nyx_road_index:
@@ -335,10 +380,12 @@ func _choose(index: int) -> void:
 		depart.tween_property(_dim, "color:a", 0.0, main.SHOP_OPEN_DURATION + main.SHOP_REBOUND_DURATION)
 		depart.chain().tween_callback(overlay.queue_free)
 		return
+	_board.hide()
 	var description := _board_surface()
 	description.name = "IncomingEventBoard"
 	description.position.y = -TABLE_SIZE.y - BOARD_EXIT_MARGIN
 	Art.art(description, "event_description.png", Vector2(311, 57))
+	if not _decor_key.is_empty(): _apply_decor(description,Decor.on_page(_decor_key,true))
 	var arrive := create_tween().set_parallel(true)
 	arrive.tween_property(description, "position:y", 0.0, BOARD_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	arrive.tween_property(_dim, "color:a", 0.0, BOARD_SECONDS)
@@ -351,12 +398,15 @@ func _choose(index: int) -> void:
 	chosen_index = index
 	path_chosen.emit(String(selected.definition.path_id))
 
-func show_selected(path: Dictionary, reveal: bool = false) -> void:
+func show_selected(path: Dictionary, reveal: bool = false, deal_key := "", decor_key := "") -> void:
 	custom_minimum_size = TABLE_SIZE
 	size = TABLE_SIZE
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_board = _board_surface()
 	Art.art(_board, "event_description.png", Vector2(311, 57))
+	_decor_deal = deal_key
+	_decor_key = decor_key
+	refresh_decor()
 	var card := CardView.new()
 	card.name = "SelectedEventCard"
 	card.definition = path

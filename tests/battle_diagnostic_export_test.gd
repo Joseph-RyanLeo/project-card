@@ -53,7 +53,13 @@ func _run() -> void:
 	_expect(not main.export_battle_data_button.disabled, "完整记录就绪后启用导出按钮")
 	var first_record: Dictionary = main._battle_diagnostic_recorder.get_record_copy()
 	var captured_profiles: Dictionary = first_record.settings.get("attack_effect_profiles", {})
-	_expect(captured_profiles.size() == 9 and captured_profiles == BattleAttackEffectProfiles.get_profiles(), "诊断导出记录本场九类完整攻击特效配置")
+	_expect(
+		captured_profiles.size() == BattleAttackEffectProfiles.PROFILE_IDS.size()
+		and captured_profiles.has_all(BattleAttackEffectProfiles.PROFILE_IDS)
+		and captured_profiles == BattleAttackEffectProfiles.get_profiles()
+		and first_record.settings.attack_effect_file_version == BattleAttackEffectProfiles.FILE_VERSION,
+		"诊断导出包含本场全部行动、元素特效与配置版本"
+	)
 	var first_document := BattleDiagnosticSerializer.build_document(first_record)
 	var second_document := BattleDiagnosticSerializer.build_document(
 		main._battle_diagnostic_recorder.get_record_copy()

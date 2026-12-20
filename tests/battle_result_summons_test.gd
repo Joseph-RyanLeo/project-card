@@ -94,10 +94,11 @@ func _run() -> void:
 	board.level_id = &"result_resource_test"
 	board.resources_generated = true
 	var ore: CardData = load("res://resources/cards/stone_of_greed.tres")
+	var cells := ResourceBoardState.Layout.valid_cells()
 	for index: int in 4:
 		var owned := OwnedCard.new()
 		owned.initialize(ore, StringName("result_ore_%d" % index), index)
-		check(board.deploy_level_resource("enemy", owned, Vector2i(0, index)), "资源板合法部署第%d张资源" % (index + 1))
+		check(board.deploy_level_resource("enemy", owned, cells[index]), "资源板合法部署第%d张资源" % (index + 1))
 	var snapshot: Dictionary = board.capture_state()
 	var registry: Dictionary = main._build_card_definition_registry()
 	var restored := ResourceBoardState.new()

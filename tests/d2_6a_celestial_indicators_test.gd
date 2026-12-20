@@ -19,6 +19,59 @@ func _item(kind: CelestialIndicator.Kind, id: StringName) -> CelestialIndicator:
 	item.instance_id = id
 	return item
 
+
+func _test_presentations(main: Control) -> void:
+	var controller: CelestialIndicatorController = main.celestial_indicators
+	var names := ["moon", "star", "sun", "cleanup", "mercenary", "supplies"]
+	var sizes := [Vector2(26, 30), Vector2(31, 36), Vector2(43, 47), Vector2(30, 32), Vector2(30, 32), Vector2(30, 32)]
+	# 原版六种轮廓在卡面右下角的吸附中心。三款任务图的外框相同，轮廓不同。
+	var edge_centers := [Vector2(75.5, 86.5), Vector2(72.5, 82.5), Vector2(66.5, 77.5),
+		Vector2(73.5, 85.5), Vector2(73.5, 85.5), Vector2(73.5, 84.5)]
+	var before := controller.capture_state()
+	for kind: int in CelestialIndicator.TASK_TARGETS:
+		var task := _item(kind as CelestialIndicator.Kind, StringName(names[kind]))
+		task.task_progress = 1
+		controller.items.append(task)
+	controller._sync_tray()
+	for item: CelestialIndicator in controller.items:
+		var label: String = CelestialIndicator.NAMES[item.kind]
+		var view := controller._tray_views[item.instance_id] as CelestialIndicatorView
+		var texture := view._indicator_visual.texture
+		var logical: Vector2 = sizes[item.kind]
+		var mask: Texture2D = CelestialIndicatorStyle.PLACEMENT_MASKS[item.kind]
+		_expect(texture.resource_path == "res://assets/props/indicators/other/%s.png" % names[item.kind]
+			and texture.get_size() == logical * 4 and texture.get_image().has_mipmaps()
+			and view.size == logical and view._indicator_visual.size == logical
+			and view._indicator_shadow.size == logical and view._indicator_shadow.texture == texture,
+			label + "四倍正交图保留原命中框与投影尺寸")
+		_expect(mask.get_size() == logical and mask.resource_path.ends_with("/placement/%s.png" % names[item.kind])
+			and CardView.find_nearest_attachment_center(mask, logical, Vector2(91, 91), controller.DROP_TRAVEL) == edge_centers[item.kind],
+			label + "使用原轮廓吸附到卡边")
+		_expect(view._indicator_visual.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			and view._indicator_visual.material == preload("res://shaders/indicator_light.tres")
+			and view._indicator_shadow.material == preload("res://shaders/pixel_shadow.tres"),
+			label + "主体使用多级采样，网点投影独立")
+		var snapshot := CelestialIndicatorStyle.create_visual(item)
+		var reward := preload("res://scripts/ui/event_reward_presentation.gd").make_tile(main, {"kind": "indicator", "id": item.instance_id})
+		var preview := CelestialDragPreview.new()
+		preview.configure(view.build_drag_data(Vector2(4, 9)))
+		var icon := reward.get_child(0) as TextureRect
+		_expect(icon.texture == texture and icon.material == view._indicator_visual.material
+			and icon.texture_filter == view._indicator_visual.texture_filter and reward.size == Vector2(53, 57),
+			label + "事件奖励保持原预览格")
+		for visual: TextureRect in [snapshot, preview.visual]:
+			var shadow := visual.get_child(0) as TextureRect
+			_expect(visual.texture == texture and visual.size == logical and visual.material == view._indicator_visual.material
+				and shadow.size == logical and shadow.material == view._indicator_shadow.material,
+				label + "快照和携带预览沿用库存尺寸与材质")
+		_expect(preview.visual.position == Vector2(-4, -9), label + "偏抓保持原位")
+		if CelestialIndicator.TASK_TARGETS.has(item.kind):
+			_expect(view.get_effect_popup_text().contains("进度 1／%d" % CelestialIndicator.TASK_TARGETS[item.kind]), label + "显示原任务进度")
+		preview.free()
+		reward.free()
+		snapshot.free()
+	controller.restore_state(before)
+
 func _card(id: StringName) -> CardData:
 	var card := CardData.new()
 	card.id = id
@@ -45,9 +98,9 @@ func _test_instances_and_attributes() -> void:
 	var kept := false
 	for attachment: Dictionary in squad.indicator_attachments:
 		kept = kept or (attachment["indicator"] as CelestialIndicator).instance_id == &"earlier_star"
-	_expect(kept and squad.indicator_attachments.size() == 3, "合并同名指示物保留先附加者，同时保留不同名指示物")
+	_expect(kept and squad.indicator_attachments.size() == CelestialIndicator.Kind.size(), "合并同名指示物保留先附加者，同时保留不同名指示物")
 	var restored := SquadData.new()
-	_expect(restored.restore_indicators(squad.capture_indicators()) and restored.indicator_attachments.size() == 3, "指示物身份、顺序和局部位置可序列化往返")
+	_expect(restored.restore_indicators(squad.capture_indicators()) and restored.capture_indicators() == squad.capture_indicators(), "指示物身份、顺序和局部位置可序列化往返")
 
 func _test_battle_rules() -> void:
 	var moon := SquadData.from_card(_card(&"moon_owner"))
@@ -106,13 +159,15 @@ func _test_main_drag_and_save() -> void:
 	await process_frame
 	var controller: CelestialIndicatorController = main.celestial_indicators
 	_expect(
-		controller._tray_board.size == Vector2(195.0, 195.0)
+		controller._tray_board.size == Vector2(195.0, 189.0)
 		and controller._tray_board.texture.get_size() == controller._tray_board.size
 		and controller._tray.size == controller._tray_board.size
 		and controller._tray.mouse_filter == Control.MOUSE_FILTER_IGNORE,
-		"日月星库存使用原比例195×195卡板，视觉底板不拦截库存图标输入"
+		"日月星库存使用原比例195×189卡板，视觉底板不拦截库存图标输入"
 	)
 	_expect(controller.items.size() == 3 and controller._tray_views.size() == 3, "开发主场景提供各一枚日月星独立库存")
+	_test_presentations(main)
+	await process_frame
 	var owned = main.owned_card_collection.get_cards()[0]
 	var slot: BoardSlot = main.front_row.add_squad(SquadData.from_owned_card(owned), 0)
 	await process_frame
@@ -135,8 +190,9 @@ func _test_main_drag_and_save() -> void:
 	_expect(
 		not snap_target.is_empty()
 		and (snap_target.position as Vector2).distance_to(Vector2(14, 46)) > 1.0
-		and controller._find_target(intended, item, pointer_outside_card).is_empty(),
-		"卡内边缘的日月星吸附到遮罩合法点，卡外指针即使图标压在卡上也不接受"
+		and controller._find_target(intended, item, pointer_outside_card) == snap_target
+		and controller._find_target(pointer_outside_card, item, intended).is_empty(),
+		"日月星按图标中心判定卡内并吸附到合法点，偏抓时指针位置不影响判定"
 	)
 	controller.finish_drop()
 	var attached := slot.get_celestial_indicator(item.instance_id)
@@ -203,7 +259,7 @@ func _test_main_drag_and_save() -> void:
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("/private/tmp/project-card-celestial-scene.png")
 	main.queue_free()
-	await process_frame
+	await create_timer(0.12).timeout # 场景退出后留出混音周期，让后台音乐释放播放实例。
 
 func _mouse_motion(
 	point: Vector2,

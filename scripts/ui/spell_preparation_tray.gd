@@ -12,12 +12,12 @@ const SPELL_ICON_STYLE = preload("res://scripts/ui/spell_preparation_icon_style.
 const CARD_VIEW_SCENE: PackedScene = preload("res://scenes/ui/CardView.tscn")
 const HEADER_LIGHT: Shader = preload("res://shaders/spell_header_light.gdshader")
 const COLUMN_NAMES: Array[String] = ["即时", "条件", "准备"]
-const BOARD_LEFT: Texture2D = preload("res://assets/ui/board_revision_20261019/spell_tray_left.png")
-const BOARD_RIGHT: Texture2D = preload("res://assets/ui/board_revision_20261019/spell_tray_right.png")
+const DRAWER := preload("res://scenes/ui/SpellDrawer.tscn")
+const HEADER_SIZE := Vector2(42, 43) # 顶部分类牌沿用原位与一行底影留白
 const HEADERS: Array[Texture2D] = [
-	preload("res://assets/ui/board_revision_20261019/spell_header_instant.png"),
-	preload("res://assets/ui/board_revision_20261019/spell_header_conditional.png"),
-	preload("res://assets/ui/board_revision_20261019/spell_header_prepared.png"),
+	preload("res://assets/props/indicators/spell/header_instant.png"),
+	preload("res://assets/props/indicators/spell/header_conditional.png"),
+	preload("res://assets/props/indicators/spell/header_prepared.png"),
 ]
 var enemy_display: bool = false
 var header_light_settings := SpellHeaderLightSettings.new()
@@ -196,13 +196,8 @@ func _build_columns() -> void:
 	size = TRAY_SIZE
 	custom_minimum_size = TRAY_SIZE
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var background := TextureRect.new()
-	background.texture = BOARD_RIGHT if enemy_display else BOARD_LEFT
-	background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	background.stretch_mode = TextureRect.STRETCH_KEEP
-	background.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var background := DRAWER.instantiate() as TextureRect
+	background.flip_h = enemy_display
 	background.z_index = BOARD_BACKGROUND_Z_INDEX
 	add_child(background)
 	for column_index: int in COLUMN_NAMES.size():
@@ -212,17 +207,23 @@ func _build_columns() -> void:
 		column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(column)
 		var header := TextureRect.new()
-		header.texture = HEADERS[column_index]
+		SPELL_ICON_STYLE.bind_visual(header, HEADERS[column_index], HEADER_SIZE)
 		header.position = Vector2(ENEMY_ICON_LEFT if enemy_display else 6, 9) # 对齐原稿分类图标；右侧仍使用左侧完整图
-		header.size = HEADERS[column_index].get_size()
 		header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		header.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		# 充能及释放只叠加光效，底下的分类牌与令牌共用背光网点材质。
+		var light := TextureRect.new()
+		light.name = "HeaderLight"
+		light.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		light.texture = header.texture
+		light.size = HEADER_SIZE
+		light.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var material := ShaderMaterial.new()
 		material.shader = HEADER_LIGHT
 		material.set_shader_parameter("header_size", header.size)
 		material.set_shader_parameter("charge", 0.0)
 		material.set_shader_parameter("release_glow", 0.0)
-		header.material = material
+		light.material = material
+		header.add_child(light)
 		_header_materials.append(material)
 		column.add_child(header)
 		var scroll := ScrollContainer.new()
@@ -249,11 +250,8 @@ func _build_columns() -> void:
 	add_child(_insertion_marker)
 	_insertion_ghost = TextureRect.new()
 	_insertion_ghost.name = "SpellInsertionGhost"
-	_insertion_ghost.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_insertion_ghost.stretch_mode = TextureRect.STRETCH_SCALE
-	_insertion_ghost.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_insertion_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_insertion_ghost.size = SPELL_ICON_SCRIPT.ICON_SIZE
+	_insertion_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_insertion_ghost.modulate.a = INSERTION_GHOST_ALPHA
 	_insertion_ghost.visible = false
 	_insertion_ghost.z_index = 9
@@ -356,10 +354,8 @@ func animate_drop_transition(data: Dictionary, instance_id: StringName) -> bool:
 	var transition_layer := get_parent() as Control
 	var transition := TextureRect.new()
 	transition.name = "SpellDropTransition"
-	transition.texture = source_visual.texture
-	transition.size = source_visual.size
+	SPELL_ICON_STYLE.bind_visual(transition, source_visual.texture)
 	transition.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	transition.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	transition_layer.add_child(transition)
 	var layer_transform := transition_layer.get_global_transform_with_canvas()
 	_apply_visual_transform(transition, layer_transform.affine_inverse() * source_visual.get_global_transform_with_canvas())
@@ -735,7 +731,9 @@ func _update_insertion_preview(owned: OwnedCard, insertion_index: int) -> void:
 	var list_transform := _lists[column_index].get_global_transform_with_canvas()
 	var ghost_global := list_transform * list_position
 	var tray_transform := get_global_transform_with_canvas()
-	_insertion_ghost.texture = (_icons_by_instance_id.get(owned.instance_id) as TextureButton).texture_normal if _icons_by_instance_id.has(owned.instance_id) else _get_spell_icon_texture(owned)
+	var texture := SPELL_ICON_STYLE.get_texture(owned.card_data)
+	if _insertion_ghost.texture != texture:
+		SPELL_ICON_STYLE.bind_visual(_insertion_ghost, texture)
 	_insertion_ghost.position = tray_transform.affine_inverse() * ghost_global
 	_insertion_ghost.visible = true
 	var marker_global := list_transform * Vector2(0.0, row_index * ICON_STEP - 1.0)
@@ -774,13 +772,6 @@ func _update_insertion_preview_layout() -> void:
 			_animate_icon_to_position(icon, _target_positions[card.instance_id])
 	for column_index: int in _scrolls.size():
 		_update_scroll_position(column_index)
-
-
-func _get_spell_icon_texture(owned: OwnedCard) -> Texture2D:
-	var trigger_column: int = SPELL_ICON_STYLE.source_column_for_trigger(
-		owned.card_data.spell_trigger_kind
-	)
-	return SPELL_ICON_STYLE.get_texture(trigger_column, owned.card_data.rarity, owned.card_data.get_effective_faction())
 
 
 func _clear_insertion_preview() -> void:

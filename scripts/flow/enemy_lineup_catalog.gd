@@ -6,7 +6,7 @@ const FORMAL_PATH := "res://data/tasks/enemy_lineups.json"
 const DRAFT_PATH := "user://enemy_lineup_drafts.json"
 const EXPORT_PATH := "user://enemy_lineups.json"
 const ENCOUNTER_CHOICES := 3 # 正式地图每次发出的战斗路径数量
-const MAX_LINEUPS := 5 # 一个关卡可以发布的最多阵容数
+const MAX_LINEUPS := 20 # 一个关卡可以发布的最多阵容数
 const PATH_PREFIX := "named_lineup_"
 
 
@@ -23,13 +23,17 @@ static func load_base_content() -> Dictionary:
 		var additional := read_document(path)
 		if additional.is_empty(): return {}
 		content.enemies.append_array(additional.enemies)
+	var forest := read_document("res://data/tasks/spirit_stained_forest_enemies.json")
+	if not forest.get("enemies") is Array: return {}
+	content["forest_enemies"] = forest.enemies
 	return content
 
 
 static func read_document(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path): return {}
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	return parsed if parsed is Dictionary else {}
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(path)) != OK or not json.data is Dictionary: return {}
+	return json.data
 
 
 static func write_document(path: String, levels: Dictionary) -> Error:
@@ -41,17 +45,24 @@ static func write_document(path: String, levels: Dictionary) -> Error:
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(path + ".tmp"), ProjectSettings.globalize_path(path))
 
 
-static func level_key(day: int, tutorial: bool) -> String:
-	return ("tutorial_" if tutorial else "maze_") + str(day)
+static func level_key(day: int, tutorial: bool, pack: String = ShortMazeRunState.MINE) -> String:
+	if tutorial: return "tutorial_" + str(day)
+	return ("forest_" if pack == ShortMazeRunState.FOREST else "maze_") + str(day)
 
 
-static func level_name(day: int, tutorial: bool) -> String:
-	return "%s%d-%d" % ["教程 " if tutorial else "", floori(float(day - 1) / ShortMazeRunState.DAYS) + 1, posmod(day - 1, ShortMazeRunState.DAYS) + 1]
+static func level_name(day: int, tutorial: bool, pack: String = ShortMazeRunState.MINE) -> String:
+	var prefix := "教程" if tutorial else CardPackRegistry.get_display_name(pack)
+	if day > ShortMazeRunState.DAYS * 2: prefix = ""
+	return ("%s %d-%d" % [prefix, floori(float(day - 1) / ShortMazeRunState.DAYS) + 1, posmod(day - 1, ShortMazeRunState.DAYS) + 1]).strip_edges()
 
 
-static func base_paths(content: Dictionary, day: int, tutorial: bool) -> Array[Dictionary]:
+static func enemy_pool(content: Dictionary, pack: String) -> Array:
+	return content.forest_enemies if pack == ShortMazeRunState.FOREST else content.enemies
+
+
+static func base_paths(content: Dictionary, day: int, tutorial: bool, pack: String = ShortMazeRunState.MINE) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	for enemy: Dictionary in content.get("enemies", []):
+	for enemy: Dictionary in enemy_pool(content, pack):
 		if bool(enemy.get("tutorial", false)) == tutorial and day >= int(enemy.first_day) and day <= int(enemy.last_day):
 			result.append(enemy.duplicate(true))
 	return result
@@ -71,14 +82,16 @@ static func lineup_from_path(path: Dictionary, fallback_name: String) -> Diction
 	return lineup
 
 
-static func path_for(lineup: Dictionary, day: int, tutorial: bool) -> Dictionary:
+static func path_for(lineup: Dictionary, day: int, tutorial: bool, pack: String = ShortMazeRunState.MINE) -> Dictionary:
 	var path := {
-		"kind": "battle", "path_id": PATH_PREFIX + level_key(day, tutorial) + "_" + String(lineup.id),
+		"kind": "battle", "path_id": PATH_PREFIX + level_key(day, tutorial, pack) + "_" + String(lineup.id),
 		"lineup_id": lineup.id, "lineup_name": lineup.name, "lineup_day": day, "tutorial": tutorial,
 		"hint": lineup.hint, "front": lineup.get("front", []).duplicate(true), "back": lineup.get("back", []).duplicate(true),
 		"spells": lineup.get("spells", []).duplicate(), "resources": lineup.get("resources", []).duplicate(),
 	}
-	if lineup.get("visual") is Dictionary: path["visual"] = lineup.visual.duplicate(true)
+	if lineup.get("visual") is Dictionary:
+		path["visual"] = lineup.visual.duplicate(true)
+		path["lineup_pack"] = pack
 	return path
 
 
@@ -87,6 +100,8 @@ static func lineup_error(lineup: Dictionary, registry: Dictionary) -> String:
 		if not lineup.get(key) is String or String(lineup[key]).strip_edges().is_empty(): return "请填写阵容名称和路线提示"
 	if not String(lineup.id).is_valid_identifier(): return "阵容编号无效"
 	if lineup.has("visual"):
+		for key: String in ["front", "back", "resources", "spells"]:
+			if not lineup.get(key, []) is Array: return "阵容列表格式无效"
 		var visual: Variant = lineup.visual
 		if not visual is Dictionary or not visual.get("encounter") is Dictionary or not visual.get("resources") is Array or not visual.get("blocked") is Array: return "可视化阵容数据无效"
 		return ""

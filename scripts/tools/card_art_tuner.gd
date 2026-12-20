@@ -102,6 +102,7 @@ var _finish_preview: CardFinishPreview
 @onready var value_spin_box: SpinBox = %ValueSpinBox
 @onready var health_spin_box: SpinBox = %HealthSpinBox
 @onready var armor_spin_box: SpinBox = %ArmorSpinBox
+@onready var cooldown_spin_box: SpinBox = %CooldownSpinBox
 @onready var value_title: Label = %ValueTitle
 @onready var health_title: Label = %HealthTitle
 @onready var armor_title: Label = %ArmorTitle
@@ -344,7 +345,7 @@ func _draft_key(card: CardData) -> String:
 func _editable_fields(card: CardData) -> Array[StringName]:
 	var fields: Array[StringName] = [&"display_name", &"background_style"]
 	match card.card_type:
-		CardData.CardType.MINION: fields.append_array([&"base_value", &"max_health", &"armor"])
+		CardData.CardType.MINION: fields.append_array([&"base_value", &"max_health", &"armor", &"cooldown_seconds"])
 		CardData.CardType.EQUIPMENT: fields.append_array([&"equipment_action_delta", &"equipment_health_delta", &"equipment_armor_delta"])
 		CardData.CardType.RESOURCE: fields.append_array([&"max_health", &"armor"])
 	return fields
@@ -377,10 +378,10 @@ func _on_name_changed(value: String) -> void:
 func _on_stat_changed(value: float, stat: StringName) -> void:
 	if _preview_data == null: return
 	var field := stat
-	if _preview_data.card_type == CardData.CardType.EQUIPMENT:
+	if _preview_data.card_type == CardData.CardType.EQUIPMENT and stat != &"cooldown_seconds":
 		field = {&"base_value": &"equipment_action_delta", &"max_health": &"equipment_health_delta", &"armor": &"equipment_armor_delta"}[stat]
 	if not _editable_fields(_preview_data).has(field): return
-	_preview_data.set(field, roundi(value))
+	_preview_data.set(field, value if field == &"cooldown_seconds" else roundi(value))
 	_queue_preview_refresh()
 
 
@@ -394,6 +395,9 @@ func _connect_runtime_controls() -> void:
 	value_spin_box.value_changed.connect(_on_stat_changed.bind(&"base_value"))
 	health_spin_box.value_changed.connect(_on_stat_changed.bind(&"max_health"))
 	armor_spin_box.value_changed.connect(_on_stat_changed.bind(&"armor"))
+	cooldown_spin_box.min_value = CardData.MINIMUM_COOLDOWN_SECONDS
+	cooldown_spin_box.max_value = CardData.MAXIMUM_COOLDOWN_SECONDS
+	cooldown_spin_box.value_changed.connect(_on_stat_changed.bind(&"cooldown_seconds"))
 	card_selector.item_selected.connect(_on_card_selected)
 	apply_same_pack_background_button.pressed.connect(_apply_background_to_same_pack)
 	save_shared_background_button.pressed.connect(_save_shared_background_position)
@@ -647,6 +651,11 @@ func _sync_card_fields() -> void:
 	var equipment := _preview_data != null and _preview_data.card_type == CardData.CardType.EQUIPMENT
 	value_title.text = "攻击力修正" if equipment else "基础攻击力"
 	health_title.text = "生命修正" if equipment else "生命值"
+	cooldown_spin_box.editable = _preview_data != null and _preview_data.card_type == CardData.CardType.MINION
+	cooldown_spin_box.visible = cooldown_spin_box.editable
+	%CooldownTitle.visible = cooldown_spin_box.editable
+	if cooldown_spin_box.editable:
+		cooldown_spin_box.set_value_no_signal(_preview_data.cooldown_seconds)
 	armor_title.text = "护甲修正" if equipment else "护甲"
 	for entry: Array in [[value_spin_box, &"base_value", &"equipment_action_delta", -99, CardData.MAXIMUM_BASE_VALUE], [health_spin_box, &"max_health", &"equipment_health_delta", -99, CardData.MAXIMUM_HEALTH], [armor_spin_box, &"armor", &"equipment_armor_delta", 0, CardData.MAXIMUM_ARMOR]]:
 		var spin: SpinBox = entry[0]

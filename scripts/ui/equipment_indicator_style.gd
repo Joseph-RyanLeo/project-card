@@ -1,140 +1,129 @@
 class_name EquipmentIndicatorStyle
 extends RefCounted
 
-## 装备指示物由“阵营底座 + 装备类型/品级图案”实时合成并缓存。
+## 以真实物品的品级取列、有效阵营取行。场上、拖动与快照引用同一格。
+const FINISHES = preload("res://assets/props/indicators/equipment/finishes.json")
+const MATERIAL_NAMES := ["石", "铜", "银", "金", "钻"] # CardData.Rarity 的原始顺序
 
-const TEMPORARY_EQUIPMENT_TINT := Color(0.66, 0.81, 1.0) # 临时装备的浅蓝色滤镜
-const CardFactionScript = preload("res://scripts/data/card_faction.gd")
-const BASE_ATLAS: Texture2D = preload(
-	"res://assets/card_ui/equipment/source/equipment_indicator_bases.png"
-)
-const TYPE_ATLAS: Texture2D = preload(
-	"res://assets/card_ui/equipment/source/equipment_indicator_types.png"
-)
-const DISPLAY_SIZE := Vector2(30.0, 30.0) # 装备指示物在卡面与鼠标下保持原图30×30的逻辑尺寸
+const TEXTURES := {
+	CardData.EquipmentType.MELEE_WEAPON: preload("res://assets/props/indicators/equipment/sword.png"),
+	CardData.EquipmentType.RANGED_WEAPON: preload("res://assets/props/indicators/equipment/bow.png"),
+	CardData.EquipmentType.ACCESSORY: preload("res://assets/props/indicators/equipment/ring.png"),
+	CardData.EquipmentType.ARMOR: preload("res://assets/props/indicators/equipment/armor.png"),
+	CardData.EquipmentType.CONSUMABLE: preload("res://assets/props/indicators/equipment/potion.png"),
+	CardData.EquipmentType.FOCUS: preload("res://assets/props/indicators/equipment/orb.png"),
+}
+# 仅取原圆片的透明轮廓判定落点。模型俯角、武器伸出部分与高光不改变吸附边界。
+const PLACEMENT_MASK: Texture2D = preload("res://assets/props/indicators/equipment/placement_mask.tres")
+const DISPLAY_SIZE := Vector2(30.0, 30.0) # 卡面、拖动与命中框共用的逻辑尺寸
+const TEXTURE_SIZE := DISPLAY_SIZE * 4.0 # 正交图以四倍分辨率保存，允许检视和缩放
+const GUTTER := Vector2(4, 4) # 每边的透明留白，隔离缩小时的相邻图格
 const INDICATOR_Z_INDEX := 450 # 高于最多三张堆叠卡，叠加目标虚影层后仍低于鼠标携带实体
-const SOURCE_SIZE := Vector2i(30, 30) # 用户提供的圆形底座原生1×像素尺寸
-const TYPE_CELL_SIZE := Vector2i(23, 23) # 六类装备的每个品级图案统一裁切画布
-const BASE_X := [0, 37, 74] # 图1依次为辉光蓝、汉萨红、野性绿的30px底座
-const TYPE_COLUMN_X := [2, 39, 76, 113, 150, 175, 212, 249, 286, 323] # 图2左右各五列，对应品级I～V
-const TYPE_ROW_Y := [0, 25, 50] # 图2每组三行的裁切起点
 const SHADOW_OFFSET := Vector2(1.0, 2.0) # 指示物静止贴在卡面时，右下阴影贴近图标的偏移
 const LIFTED_SHADOW_OFFSET := Vector2(3.0, 4.0) # 指示物被悬停或拖起时，阴影拉远形成离开卡面的高度感
 const SHADOW_COLOR := Color(0.0, 0.0, 0.0, 0.38) # 指示物立体阴影的透明度
-const ORANGE_HUE := 0.075 # 寻路者协会底座的橙色色相
-const PURPLE_HUE := 0.765 # 迷宫底座的紫色色相
 
-static var _texture_cache: Dictionary = {}
+
+static var _textures_by_name: Dictionary = _index_atlases()
+static var _regions: Dictionary = {}
+static var _materials: Array[Material] = []
+static var _bases: Array[Material] = []
+
+
+static func _index_atlases() -> Dictionary:
+	var result := {}
+	for type: int in TEXTURES:
+		var atlas := TEXTURES[type] as Texture2D
+		result[atlas.resource_path.get_file().get_basename()] = type
+	return result
 
 
 static func get_texture(card_data: CardData) -> Texture2D:
 	if card_data == null:
 		return null
-	var faction := card_data.get_effective_faction()
-	var cache_key := "%d:%d:%d" % [faction, card_data.equipment_type, card_data.rarity]
-	if _texture_cache.has(cache_key):
-		return _texture_cache[cache_key] as Texture2D
-	var composed := _get_faction_base(faction)
-	var icon_region := _get_type_region(card_data.equipment_type, card_data.rarity)
-	var icon := TYPE_ATLAS.get_image().get_region(icon_region)
-	composed.blend_rect(icon, Rect2i(Vector2i.ZERO, icon.get_size()), _get_centered_icon_offset(icon))
-	var texture := ImageTexture.create_from_image(composed)
-	_texture_cache[cache_key] = texture
-	return texture
+	return _get_region(card_data.equipment_type, card_data.rarity, card_data.get_effective_faction())
 
 
-static func _get_centered_icon_offset(icon: Image) -> Vector2i:
-	# 每类图案在23px格子里的透明边距不同；以实际非透明像素居中，而非居中格子。
-	var visible_rect := icon.get_used_rect()
-	return Vector2i(
-		floori((SOURCE_SIZE.x - visible_rect.size.x) * 0.5) - visible_rect.position.x,
-		floori((SOURCE_SIZE.y - visible_rect.size.y) * 0.5) - visible_rect.position.y
-	)
+static func get_preview_texture(stem: String, rarity: int, faction: int) -> Texture2D:
+	return _get_region(_textures_by_name.get(stem, -1), rarity, faction)
 
 
-static func create_visual(card_data: CardData, include_shadow: bool = true) -> TextureRect:
-	var visual := TextureRect.new()
+static func _get_region(type: int, rarity: int, faction: int) -> Texture2D:
+	var key := Vector3i(type, rarity, faction)
+	if _regions.has(key):
+		return _regions[key]
+	if not TEXTURES.has(type) or rarity < 0 or rarity >= MATERIAL_NAMES.size() or faction < 0 or faction >= CardFaction.DISPLAY_NAMES.size():
+		return null
+	var token := AtlasTexture.new()
+	token.atlas = TEXTURES[type]
+	var step := TEXTURE_SIZE + GUTTER * 2.0
+	token.region = Rect2(GUTTER + Vector2(rarity, faction) * step, TEXTURE_SIZE)
+	token.filter_clip = true
+	_regions[key] = token
+	return token
+
+
+static func apply_model(model: Node3D, rarity: int, faction: int) -> void:
+	# 只在首次查看三维模型时创建五种主体和六种底座。覆写留在实例上，避免并排时串色。
+	if _materials.is_empty():
+		for finish: Dictionary in FINISHES.data.materials:
+			var body := ShaderMaterial.new()
+			body.shader = preload("res://shaders/equipment_finish.gdshader")
+			body.resource_name = finish.name
+			body.set_shader_parameter("tint", Color(finish.color))
+			body.set_shader_parameter("metallic", finish.metallic)
+			body.set_shader_parameter("roughness", finish.roughness)
+			body.set_shader_parameter("diamond", finish.name == "Diamond")
+			_materials.append(body)
+		for colour: String in FINISHES.data.bases:
+			var disc := StandardMaterial3D.new()
+			disc.resource_name = "FactionBase"
+			disc.albedo_color = Color(colour)
+			disc.vertex_color_use_as_albedo = true
+			disc.roughness = 0.49 # 圆片只有轻微的塑料反光
+			disc.metallic_specular = 0.05 # 让阵营色在顶灯下保持饱和
+			_bases.append(disc)
+	assert(rarity >= 0 and rarity < _materials.size() and faction >= 0 and faction < _bases.size())
+	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for i in part.mesh.get_surface_count():
+			match part.mesh.surface_get_material(i).resource_name:
+				"EquipmentBody": part.set_surface_override_material(i, _materials[rarity])
+				"FactionBase": part.set_surface_override_material(i, _bases[faction])
+
+
+static func bind_visual(visual: TextureRect, shadow: TextureRect, card_data: CardData) -> void:
+	# 只给装备小图加背光网点。投影单独使用同一格的透明度，不继承主体材质。
 	visual.texture = get_texture(card_data)
+	visual.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	visual.material = preload("res://shaders/indicator_light.tres")
+	shadow.texture = visual.texture
+	shadow.texture_filter = visual.texture_filter
+
+
+static func create_shadow(size: Vector2, lifted: bool = false) -> TextureRect:
+	var shadow := TextureRect.new()
+	shadow.name = "IndicatorShadow"
+	shadow.material = preload("res://shaders/pixel_shadow.tres")
+	shadow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shadow.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shadow.size = size
+	shadow.position = LIFTED_SHADOW_OFFSET if lifted else SHADOW_OFFSET
+	shadow.modulate = SHADOW_COLOR
+	shadow.show_behind_parent = true
+	shadow.z_index = -1
+	return shadow
+
+
+static func create_visual(card_data: CardData, lifted: bool = false) -> TextureRect:
+	var visual := TextureRect.new()
 	visual.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	visual.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	visual.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visual.size = DISPLAY_SIZE
 	visual.custom_minimum_size = DISPLAY_SIZE
-	visual.z_index = INDICATOR_Z_INDEX
-	if include_shadow:
-		var shadow := TextureRect.new()
-		shadow.name = "IndicatorShadow"
-		shadow.texture = visual.texture
-		shadow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		shadow.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		shadow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		shadow.size = DISPLAY_SIZE
-		shadow.position = SHADOW_OFFSET
-		shadow.modulate = SHADOW_COLOR
-		shadow.show_behind_parent = true
-		shadow.z_index = -1
-		visual.add_child(shadow)
+	visual.z_index = 0 if lifted else INDICATOR_Z_INDEX
+	var shadow := create_shadow(DISPLAY_SIZE, lifted)
+	bind_visual(visual, shadow, card_data)
+	visual.add_child(shadow)
 	return visual
-
-
-static func _get_faction_base(faction: CardFaction.Id) -> Image:
-	var base_index := 0
-	match faction:
-		CardFaction.Id.HANSA_FEDERATION:
-			base_index = 1
-		CardFaction.Id.WILD_BEAST_NEST:
-			base_index = 2
-	var base := BASE_ATLAS.get_image().get_region(
-		Rect2i(BASE_X[base_index], 0, SOURCE_SIZE.x, SOURCE_SIZE.y)
-	)
-	if faction == CardFaction.Id.PATHFINDER_ASSOCIATION:
-		_recolor_image_hue(base, ORANGE_HUE)
-	elif faction == CardFaction.Id.LABYRINTH:
-		_recolor_image_hue(base, PURPLE_HUE)
-	return base
-
-
-static func _get_type_region(
-	equipment_type: CardData.EquipmentType,
-	rarity: CardData.Rarity
-) -> Rect2i:
-	var group_column := 0
-	var group_row := 0
-	match equipment_type:
-		CardData.EquipmentType.ACCESSORY:
-			group_row = 0
-		CardData.EquipmentType.FOCUS:
-			group_row = 1
-		CardData.EquipmentType.CONSUMABLE:
-			group_row = 2
-		CardData.EquipmentType.RANGED_WEAPON:
-			group_column = 5
-			group_row = 0
-		CardData.EquipmentType.MELEE_WEAPON:
-			group_column = 5
-			group_row = 1
-		CardData.EquipmentType.ARMOR:
-			group_column = 5
-			group_row = 2
-	var column := group_column + int(rarity)
-	return Rect2i(
-		TYPE_COLUMN_X[column],
-		TYPE_ROW_Y[group_row],
-		TYPE_CELL_SIZE.x,
-		TYPE_CELL_SIZE.y
-	)
-
-
-static func _recolor_image_hue(image: Image, target_hue: float) -> void:
-	for y: int in image.get_height():
-		for x: int in image.get_width():
-			var pixel := image.get_pixel(x, y)
-			if pixel.a <= 0.0:
-				continue
-			image.set_pixel(
-				x,
-				y,
-				Color.from_hsv(target_hue, pixel.s, pixel.v, pixel.a)
-			)

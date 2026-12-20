@@ -128,7 +128,7 @@ func _run() -> void:
 	)
 	check(
 		main.resource_board_state.try_deploy("player", String(rarity_one_resource.instance_id), rarity_one_resource.resource_shape, rarity_one_anchor, rarity_one_resource.resource_shape[0]),
-		"真实资源板同时放置I级深灰素材和II级铜色素材供截图核对"
+		"真实资源板同时放置单格石堆和双格碎晶供截图核对"
 	)
 	main._refresh_resource_preparation_trays()
 	main._sync_legacy_collection_cards()
@@ -140,10 +140,10 @@ func _run() -> void:
 	main._refresh_resource_preparation_trays()
 	var player_tray: ResourcePreparationTray = main.player_resource_tray
 	check(
-		player_tray._icon_nodes_by_id[String(rarity_one_resource.instance_id)].size() == rarity_one_resource.resource_shape.size()
-		and player_tray._icon_nodes_by_id[String(blocker.instance_id)].size() == blocker.resource_shape.size()
+		player_tray._tile_nodes_by_id[String(rarity_one_resource.instance_id)].get_meta("kind") == &"stone"
+		and player_tray._tile_nodes_by_id[String(blocker.instance_id)].get_meta("kind") == &"crystal"
 		and player_tray.find_children("ResourceHealth*", "Label", true, false).is_empty(),
-		"资源板每格各画一个图标，且没有剩余生命数字节点"
+		"资源板按卡号装配整块三维资源，且没有剩余生命数字节点"
 	)
 	await process_frame
 	await process_frame
@@ -193,16 +193,17 @@ func _run() -> void:
 		check(
 			is_instance_valid(preview)
 			and preview._resource_puzzle_mode
-			and preview._resource_puzzle_tiles.size() == resource.resource_shape.size()
-			and preview._resource_puzzle_icons.size() == resource.resource_shape.size()
+			and preview._resource_puzzle_shape == resource.resource_shape
+			and preview._resource_instance_id == resource.instance_id
+			and preview._resource_puzzle.get_node("Table").render_target_update_mode in [SubViewport.UPDATE_ONCE, SubViewport.UPDATE_DISABLED]
+			and preview._resource_puzzle.get_node("Table/gold/Motif").has_node("Peak")
 			and preview.find_child("ResourcePuzzleHealth", true, false) == null,
-			"原生拖影每格显示种类图标且不创建资源剩余生命数字"
+			"原生拖影以本实例完整金矿成像一次，无生命数字"
 		)
-		var grab_index := resource.resource_shape.find(grab)
-		var icon_center := preview._resource_puzzle_icons[grab_index].get_global_rect().get_center() if is_instance_valid(preview) and grab_index >= 0 else Vector2.INF
+		var icon_center := _preview_point(preview, grab)
 		check(
 			icon_center.distance_to(pointer) <= 1.0,
-			"收藏卡拖影按抓取格保持鼠标锚点，其他图标分布于各格中心"
+			"收藏卡整块拖影按抓取格保持鼠标锚点"
 		)
 		if args.has("capture"):
 			await RenderingServer.frame_post_draw
@@ -270,11 +271,10 @@ func _run() -> void:
 		check(not main._click_carry_data.is_empty(), "鼠标轻点资源拼图拾起后进入点击携带状态")
 		await mouse_move(click_point + Vector2(25, 9))
 		var click_grab: Vector2i = main._click_carry_data.get("resource_grab_cell", Vector2i.ZERO)
-		var click_icon_index := resource.resource_shape.find(click_grab)
-		var click_icon_center: Vector2 = main._click_carry_preview._resource_puzzle_icons[click_icon_index].get_global_rect().get_center()
+		var click_icon_center := _preview_point(main._click_carry_preview, click_grab)
 		check(
 			click_icon_center.distance_to(pointer) <= 1.0,
-			"点击携带模式下抓取格种类图标随鼠标锚定"
+			"点击携带模式下抓取格随鼠标锚定"
 		)
 		await tap_key(KEY_ESCAPE)
 		check(main._click_carry_data.is_empty() and main.resource_board_state.deployments.player.has(String(resource.instance_id)), "ESC取消拾起并恢复原位")
@@ -319,8 +319,8 @@ func _run() -> void:
 				await create_timer(0.12).timeout
 				check(
 					is_instance_valid(lower_left_preview)
-					and lower_left_preview._resource_puzzle_icons[lower_left_preview._resource_puzzle_shape.find(lower_left_grab.cell)].get_global_rect().get_center().distance_to(pointer) <= 1.0,
-					"收藏卡左下角抓取切换拼图后对应格图标仍锚定鼠标"
+					and _preview_point(lower_left_preview, lower_left_grab.cell).distance_to(pointer) <= 1.0,
+					"收藏卡左下角抓取切换拼图后对应格仍锚定鼠标"
 				)
 				await mouse_button(false)
 				check(main.resource_board_state.deployments.player.has(String(resource.instance_id)), "左下角真实鼠标拖放仍按同一映射完成资源部署")
@@ -331,8 +331,7 @@ func _run() -> void:
 	var automatic_card: OwnedCard = main.resource_board_state.get_level_resource_cards("player")[0]
 	var automatic_id := String(automatic_card.instance_id)
 	var automatic_before: Dictionary = main.resource_board_state.deployments.player[automatic_id].duplicate(true)
-	var automatic_tile := player_tray._tile_nodes_by_id[automatic_id][0] as Control
-	var automatic_point := automatic_tile.get_global_rect().get_center()
+	var automatic_point := _first_cell(player_tray, automatic_card)
 	await mouse_move(automatic_point)
 	await mouse_button(true)
 	await mouse_move(automatic_point + Vector2(28, 4), true)
@@ -344,20 +343,28 @@ func _run() -> void:
 	check(main._click_carry_data.is_empty() and main.resource_board_state.deployments.player[automatic_id] == automatic_before, "自动资源不能点按拾取或移动且部署原位保留")
 	await mouse_move(automatic_point)
 	check(is_instance_valid(player_tray._hover_card) and player_tray._hover_card.card_data == automatic_card.card_data, "不可移动的自动资源仍可悬停检视")
-	var player_tile := player_tray._tile_nodes_by_id[String(resource.instance_id)][0] as Control
-	await mouse_move(player_tile.get_global_rect().get_center())
+	await mouse_move(_first_cell(player_tray, resource))
 	var player_hover = player_tray._hover_card
 	check(is_instance_valid(player_hover) and player_hover.card_data == resource.card_data and player_hover.mouse_filter == Control.MOUSE_FILTER_IGNORE, "玩家资源悬停显示完整卡面且不截获输入")
 	var enemy_tray: ResourcePreparationTray = main.enemy_resource_tray
 	var enemy_placement_anchor := _find_anchor(enemy_resource.resource_shape, _occupied_cells(main.resource_board_state, "enemy"), Vector2i(-99, -99), _disabled_cells(main.resource_board_state.disabled_by_side.enemy))
 	check(main.resource_board_state.deploy_level_resource("enemy", enemy_resource, enemy_placement_anchor), "添加一个敌方关卡资源用于悬停输入验收")
 	main._refresh_resource_preparation_trays()
+	check(not enemy_tray.visible and not main.enemy_spell_preparation_tray.visible, "准备时两只敌方抽屉收进箱体")
+	var fighter: OwnedCard = main.owned_card_collection.create_card(load("res://resources/cards/militia.tres") as CardData)
+	main.front_row.add_squad(SquadData.from_owned_card(fighter), 0)
+	check(main.start_battle(20260930, false), "真实显示壳启动包含双方资源的战斗")
+	main.set_world_view(main.WorldView.BATTLEFIELDS, false)
+	await create_timer(main.ENEMY_TRAY_SLIDE_SECONDS + 0.08).timeout
+	check(enemy_tray.visible and enemy_tray.position == main.ENEMY_RESOURCE_TRAY_POSITION
+		and main.enemy_spell_preparation_tray.visible and main.enemy_spell_preparation_tray.position == main.ENEMY_SPELL_TRAY_POSITION,
+		"开战后敌方抽屉从中轴两侧的原槽位展开")
 	var tray_rect := enemy_tray.get_global_rect()
 	var hover_rect := Rect2()
-	var enemy_tile: Control
+	var enemy_point: Vector2
 	for enemy_card: OwnedCard in main.resource_board_state.get_level_resource_cards("enemy"):
-		enemy_tile = enemy_tray._tile_nodes_by_id[String(enemy_card.instance_id)][0] as Control
-		await mouse_move(enemy_tile.get_global_rect().get_center())
+		enemy_point = _first_cell(enemy_tray, enemy_card)
+		await mouse_move(enemy_point)
 		var enemy_hover := enemy_tray._hover_card
 		var card_rect: Rect2 = enemy_hover.get_global_rect() if is_instance_valid(enemy_hover) else Rect2()
 
@@ -369,7 +376,7 @@ func _run() -> void:
 	check(not tray_rect.intersects(hover_rect), "敌方资源托盘与完整悬停卡面不重叠")
 	await mouse_move(Vector2(600, 350))
 	check(not is_instance_valid(enemy_tray._hover_card), "鼠标离开敌方资源板后关闭详情卡")
-	await mouse_move(enemy_tile.get_global_rect().get_center())
+	await mouse_move(enemy_point)
 	check(is_instance_valid(enemy_tray._hover_card) and enemy_tray._hover_card.card_data == enemy_resource.card_data, "重新悬停另一张敌方资源时切换到对应卡面")
 	var overlap_with_controls := false
 	for control: Control in [main.start_battle_button, main.phase_label, main.battle_seed_panel]:
@@ -390,13 +397,9 @@ func _run() -> void:
 		root.get_texture().get_size() == (Vector2(2560, 1440) if is_2k else Vector2(1280, 720)),
 		"真实窗口视口截图尺寸匹配%s" % ("2K" if is_2k else "720p")
 	)
-	var fighter: OwnedCard = main.owned_card_collection.create_card(load("res://resources/cards/militia.tres") as CardData)
-	main.front_row.add_squad(SquadData.from_owned_card(fighter), 0)
-	check(main.start_battle(20260930, false), "真实显示壳启动包含双方资源的战斗")
-	main.set_world_view(main.WorldView.BATTLEFIELDS, false)
 	await mouse_move(Vector2(500, 350))
-	enemy_tile = enemy_tray._tile_nodes_by_id[String(enemy_resource.instance_id)][0] as Control
-	await mouse_move(enemy_tile.get_global_rect().get_center())
+	enemy_point = _first_cell(enemy_tray, enemy_resource)
+	await mouse_move(enemy_point)
 	check(
 		main.current_phase == main.GamePhase.BATTLE and not enemy_tray._enabled
 		and is_instance_valid(enemy_tray._hover_card)
@@ -416,6 +419,20 @@ func _run() -> void:
 	await process_frame
 	if failures == 0: print("D2-6C native resource input checks passed.")
 	quit(failures)
+
+func _first_cell(tray: ResourcePreparationTray, owned: OwnedCard) -> Vector2:
+	var anchor: Array = tray.board_state.deployments[tray.side][String(owned.instance_id)].anchor
+	var cell := Vector2i(anchor[0], anchor[1]) + owned.resource_shape[0]
+	return tray.get_global_transform_with_canvas() * (tray.LAYOUT_ORIGIN + ResourceHexLayout.center(cell))
+
+
+func _preview_point(preview: CardDragPreview, grab: Vector2i) -> Vector2:
+	if not is_instance_valid(preview) or not preview._resource_puzzle: return Vector2.INF
+	var low := ResourceHexLayout.center(preview._resource_puzzle_shape[0])
+	for cell in preview._resource_puzzle_shape: low = low.min(ResourceHexLayout.center(cell))
+	var point := ResourceHexLayout.center(grab) - low + Vector2(17.5, 16)
+	return preview._resource_puzzle.get_global_transform_with_canvas() * point
+
 
 func _find_anchor(shape: Array[Vector2i], occupied: Dictionary, skip := Vector2i(-99, -99), disabled: Dictionary = {}) -> Vector2i:
 	for cell: Vector2i in ResourceHexLayout.valid_cells():

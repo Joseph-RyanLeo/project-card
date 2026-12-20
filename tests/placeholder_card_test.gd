@@ -207,7 +207,7 @@ func _test_new_card_frames(cards: Array[CardData]) -> void:
 			_expect(view.art_panel.position.y + view.art_panel.size.y == 125.0, "%s 显示完整的透明内窗" % definition.display_name)
 			var public_card := ShopCardView.public_definition(definition, {"hint": "rarity"})
 			hidden_view.configure_hidden(public_card, {"hint": "rarity"})
-			var identity_texture := hidden_view._get_identity_texture(public_card)
+			var identity_texture := CardView._get_identity_texture(public_card)
 			var expected_icon_origin := hidden_view._get_non_minion_identity_position(Vector2(identity_texture.get_size()))
 			var expected_pixels := Vector2(identity_texture.get_image().get_used_rect().position)
 			var displayed_pixels := Vector2(hidden_view.race_icon.texture.get_image().get_used_rect().position)
@@ -241,13 +241,19 @@ func _test_collection_and_illegal_drops(cards: Array[CardData]) -> void:
 	root.add_child(main)
 	await process_frame
 	await process_frame
-	_expect(main.collection_cards.size() == 62, "Main 收藏包含24张随从、18张法术和20张装备")
+	# D2-6C 在原 62 张基础上加入矿镐和九张资源。直接校验各类和 29 个占位定义，避免只对上总数。
+	var counts := [0, 0, 0, 0]
+	for card: CardData in main.collection_cards: counts[card.card_type] += 1
+	_expect(counts == [24, 21, 18, 9] and cards.all(func(card: CardData) -> bool: return main.collection_cards.has(card)),
+		"Main 收藏包含24张随从、21张装备、18张法术和9张资源，保留全部占位定义")
 	main.active_card_type_filters.assign([CardData.CardType.SPELL])
 	var spells: Array[CardData] = main.get_filtered_collection_cards()
 	_expect(spells.size() == 18 and spells.all(func(card: CardData) -> bool: return card.card_type == CardData.CardType.SPELL), "收藏法术种类筛选显示14张占位与4张正式法术")
 	main.active_card_type_filters.assign([CardData.CardType.EQUIPMENT])
 	var equipment: Array[CardData] = main.get_filtered_collection_cards()
-	_expect(equipment.size() == 20 and equipment.all(func(card: CardData) -> bool: return card.card_type == CardData.CardType.EQUIPMENT), "收藏装备种类筛选显示15张占位与5张正式装备")
+	_expect(equipment.size() == 21 and equipment.has(preload("res://resources/cards/mining_pick.tres"))
+		and equipment.all(func(card: CardData) -> bool: return card.card_type == CardData.CardType.EQUIPMENT),
+		"收藏装备种类筛选显示15张占位与含矿镐的6张正式装备")
 	main.active_card_type_filters.clear()
 	main.active_action_filters.assign([CardData.ActionType.MELEE])
 	var action_filtered: Array[CardData] = main.get_filtered_collection_cards()

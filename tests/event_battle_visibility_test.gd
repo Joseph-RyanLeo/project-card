@@ -19,6 +19,7 @@ func _run() -> void:
 	await process_frame
 	maze = main.maze_controller
 	_deal("loose_coins")
+	maze.run.skip_first_day_shop = false # 这条回归需要走完商店再进战斗，正式新路线首日跳过商店
 	check(maze.select_path("loose_coins") and maze.complete_event(), "完成真实随机事件")
 	check(maze.select_path(maze.run.paths[0].path_id) and maze.complete_event(false), "完成强化轮")
 	check(maze.select_path(maze.run.paths[0].path_id), "选中商店牌")

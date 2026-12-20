@@ -345,7 +345,7 @@ func _build_controls() -> void:
 	_scraper.name = "Scraper"
 	_scraper.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_scraper.texture = RuneStickerStyle.get_scraper_texture()
-	_scraper.size = _scraper.texture.get_size() # 刮刀以59×59原生像素摆放，检视与手持共用4倍缩放
+	_scraper.size = _scraper.texture.get_size() # 工具位与凹槽随工具箱缩放，手持图独立显示
 	_scraper.blade_point = RuneStickerStyle.get_scraper_hit_point()
 	_scraper.blade_rect = RuneStickerStyle.get_scraper_hit_rect()
 	_scraper.enabled = _drag_enabled and not fusion_busy and _scraper_count > 0

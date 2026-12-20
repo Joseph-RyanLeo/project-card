@@ -37,6 +37,7 @@ var dual_melee_ranged: bool = false # 瑟兰同一快照的双标签，命中时
 var is_silvermoon_repeat: bool = false # 树种追加行动不递归触发自身
 var is_link_copy: bool = false # 完整行动复制不重复消耗链接
 var is_equipment_repeat: bool = false # 本装备产生的追加行动不能递归触发自身
+var reflected := false # 盾牌反弹不会再被盾牌反弹
 var is_attack_action_damage: bool = false # 主行动与非持续元素伤害属于完整攻击行动
 var is_base_action: bool = false
 var is_continuous: bool = false

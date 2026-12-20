@@ -39,6 +39,7 @@ var motion_scale := 1.0 # 单独调整投掷的位移和弧线高度
 
 func _ready() -> void:
 	name = "EventDiceRoll"
+	if not use_parent_material: material = DiceModel.lighting()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
@@ -137,7 +138,7 @@ func _draw_die(contact: Vector2, height: float, turn: float) -> void:
 	for index: int in shadow.size():
 		shadow[index] += contact
 	var alpha := SHADOW_COLOR.a * lerpf(1.0, SHADOW_AIR_ALPHA, height / THROW_HEIGHT)
-	draw_colored_polygon(shadow, Color(SHADOW_COLOR, alpha))
+	draw_colored_polygon(shadow, Color(SHADOW_COLOR, alpha), DiceModel.polygon_uv(shadow.size(), Vector2.LEFT))
 	var center := _supported_center(contact - Vector2(0, lift), rotation)
 	_model.draw_on(self, center, rotation, radius, _result if _flight >= 1.0 else 0)
 

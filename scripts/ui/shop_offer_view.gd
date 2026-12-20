@@ -112,10 +112,18 @@ func _ready() -> void:
 		# 外观使用独立随机源，不能推进报价、开包或战斗的随机序列。
 		_idle_rng.randomize()
 		_next_idle_tilt()
-	set_process(_hover_surface != null)
-	visibility_changed.connect(func():
-		if not is_visible_in_tree(): cancel_purchase())
+	visibility_changed.connect(_sync_activity)
+	_sync_activity()
 	if requires_purchase_hold(): get_window().focus_exited.connect(cancel_purchase)
+
+
+func _sync_activity() -> void:
+	var active := is_visible_in_tree()
+	if not active: cancel_purchase()
+	set_process(active and _hover_surface != null)
+	if _hover_surface != null:
+		# 商品退出屏幕后，视口内的包装仍有独立的逐帧回调，需要一起暂停。
+		_hover_surface.viewport.process_mode = Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED
 
 
 func requires_purchase_hold() -> bool:

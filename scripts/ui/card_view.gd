@@ -23,7 +23,11 @@ const Appearance = preload("res://scripts/data/card_appearance.gd")
 const APPEARANCE_SURFACE_SHADER = preload("res://shaders/card_preview_3d.gdshader")
 const CardSlotLayout = preload("res://scripts/data/card_slot_layout.gd")
 const StatusSlotLayerScript = preload("res://scripts/ui/status_slot_layer.gd")
+const LineupMarkers = preload("res://scripts/data/lineup_markers.gd")
 const StatusIndicatorStyle = preload("res://scripts/ui/status_indicator_style.gd")
+const RuneCoverShatter = preload("res://scripts/ui/rune_cover_shatter.gd")
+const RuneScrapeLight = preload("res://scripts/ui/rune_scrape_light.gd")
+const RareRuneStyle = preload("res://scripts/ui/rare_rune_style.gd")
 const RuneRevealCoverStyleScript = preload("res://scripts/ui/rune_reveal_cover_style.gd")
 const EquipmentIndicatorStyleScript = preload(
 	"res://scripts/ui/equipment_indicator_style.gd"
@@ -79,6 +83,7 @@ const COOLDOWN_HOURGLASS_TEXTURE: Texture2D = preload(
 )
 const ZEAL_TEXTURE: Texture2D = preload("res://assets/stats/zeal.png")
 const ResourceIndicatorStyle = preload("res://scripts/ui/resource_indicator_style.gd")
+const TEMPORARY_EQUIPMENT_TINT := Color(0.66, 0.81, 1.0) # 只在临时装备的完整卡面上标示浅蓝色
 const EQUIPMENT_ZEAL_POSITION := Vector2(-2, 20) # 装备热诚图标在裸卡上的左上角
 const EQUIPMENT_ZEAL_VALUE_POSITION := EQUIPMENT_ZEAL_POSITION + Vector2(-1, 3) # 装备热诚数字随图标移动，保留两者间距
 const EQUIPMENT_HEALTH_POSITION := Vector2(84, 110) # 装备生命图标在裸卡上的左上角
@@ -372,7 +377,7 @@ func _ready() -> void:
 	_refresh_new_card_dot()
 	if _drag_source_type == &"collection":
 		var display := get_tree().get_first_node_in_group(&"game_display_shell")
-		if is_instance_valid(display): display.call_deferred("_prepare_collection_hover")
+		if is_instance_valid(display): display.call("queue_collection_hover")
 
 
 func _has_board_finish_motion() -> bool:
@@ -508,11 +513,7 @@ func _build_drag_data(at_position: Vector2) -> Dictionary:
 		"preview_scale": drag_source_scale,
 	}
 	if card_data.card_type == CardData.CardType.SPELL and card_data.get_spell_preparation_column() >= 0:
-		drag_data["spell_icon_texture"] = SpellPreparationIconStyle.get_texture(
-			SpellPreparationIconStyle.source_column_for_trigger(card_data.spell_trigger_kind),
-			card_data.rarity,
-			card_data.get_effective_faction()
-		)
+		drag_data["spell_icon_texture"] = SpellPreparationIconStyle.get_texture(card_data)
 	if (
 		is_instance_valid(_drag_source_slot)
 		and _drag_source_slot.has_method("enrich_drag_data")
@@ -588,9 +589,8 @@ static func create_drag_visual(drag_data: Dictionary) -> CardDragPreview:
 			preview_card.card_size,
 			drag_data.get("source_type") == &"spell_preparation"
 		)
-	var owned_item := drag_data.get("owned_card") as OwnedCard
-	if owned_item != null:
-		preview_root.set_equipment_card_data(owned_item.card_data, owned_item.is_temporary_equipment())
+	if preview_card.card_data.card_type == CardData.CardType.EQUIPMENT:
+		preview_root.configure_equipment_indicator(preview_card.card_data)
 	if drag_data.get("kind") == &"equipment_indicator":
 		preview_root.set_equipment_indicator_grab_local_position(
 			drag_data.get("indicator_grab_local_position", EquipmentIndicatorStyleScript.DISPLAY_SIZE * 0.5)
@@ -608,20 +608,12 @@ static func _add_attached_equipment_visual(
 			var token := CelestialIndicatorStyle.create_visual(attachment["indicator"])
 			token.position = (attachment["position"] as Vector2) + carried_squad._get_effect_source_horizontal_offset() - token.size * 0.5
 			visual_parent.add_child(token)
-	var equipment_data := drag_data.get("attached_equipment_data") as CardData
-	if equipment_data == null:
-		return
-	var indicator := EquipmentIndicatorStyleScript.create_visual(equipment_data)
-	indicator.name = "AttachedEquipmentIndicator"
-	indicator.position = (
-		drag_data.get(
-			"equipment_indicator_position",
-			Vector2(49.5, 68.0)
-		) as Vector2
-		- EquipmentIndicatorStyleScript.DISPLAY_SIZE * 0.5
-	)
-	indicator.z_index = EquipmentIndicatorStyleScript.INDICATOR_Z_INDEX
-	visual_parent.add_child(indicator)
+		# 头盔与普通装备各有落点。直接读取随队移动的实例，和战场、颤动快照一致。
+		for item: OwnedCard in carried_squad.get_equipped_items():
+			var indicator := EquipmentIndicatorStyleScript.create_visual(item.card_data)
+			indicator.name = "AttachedHelmetIndicator" if SquadData.is_helmet(item) else "AttachedEquipmentIndicator"
+			indicator.position = carried_squad.get_equipment_indicator_position(item) - indicator.size * 0.5
+			visual_parent.add_child(indicator)
 
 
 func _notification(what: int) -> void:
@@ -808,6 +800,7 @@ func _stop_collection_hover() -> void:
 
 func _create_interaction_shadow() -> void:
 	_interaction_shadow = Panel.new()
+	_interaction_shadow.material = preload("res://shaders/pixel_shadow.tres")
 	_interaction_shadow.name = "InteractionShadow"
 	_interaction_shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_interaction_shadow.z_index = -10
@@ -1285,9 +1278,6 @@ func set_owned_card(value: OwnedCard) -> void:
 		_refresh_cooldown_text()
 		refresh_status_slots()
 		_refresh_runes()
-		if card_data != null and card_data.card_type == CardData.CardType.EQUIPMENT:
-			_refresh_action_value_text()
-			_refresh_vitals_text()
 		if card_data != null: _refresh_art_tint()
 		_apply_art_offset()
 		_refresh_owned_appearance()
@@ -1363,12 +1353,18 @@ func get_inspection_help(point: Vector2, show_hidden: bool = false) -> Dictionar
 			var element := _get_display_rune_element(index)
 			var description := ""
 			match element:
-				CardData.ElementType.FIRE: description = "强化 +2，下一次行动后消耗。\n凑出的牌型触发火效果时，这次行动还会附带持续伤害、持续治疗或持续加护甲。"
+				CardData.ElementType.FIRE: description = "热诚 +%d。\n凑出的牌型触发火效果时，这次行动还会附带持续伤害、持续治疗或持续加护甲。" % SquadData.FIRE_RUNE_ZEAL
 				CardData.ElementType.WATER: description = "生命 +2。\n凑出的牌型触发水效果时，这次行动还会向目标同排的邻近单位扩散。"
 				CardData.ElementType.WOOD: description = "护甲 +3。\n凑出的牌型触发木效果时，这次行动还可命中目标另一排同一位置的单位。"
 				CardData.ElementType.LIGHT: description = "生命 +1、护甲 +1、受击优先级 +1。\n凑出的牌型触发光效果时，这次行动还会折射到其他随机目标。"
-				CardData.ElementType.DARK: description = "热诚 +1、受击优先级 −1。\n凑出的牌型触发暗效果时，这次行动还会对原目标追加效果。"
-			if not description.is_empty(): return {"rect": rect, "text": card_data.get_element_type_name(element) + "元素 · " + description}
+				CardData.ElementType.DARK: description = "强化 +%d、受击优先级 −1。强化在下一次行动后消耗。\n凑出的牌型触发暗效果时，这次行动还会对原目标追加效果。" % SquadData.DARK_RUNE_REINFORCEMENT
+			var rare := _display_rare_rune(index)
+			if rare.get("name") == "王冠":
+				var values := ["热诚 +6", "生命 +6", "护甲 +9", "生命 +3、护甲 +3、受击优先级 +3", "强化 +6、受击优先级 −3"]
+				description = values[element] + description.substr(description.find("。"))
+			elif not rare.is_empty():
+				description += "\n" + _rare_help(rare)
+			if not description.is_empty(): return {"rect": rect, "text": _rune_label(element, rare) + "元素 · " + description}
 	return get_sticker_help(point)
 
 
@@ -1738,10 +1734,20 @@ func set_battle_remaining_cooldown(remaining_cooldown: float) -> void:
 		&"cooldown",
 		_battle_remaining_cooldown,
 		target_cooldown,
-		func(value: float) -> void:
-			_battle_remaining_cooldown = clampf(value, 0.0, BattleRules.MAXIMUM_ACTION_INTERVAL_SECONDS)
-			_refresh_cooldown_text()
+		_apply_battle_cooldown
 	)
+
+
+func _apply_battle_cooldown(value: float) -> void:
+	_battle_remaining_cooldown = clampf(value, 0.0, BattleRules.MAXIMUM_ACTION_INTERVAL_SECONDS)
+	# 插值照常推进，只有显示的十分位或整数变化时才排版数字。
+	if card_data != null and card_data.card_type == CardData.CardType.MINION:
+		var digits := format_cooldown_seconds(_battle_remaining_cooldown)
+		if digits == cooldown_label.text: return
+		cooldown_label.text = digits
+		_layout_stat_number(cooldown_label, COOLDOWN_VALUE_POSITION, INSPECTION_COOLDOWN_SIGN)
+	else:
+		_refresh_cooldown_text()
 
 
 func clear_battle_remaining_cooldown() -> void:
@@ -1929,6 +1935,14 @@ func set_rune_pattern_highlights(
 		_refresh_runes()
 
 
+func sync_revealed_rune_flow() -> void:
+	# 刮开后新成牌的镭射符文直接接入当前相位，不等下一轮，也不重置其他卡的时钟。
+	for index: int in _active_rune_join_cycles:
+		if _display_rare_rune(index).get("level") == 3:
+			_active_rune_join_cycles[index] = _get_global_flow_cycle()
+	_update_active_rune_frames()
+
+
 func set_battle_masked_runes(rune_indices: Array[int]) -> void:
 	if _battle_masked_rune_indices == rune_indices:
 		return
@@ -2004,12 +2018,8 @@ static func reset_active_rune_flow() -> void:
 
 
 func is_rune_using_active_animation(slot_index: int) -> bool:
-	if not _active_rune_icons.has(slot_index):
-		return false
-	var rune_icon := _active_rune_icons[slot_index] as TextureRect
-	if not _rune_sticker_id(slot_index).is_empty():
-		return rune_icon != null and _get_global_flow_cycle() >= int(_active_rune_join_cycles.get(slot_index, 0))
-	return rune_icon != null and rune_icon.texture is AtlasTexture
+	# 稀有符文与超框符文静止时也使用图集，是否发光只看参与槽与同步周期。
+	return _active_rune_icons.has(slot_index) and not is_rune_waiting_for_next_flow(slot_index)
 
 
 func is_rune_scheduled_for_active_animation(slot_index: int) -> bool:
@@ -2043,6 +2053,9 @@ func _refresh() -> void:
 	_refresh_card_frame()
 	_refresh_art()
 	_refresh_race_icon()
+	if card_data.id in LineupMarkers.MINIONS:
+		for control: Control in [race_icon, action_icon, value_label, health_icon, health_label, armor_icon, armor_label, cooldown_icon, cooldown_label]:
+			control.hide()
 	_refresh_rune_row()
 	refresh_status_slots()
 	_refresh_owned_appearance()
@@ -2062,22 +2075,23 @@ func refresh_status_slots() -> void:
 	if not is_instance_valid(_status_slot_layer):
 		return
 	var is_minion := card_data != null and card_data.card_type == CardData.CardType.MINION
+	# 先用当前布局与实装数据比较，变更后才分配槽位几何和快照。深复制可识别贴纸字典原位修改。
+	var layout: Array = []
+	if is_minion:
+		layout = [card_data.id, card_data.rarity, card_data.wound_slot_count, card_data.emblem_slot_count,
+			card_data.slot_layout, _owned_card.slot_layout if _owned_card != null else [],
+			_owned_card != null and _owned_card.has_forbidden_layout()]
+	var signature: Array = [
+		card_data, _owned_card, layout,
+		_owned_card.emblem_slots if _owned_card != null else [],
+		_owned_card.wound_slots if _owned_card != null else [],
+		_battle_spent_emblem_slots, _fusion_hidden_emblem_slot, _battle_masked_wound_slots,
+	]
+	if _has_status_slot_signature and _status_slot_signature == signature: return
 	var definitions: Array[Dictionary] = []
 	if is_minion:
 		definitions = CardSlotLayout.get_slot_definitions(card_data, _owned_card)
-	var signature: Array = [
-		card_data,
-		_owned_card,
-		definitions,
-		_owned_card.emblem_slots.duplicate(true) if _owned_card != null else [],
-		_owned_card.wound_slots.duplicate(true) if _owned_card != null else [],
-		_battle_spent_emblem_slots.duplicate(),
-		_fusion_hidden_emblem_slot,
-		_battle_masked_wound_slots.duplicate(),
-	]
-	if _has_status_slot_signature and _status_slot_signature == signature:
-		return
-	_status_slot_signature = signature
+	_status_slot_signature = signature.duplicate(true)
 	_has_status_slot_signature = true
 	_status_slot_layer.call("set_slot_source", card_data, _owned_card, definitions)
 	_status_slot_layer.queue_redraw()
@@ -2349,7 +2363,7 @@ func _refresh_art() -> void:
 
 func _refresh_art_tint() -> void:
 	art_texture.modulate = Color(0.62, 1.0, 0.62) if card_data.id == &"sour_beer_mug" else Color.WHITE # 酸啤酒杯使用绿色滤镜
-	var equipment_tint := preload("res://scripts/ui/equipment_indicator_style.gd").TEMPORARY_EQUIPMENT_TINT if _owned_card != null and _owned_card.is_temporary_equipment() else Color.WHITE
+	var equipment_tint := TEMPORARY_EQUIPMENT_TINT if _owned_card != null and _owned_card.is_temporary_equipment() else Color.WHITE
 	art_texture.modulate *= equipment_tint
 	art_background.self_modulate = equipment_tint
 	# Hard Light 对纯白源像素的结果恒为白；直接用白色和该透明度即可等价合成。
@@ -2485,7 +2499,7 @@ static func _get_overframe_outline_texture() -> ImageTexture:
 	return _overframe_outline_texture
 
 
-func _get_identity_texture(definition: CardData) -> Texture2D:
+static func _get_identity_texture(definition: CardData) -> Texture2D:
 	match definition.card_type:
 		CardData.CardType.RESOURCE:
 			return ResourceIndicatorStyle.get_card_type_texture(definition.rarity, int(definition.resource_type))
@@ -2596,7 +2610,7 @@ func _refresh_card_type_visuals() -> void:
 		priority_label.visible = false
 
 
-func _make_raw_atlas_texture(atlas: Texture2D, region: Rect2) -> AtlasTexture:
+static func _make_raw_atlas_texture(atlas: Texture2D, region: Rect2) -> AtlasTexture:
 	var atlas_texture := AtlasTexture.new()
 	atlas_texture.atlas = atlas
 	atlas_texture.region = region
@@ -2617,12 +2631,11 @@ func _get_spell_trigger_region() -> Rect2:
 	)
 
 
-func _get_spell_type_region(
+static func _get_spell_type_region(
 	spell_type: CardData.SpellType,
 	rarity: CardData.Rarity,
 ) -> Rect2:
-	var visual_column_by_rarity := [4, 3, 2, 1, 0] # I、II、III、IV、V 对应图集 I、II、III、IV、V 的反向视觉列
-	var visual_column: int = visual_column_by_rarity[rarity]
+	var visual_column := CardData.Rarity.V - rarity # 原图从左到右为 V 到 I
 	var icon_row := CardData.SpellType.SUMMON if spell_type == CardData.SpellType.ELEMENT else spell_type
 	return Rect2(
 		SPELL_TYPE_ATLAS_X[visual_column],
@@ -2632,12 +2645,12 @@ func _get_spell_type_region(
 	)
 
 
-func _get_equipment_type_region(
+static func _get_equipment_type_region(
 	equipment_type: CardData.EquipmentType,
 	rarity: CardData.Rarity,
 ) -> Rect2:
-	var visual_column_by_rarity := [4, 0, 1, 2, 3] # I、II、III、IV、V 对应图集 I、II、III、IV、V 的非顺序列
-	var visual_column: int = visual_column_by_rarity[rarity]
+	const COLUMNS := [4, 0, 1, 2, 3] # 原图最右列为 I，左起依次为 II 到 V
+	var visual_column: int = COLUMNS[rarity]
 	return Rect2(
 		EQUIPMENT_TYPE_ATLAS_X[visual_column],
 		EQUIPMENT_TYPE_ATLAS_Y[equipment_type],
@@ -2705,8 +2718,7 @@ func _refresh_runes() -> void:
 					))
 				)
 				_active_rune_join_cycles[slot_index] = join_cycle
-			var show_active_frame := is_active and current_cycle >= join_cycle
-			var rune_icon := _create_rune_icon(rune, show_active_frame)
+			var rune_icon := _create_rune_icon(rune, slot_index, is_active)
 			var show_under_cover := (
 				_owned_card != null
 				and not has_visible_element
@@ -2752,8 +2764,15 @@ func refresh_rune_scrape_cover(index: int) -> void:
 			cover.material = RuneRevealCoverStyleScript.create_material(stored_texture)
 		var rune_icon := cover.get_parent().get_child(0) as TextureRect
 		rune_icon.material = RuneRevealCoverStyleScript.create_material(stored_texture, true)
+		_attach_rune_cut_light(index, rune_icon, cover, stored_texture)
 	else:
 		stored_texture.update(image)
+
+
+func _rune_cover_texture() -> Texture2D:
+	if card_frame.texture == OVERFRAME_TEXTURE:
+		return RuneRevealCoverStyleScript.get_overframe_cover_texture()
+	return RuneRevealCoverStyleScript.get_cover_texture(int(card_data.rarity))
 
 
 func _create_rune_reveal_cover(slot: Control, index: int, rune_icon: TextureRect) -> void:
@@ -2766,7 +2785,7 @@ func _create_rune_reveal_cover(slot: Control, index: int, rune_icon: TextureRect
 	cover.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var overframe := card_frame.texture == OVERFRAME_TEXTURE
-	cover.texture = RuneRevealCoverStyleScript.get_overframe_cover_texture() if overframe else RuneRevealCoverStyleScript.get_cover_texture(int(card_data.rarity))
+	cover.texture = _rune_cover_texture()
 	var mask_texture := RuneRevealCoverStyleScript.create_mask_texture(_owned_card.get_rune_scrape_mask_bytes(index))
 	cover.material = (
 		RuneRevealCoverStyleScript.create_overframe_cover_material(mask_texture, _finish_pointer_force)
@@ -2777,6 +2796,30 @@ func _create_rune_reveal_cover(slot: Control, index: int, rune_icon: TextureRect
 	slot.add_child(cover)
 	_rune_scrape_cover_icons[index] = cover
 	_rune_scrape_mask_textures[index] = mask_texture
+	if mask_texture != RuneRevealCoverStyleScript.get_empty_mask_texture():
+		_attach_rune_cut_light(index, rune_icon, cover, mask_texture)
+
+
+func _attach_rune_cut_light(index: int, icon: TextureRect, cover: TextureRect, mask: Texture2D) -> void:
+	if _display_rare_rune(index).get("level") == 3:
+		RuneScrapeLight.new(icon.texture).follow_cut(cover, mask)
+
+
+func play_rune_reveal(index: int, scraped: PackedByteArray, coating: Image, seconds: float) -> int:
+	var center := rune_area_position + rune_slot_size * 0.5
+	center.x += index * (rune_slot_size.x + rune_spacing)
+	# 挂在卡面上，多个槽同时收刀时，刷新符文行不会中断先前的碎裂。
+	var shards := RuneCoverShatter.new()
+	shards.name = "RuneCoverShatter%d" % index
+	add_child(shards)
+	shards.play(center, coating, scraped)
+	var level := int(_display_rare_rune(index).get("level", 1))
+	if level >= 2:
+		var icon := rune_row.get_child(index).get_child(0) as TextureRect
+		var light := RuneScrapeLight.new(icon.texture)
+		add_child(light)
+		light.burst(center, seconds, level)
+	return level
 
 
 # --- 符文纹理与全局流光时间轴 ---
@@ -2788,30 +2831,35 @@ func _create_rune_slot() -> Control:
 
 
 func _create_rune_icon(
-	rune: CardData.ElementType, use_active_animation: bool = false
+	rune: CardData.ElementType, slot_index: int, is_active: bool
 ) -> TextureRect:
 	var icon := TextureRect.new()
 	icon.position = (rune_slot_size - rune_icon_size) * 0.5
 	icon.custom_minimum_size = rune_icon_size
 	icon.size = rune_icon_size
-	icon.texture = (
-		_create_active_rune_atlas(rune)
-		if use_active_animation
-		else _get_rune_texture(rune)
-	)
+	var rare := _display_rare_rune(slot_index)
+	if not rare.is_empty():
+		icon.texture = RareRuneStyle.texture(RareRuneStyle.NAMES.find(rare.name), _rune_column(rune))
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		if is_active:
+			icon.material = RareRuneStyle.flow_material(rare.level)
+	elif is_active and not is_rune_waiting_for_next_flow(slot_index):
+		icon.texture = _create_active_rune_atlas(rune)
+	else:
+		icon.texture = _get_rune_texture(rune)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	icon.modulate.a = (
 		PREVIEW_ACTIVE_RUNE_ALPHA
 		if (
-			use_active_animation
+			is_active
 			and _rune_highlight_is_preview
 			and _dim_preview_active_runes
 		)
 		else 1.0
 	)
-	icon.tooltip_text = card_data.get_element_type_name(rune)
+	icon.tooltip_text = _rune_label(rune, rare)
 	return icon
 
 
@@ -2826,7 +2874,7 @@ func _create_rune_atlas(sheet: Texture2D, rune: CardData.ElementType) -> AtlasTe
 	var atlas_texture := AtlasTexture.new()
 	atlas_texture.atlas = sheet
 	atlas_texture.region = Rect2(
-		_get_active_rune_sheet_x(rune),
+		_rune_column(rune) * ACTIVE_RUNE_SHEET_COLUMN_STEP,
 		0.0,
 		rune_icon_size.x,
 		rune_icon_size.y
@@ -2834,20 +2882,8 @@ func _create_rune_atlas(sheet: Texture2D, rune: CardData.ElementType) -> AtlasTe
 	return atlas_texture
 
 
-func _get_active_rune_sheet_x(rune: CardData.ElementType) -> float:
-	match rune:
-		CardData.ElementType.DARK:
-			return 0.0
-		CardData.ElementType.FIRE:
-			return float(ACTIVE_RUNE_SHEET_COLUMN_STEP)
-		CardData.ElementType.WATER:
-			return float(ACTIVE_RUNE_SHEET_COLUMN_STEP * 2)
-		CardData.ElementType.LIGHT:
-			return float(ACTIVE_RUNE_SHEET_COLUMN_STEP * 3)
-		CardData.ElementType.WOOD:
-			return float(ACTIVE_RUNE_SHEET_COLUMN_STEP * 4)
-		_:
-			return 0.0
+func _rune_column(rune: CardData.ElementType) -> int:
+	return maxi(RuneStickerStyle.RUNE_ELEMENTS.find(rune), 0)
 
 
 func _update_active_rune_frames() -> void:
@@ -2876,6 +2912,12 @@ func _update_active_rune_frames() -> void:
 		if not sticker_id.is_empty():
 			var display_id := _get_rune_sticker_display_id(slot_index)
 			rune_icon.texture = RuneStickerStyle.get_frame_by_id(display_id, cycle_time / ACTIVE_RUNE_CYCLE_SECONDS) if current_cycle >= join_cycle else RuneStickerStyle.get_texture_by_id(display_id)
+			continue
+		var material := rune_icon.material as ShaderMaterial
+		if material != null and material.shader == RareRuneStyle.FLOW:
+			if current_cycle >= join_cycle:
+				var phase := cycle_time / ACTIVE_RUNE_CYCLE_SECONDS if material.get_shader_parameter("holographic") else float(current_frame)
+				material.set_shader_parameter("phase", phase)
 			continue
 		if current_cycle < join_cycle:
 			if overframe:
@@ -2975,6 +3017,39 @@ func set_service_stickers_detached(value: bool) -> void:
 	if is_node_ready():
 		refresh_status_slots()
 		_refresh_runes()
+
+
+func _display_rare_rune(index: int) -> Dictionary:
+	if _owned_card == null or index >= _owned_card.rare_runes.size() or not _rune_sticker_id(index).is_empty():
+		return {}
+	return _owned_card.rare_runes[index]
+
+
+func _rare_help(rare: Dictionary) -> String:
+	match rare.name:
+		"星币": return "本卡每刮出一枚同元素符文获得 3 金币，含自身和此前已刮开的同色符文。"
+		"宝石": return "刮出时获得等同单卡攻击力的金币，局后声望 +500。"
+		"邪异": return "刮出时单卡攻击、生命、护甲减半，向上取整。参与牌型时突击召唤自身复制体，复制体不再复制。"
+		"密令":
+			var goal := int(rare.get("mission", 0))
+			var pattern := RunePatternResult.new()
+			pattern.pattern_type = OwnedCard.RUNE_GOALS[goal]
+			return "参与%s并完成一场战斗，获得 %d 金币，随后转为普通符文。" % [pattern.get_pattern_name(), OwnedCard.RUNE_GOLD[goal]]
+	return "参与牌型时：" + str({
+		"宝剑":"近战攻击力 +1。", "法杖":"回响对随机敌人造成 1 点法术伤害。",
+		"圣杯":"第 8 秒恢复全部生命。", "巫帽":"法术强度 +3。",
+		"怀表":"推迟开场突击，第 8 秒复查后突击两次。", "骷髅":"开场突击后触发一次遗愿。",
+		"披风":"获得保护 1。", "十字":"过量治疗等量增加目标本场最大生命并补满，不重复转化。",
+		"手铳":"首次远程行动后，以攻击力 1 额外远程行动一次。", "盾牌":"免除并反弹首次攻击，反弹不能再次反弹。",
+		"锻台":"携带物品时攻击力和热诚各 +1。",
+	}.get(rare.name, ""))
+
+
+func _rune_label(rune: CardData.ElementType, rare: Dictionary) -> String:
+	var element := card_data.get_element_type_name(rune)
+	if rare.is_empty():
+		return element
+	return "%s %s · %s" % [rare.name, "III" if rare.level == 3 else "II", element]
 
 
 func _rune_sticker_id(index: int) -> StringName:

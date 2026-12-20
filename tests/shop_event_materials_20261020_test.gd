@@ -99,6 +99,7 @@ func _run() -> void:
 	check(main.world_content.position == Vector2(0, -364), "下半视角不再横移1像素")
 	check(main.world_content.position + Vector2(189, 364) == fixed_position, "下半世界(189,361)与上半世界(189,-3)映射至同一屏幕点")
 	main.set_world_view(main.WorldView.BATTLEFIELDS, false)
+	if is_instance_valid(maze._event_table._deck_arrival): await maze._event_table._deck_arrival.finished
 	await _frame("event_deck")
 	await _click(maze._event_table._deck)
 	await _click(maze._event_table._deck)
@@ -122,6 +123,7 @@ func _run() -> void:
 	check(maze.run.step == ShortMazeRunState.Step.CHOOSING and maze.run.paths == paths and maze.run.rng.state == rng_state, "路径选择保存失败时恢复候选与游戏随机源")
 	check(maze._event_table != table and is_instance_valid(maze._event_table._deck) and not maze._event_table.busy, "失败后清理退场的旧模态层，恢复可点击牌堆")
 	main.run_save_path = event_good_path
+	if is_instance_valid(maze._event_table._deck_arrival): await maze._event_table._deck_arrival.finished
 	await _click(maze._event_table._deck)
 	await create_timer(0.6).timeout
 	await _click(maze._event_table.cards[index])

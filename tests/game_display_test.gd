@@ -3,6 +3,7 @@ extends SceneTree
 ## 1×内部画布、正式运行素材与四档显示模式集成检查。
 
 const DISPLAY_SCENE: PackedScene = preload("res://scenes/GameDisplay.tscn")
+const TablePiece := preload("res://scripts/ui/table_piece.gd")
 
 var _failure_count: int = 0
 
@@ -58,6 +59,48 @@ func _test_display_scene() -> void:
 		return
 	var first_rune := card.rune_row.get_child(0).get_child(0) as TextureRect
 	var wood_world := main.get_node("WorldContent/WoodWorld") as TextureRect
+	var table := wood_world.get_node("Table") as SubViewport
+	_expect(
+		wood_world.texture is ViewportTexture
+		and wood_world.get_node((wood_world.texture as ViewportTexture).viewport_path) == table
+		and table.own_world_3d and table.get_camera_3d() != null
+		and table.get_node("Oak").find_children("*", "MeshInstance3D", true, false).size() >= 9
+		and table.render_target_update_mode in [SubViewport.UPDATE_ONCE, SubViewport.UPDATE_DISABLED]
+		and wood_world.mouse_filter == Control.MOUSE_FILTER_IGNORE and wood_world.z_index == -100,
+		"桌面共用按需更新的 3D 视口，不拦截桌面输入"
+	)
+	var shop: Control = main._shop_board_view._background
+	_expect(shop.viewport.find_world_3d() == table.find_world_3d()
+		and shop.camera.environment == table.get_camera_3d().environment
+		and shop.size == Vector2(902, 351) and shop.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		"商店托盘复用战场灯光，保留原生范围并穿透输入")
+	var camera := table.get_camera_3d()
+	_expect(table.find_children("*", "Camera3D", true, false).size() == 1
+		and camera.projection == Camera3D.PROJECTION_ORTHOGONAL
+		and camera.rotation_degrees.is_equal_approx(Vector3(-80, 0, 0)), "桌面使用单台 80 度正交相机")
+	var anchors: Array[Control] = [main.world_content.get_node("TableclothDecor"), main.world_content.get_node("BattlefieldWoodPad")]
+	for i in 4:
+		anchors.append(main.world_content.get_node("BattlefieldBrocade%d" % i))
+	for tray: Control in [main.player_resource_tray, main.enemy_resource_tray, main.spell_preparation_tray, main.enemy_spell_preparation_tray]:
+		for child in tray.get_children():
+			if child is TablePiece:
+				anchors.append(child)
+	_expect(anchors.size() == 10, "桌布、箱体、四排内衬及四个抽屉均已绑定")
+	for anchor in anchors:
+		var model := anchor.get("_model") as Node3D
+		_expect(not anchor.has_node("Table") and model.get_parent() == table
+			and model.get_world_3d() == camera.get_world_3d()
+			and anchor.mouse_filter == Control.MOUSE_FILTER_IGNORE, anchor.name + " 共用相机和深度缓冲")
+		if not anchor.is_visible_in_tree(): continue
+		var surface := model.position + Vector3.UP * float(anchor.get("surface"))
+		var projected := camera.unproject_position(surface) * wood_world.size / Vector2(table.size)
+		var target: Vector2 = anchor.get_global_rect().get_center() - main.world_content.global_position
+		_expect(projected.distance_to(target) < 0.5, anchor.name + " 模型表面与像素布局对齐")
+	var hero := table.get_node("Iaon") as Node3D
+	_expect(hero.find_children("*", "MeshInstance3D", true, false).size() == 1
+		and main.player_avatar_button.self_modulate.a == 0.0, "伊奥恩在桌上使用单个三维模型，原按钮保留交互")
+	var case_base := table.get_node("BattlefieldWoodPad/Base") as MeshInstance3D
+	_expect(case_base.material_overlay is ShaderMaterial, "箱体使用随模型移动的描边")
 	var first_action_tab := main.action_filter_tabs.get_child(0) as Control
 	var action_filter_icon := first_action_tab.get_node("ActionIcon") as TextureRect
 	_expect(
@@ -103,9 +146,9 @@ func _test_display_scene() -> void:
 		"运行时行动、生命、护甲与冷却使用新版1×卢恩图片数字"
 	)
 	_expect(
-		wood_world.texture.get_size() == Vector2(1280, 1240)
+		wood_world.texture.get_size() == Vector2(2560, 2480)
 		and wood_world.size == Vector2(1280, 1240),
-		"1×世界背景保持原来的 1280×1240 逻辑尺寸"
+		"2K 木桌使用双倍渲染，仍保持 1280×1240 逻辑尺寸"
 	)
 	_expect(
 		action_filter_icon.texture == main.ACTION_FILTER_TEXTURES[CardData.ActionType.MELEE]
@@ -245,8 +288,81 @@ func _test_display_scene() -> void:
 		and main.visible,
 		"从攻击特效调试器返回时恢复原 Main"
 	)
+	await _test_spell_drawers(main)
+	_test_table_lighting(main)
 	display.queue_free()
 	await process_frame
+
+
+func _test_table_lighting(main: Control) -> void:
+	var lighting: Variant = main.get_node("WorldContent/WoodWorld")
+	var maze: ShortMazeController = main.maze_controller
+	var original := maze.run.round_index
+	maze.run.round_index = 0
+	maze._update_status(false)
+	var dawn: float = lighting.sun.light_energy
+	_expect(lighting.sun.basis.z.x < 0.0 and not lighting.is_processing(), "黎明从左侧照入，静止时停止重绘")
+	maze.run.round_index = 1
+	maze._update_status()
+	lighting._process(lighting.CROSSING)
+	_expect(lighting.sun.basis.z.y > 0.99, "第二轮正午日光位于天顶")
+	maze.run.round_index = 2
+	maze._update_status()
+	lighting._process(lighting.CROSSING)
+	_expect(lighting.sun.basis.z.x > 0.0 and lighting.sun.light_energy < dawn and not lighting.is_processing(), "商店进入右侧黄昏光")
+	maze.run.round_index = 3
+	maze._update_status()
+	lighting._process(lighting.TWILIGHT * 0.5)
+	_expect(lighting.sun.light_energy > 0 and lighting.torches[0].visible, "太阳下落与火光渐亮重叠")
+	lighting._process(lighting.TWILIGHT * 0.5)
+	_expect(lighting.torches.size() == 2 and lighting.torches[0].position.z < lighting.torches[1].position.z and lighting._embers.visible, "左上和右下火源带有火星")
+	var fire: float = lighting.torches[0].light_energy
+	lighting._process(0.2)
+	_expect(not lighting.sun.visible and lighting.torches[0].light_energy != fire, "夜间只有火光摇曳和环境光")
+	maze.run.round_index = 0
+	maze._update_status()
+	lighting._process(lighting.TWILIGHT * 0.5)
+	_expect(lighting.sun.basis.z.x < 0 and lighting.torches[0].light_energy < fire, "次日从左侧升起，火光渐弱")
+	lighting._process(lighting.TWILIGHT * 0.5)
+	_expect(not lighting.torches[0].visible and is_equal_approx(lighting.sun.light_energy, dawn), "次日恢复同等亮度")
+	maze.run.round_index = 3
+	maze._update_status(false)
+	_expect(not lighting.sun.visible and lighting.torches[0].visible, "读档直接进入夜间")
+	maze.run.round_index = original
+	maze._update_status(false)
+
+
+func _test_spell_drawers(main: Control) -> void:
+	main.set_world_view(main.WorldView.COLLECTION, false)
+	var park: TextureButton = main._tabletop_park_button
+	var hero := main.get_node("WorldContent/WoodWorld/Table/Iaon") as Node3D
+	_expect(hero.basis.z.is_equal_approx(Vector3.BACK), "收藏视角英雄面向玩家")
+	_expect(park.position == main.TABLETOP_PARK_BUTTON_POSITION, "收藏视角保留收板按钮原有锚点")
+	main.set_world_view(main.WorldView.BATTLEFIELDS, false)
+	_expect(hero.basis.z.is_equal_approx(Vector3.FORWARD), "战场视角英雄转身面向敌方")
+	_expect(park.size == Vector2(82, 21) and park.position == main.TABLETOP_PARK_BUTTON_POSITION
+		and park.disabled and park.get_global_rect().end.y > 720,
+		"战场视角收板按钮固定在箱侧，允许下沿裁切")
+	main._slide_enemy_tray(main.enemy_spell_preparation_tray, true, main.ENEMY_SPELL_TRAY_POSITION, main.ENEMY_SPELL_TRAY_STOWED)
+	await create_timer(main.ENEMY_TRAY_SLIDE_SECONDS + 0.1).timeout
+	var spells: Array[OwnedCard] = []
+	for id: String in ["side_by_side", "battle_fury", "volley_order"]:
+		spells.append(main.owned_card_collection.create_card(load("res://resources/cards/%s.tres" % id)))
+	for tray: Control in [main.spell_preparation_tray, main.enemy_spell_preparation_tray]:
+		tray.set_prepared_cards(spells)
+		await create_timer(tray.SORT_TRANSITION_DURATION + 0.15).timeout
+		var drawer := tray.get_node("SpellDrawer") as TextureRect
+		_expect(drawer.flip_h == tray.enemy_display and drawer.size == Vector2(195, 324)
+			and drawer.mouse_filter == Control.MOUSE_FILTER_IGNORE, "法术抽屉朝向与输入层正确")
+		for spell in spells:
+			var icon: Control = tray._icons_by_instance_id[spell.instance_id]
+			var center := icon.get_global_rect().get_center()
+			var header: Control = tray._columns[spell.card_data.get_spell_preparation_column()].get_child(0)
+			var preview: CardView = tray.hover_at(center)
+			_expect(absf(header.get_global_rect().get_center().x - center.x) <= 1.0
+				and preview != null and preview.get_owned_card() == spell,
+				"%s %s 图标对齐且能悬停检视" % [tray.name, spell.card_data.display_name])
+			tray.clear_hover_card()
 
 
 func _find_real_card(main: Node) -> CardView:
@@ -261,6 +377,7 @@ func _find_real_card(main: Node) -> CardView:
 
 
 func _test_direct_output_sizes(display: GameDisplay) -> void:
+	var was_enabled: bool = display._preferences.pixel_edge_aa
 	for output_size: Vector2i in [
 		Vector2i(1280, 720),
 		Vector2i(1920, 1080),
@@ -270,20 +387,28 @@ func _test_direct_output_sizes(display: GameDisplay) -> void:
 		await process_frame
 		var render_container := display.get_node("RenderContainer") as SubViewportContainer
 		var expected_scale := Vector2(output_size) / Vector2(1280, 720)
-		var expected_filter := (
-			CanvasItem.TEXTURE_FILTER_NEAREST
-			if output_size in [Vector2i(1280, 720), Vector2i(2560, 1440)]
-			else CanvasItem.TEXTURE_FILTER_LINEAR
-		)
-		_expect(
-			display.size == Vector2(output_size)
+		var output := display.get_node("TabletopOutput") as Control
+		var native := output_size.x > 1280
+		_expect(output.visible == native and display.internal_viewport.transparent_bg == native
+			and output.get_child_count() == 1 and output.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+			"高清桌面覆盖木桌、桌布、四个抽屉、箱框和四排内衬，像素画布仍负责输入")
+		for view: TextureRect in output.get_children():
+			_expect(view.texture.get_size() == (view.size * expected_scale).round(),
+				"%s 的 3D 视口跟随显示倍率" % view.name)
+		_expect(display.size == Vector2(output_size)
 			and display.internal_viewport.size == Vector2i(1280, 720)
 			and render_container.size == Vector2(1280, 720)
-			and render_container.scale.is_equal_approx(expected_scale)
-			and render_container.texture_filter == expected_filter,
-			"%dx%d 使用与实际缩放倍率匹配的最近邻或线性过滤"
-			% [output_size.x, output_size.y]
-		)
+			and render_container.scale.is_equal_approx(expected_scale), "%s 保留逻辑画布和实际显示倍率" % output_size)
+		for enabled in [false, true]:
+			display._preferences.pixel_edge_aa = enabled
+			display._layout_render_container()
+			var blend := bool(enabled) and output_size.x == 1920
+			var expected := CanvasItem.TEXTURE_FILTER_LINEAR if blend else CanvasItem.TEXTURE_FILTER_NEAREST
+			_expect(render_container.texture_filter == expected
+				and (render_container.material != null) == blend,
+				"%s 抗锯齿 %s 时只在需要跨格采样的倍率混色" % [output_size, enabled])
+	display._preferences.pixel_edge_aa = was_enabled
+	display._layout_render_container()
 
 
 func _expect(condition: bool, message: String) -> void:

@@ -26,7 +26,9 @@ func _run() -> void:
 	player_owned.initialize(player_card, &"resource_test_player", 0)
 	var player_squad := SquadData.from_owned_card(player_owned)
 	var player_formation: Array[Dictionary] = [{"squad_data": player_squad, "row_key": &"player_front", "formation_index": 0}]
-	var enemy_formation: Array[Dictionary] = []
+	var enemy_formation: Array[Dictionary] = [
+		{"squad_data": SquadData.from_card(player_card), "row_key": &"enemy_front", "formation_index": 0}
+	]
 	var resource_data := load("res://resources/cards/fire_element_shard.tres") as CardData
 	var resource_owned := OwnedCard.new()
 	resource_owned.initialize(resource_data, &"resource_test_fire", 1)
@@ -49,11 +51,15 @@ func _run() -> void:
 	var npc_resource := BattleResourceState.new()
 	npc_resource.initialize(npc_resource_owned, BattleSquadState.Side.ENEMY)
 	var npc_event := BattleEffectEvent.new()
-	npc_event.source = controller.player_states[0]
-	npc_event.source.side = BattleSquadState.Side.ENEMY
+	npc_event.source = controller.enemy_states[0]
 	npc_event.resource_target = npc_resource
 	controller.call("_resolve_resource_harvest", npc_event)
-	_expect(controller.run_reward_ledger.get_entries().is_empty(), "NPC侧资源收获入口不发放金币或其他奖励")
+	_expect(
+		npc_resource.harvested and controller.twisted_vein.wallets == [0, 17]
+		and controller.run_reward_ledger.get_entries().size() == 1
+		and controller.run_reward_ledger.get_total(BattleRunRewardLedger.KIND_GOLD, BattleSquadState.Side.ENEMY) == 2,
+		"NPC收获光碎晶仅为己方初始15金币增加2，玩家钱包与奖励不变"
+	)
 	controller.queue_free()
 	await process_frame
 	await _test_no_resource_does_not_spend_mining()
@@ -449,18 +455,20 @@ func _test_harvest_and_reward_pools() -> void:
 		{"card_id": synthetic_iv.id, "card_name": synthetic_iv.display_name}
 	)
 	_expect(controller._random_equipment_definition(CardData.Rarity.IV) == null, "IV装备池排除本场先前已经发出的同名装备")
-	var npc_owned := OwnedCard.new()
-	npc_owned.initialize(load("res://resources/cards/tide_archer.tres") as CardData, &"npc_harvest_effect_owner", 3)
+	var npc_definition := load("res://resources/cards/tide_archer.tres") as CardData
 	var npc_enemy := OwnedCard.new()
 	npc_enemy.initialize(receiver_data, &"npc_harvest_enemy", 4)
 	var npc_controller := BattleController.new()
 	root.add_child(npc_controller)
 	npc_controller.start_battle(
 		[{"squad_data": SquadData.from_owned_card(npc_enemy), "row_key": &"player_front", "formation_index": 0}],
-		[{"squad_data": SquadData.from_card(npc_owned.card_data), "row_key": &"enemy_front", "formation_index": 0}],
+		[{"squad_data": SquadData.from_card(npc_definition), "row_key": &"enemy_front", "formation_index": 0}],
 		3344, false, &"npc_all_resource_harvests", [], [], [], [], [], [npc_enemy]
 	)
 	var npc_actor := npc_controller.enemy_states[0] as BattleSquadState
+	# 敌方阵容只有卡牌定义时，开战会为其绑定独立的战斗实例。
+	var npc_owned := npc_actor.squad_data.get_action_source_instance()
+	_expect(npc_owned != null and npc_owned.card_data == npc_definition, "开战为NPC潮汐射手生成实际收获实例")
 	for filename: String in DirAccess.get_files_at("res://resources/cards"):
 		if filename.get_extension() != "tres": continue
 		var definition := load("res://resources/cards/%s" % filename) as CardData
@@ -473,11 +481,18 @@ func _test_harvest_and_reward_pools() -> void:
 		npc_event.source = npc_actor
 		npc_event.resource_target = npc_resource
 		npc_controller.call("_resolve_resource_harvest", npc_event)
+	var npc_rewards := npc_controller.run_reward_ledger
+	var entries := npc_rewards.get_entries()
+	var npc_growth := npc_controller.permanent_growth_ledger.get_entries()
 	_expect(
-		npc_controller.run_reward_ledger.get_entries().is_empty()
-		and npc_controller.permanent_growth_ledger.get_entries().is_empty()
+		not entries.is_empty()
+		and entries.all(func(entry: Dictionary) -> bool: return entry.side == BattleSquadState.Side.ENEMY)
+		and npc_controller.twisted_vein.wallets[BattleSquadState.Side.PLAYER] == 0
+		and npc_growth.size() == 3
+		and npc_growth.all(func(entry: Dictionary) -> bool:
+			return entry.side == BattleSquadState.Side.ENEMY and entry.owned_card == npc_owned)
 		and npc_controller.owned_card_change_ledger.get_entries().is_empty(),
-		"NPC开采九种资源不产生金币、卡牌、装备、纹章、成长或伤势变化"
+		"NPC收获各类资源只记入敌方奖励，火水木三笔成长归敌方实例，无玩家收益或伤势变动"
 	)
 	var npc_resource_card := OwnedCard.new()
 	npc_resource_card.initialize(load("res://resources/cards/fire_element_shard.tres") as CardData, &"npc_tide_actual_break", 6)
@@ -487,11 +502,19 @@ func _test_harvest_and_reward_pools() -> void:
 	npc_break.source = npc_actor
 	npc_break.resource_target = npc_resource
 	npc_break.is_mining = true
+	var prior_reinforcement := npc_actor.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT)
 	npc_controller.call("_apply_effect_event", npc_break)
+	var growth_after := npc_controller.permanent_growth_ledger.get_entries()
 	_expect(
-		is_equal_approx(npc_actor.get_display_action_value() - npc_actor.get_action_base_value(), 1.0)
-		and npc_controller.run_reward_ledger.get_entries().is_empty(),
-		"无OwnedCard实例的NPC潮汐射手击碎资源仍强化而不发放玩家奖励"
+		is_equal_approx(npc_actor.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT) - prior_reinforcement, 1.0)
+		and npc_rewards.get_entries().size() == entries.size() + 1
+		and npc_rewards.get_total(BattleRunRewardLedger.KIND_MINING_COUNT, BattleSquadState.Side.ENEMY) == 1
+		and npc_rewards.get_total(BattleRunRewardLedger.KIND_MINING_COUNT, BattleSquadState.Side.PLAYER) == 0
+		and growth_after.size() == npc_growth.size() + 1
+		and growth_after[-1].owned_card == npc_owned
+		and growth_after[-1].stat == BattlePermanentGrowthLedger.STAT_BASE_VALUE
+		and growth_after[-1].amount == 1.0,
+		"NPC潮汐射手击碎火碎晶获得1强化和1基础成长，仅记录一次敌方开采，不发放玩家奖励"
 	)
 	npc_controller.queue_free()
 	controller.queue_free()

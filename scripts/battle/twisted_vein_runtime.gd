@@ -251,7 +251,6 @@ func convert_element_to_fire(state: BattleSquadState) -> void:
 		var selected: Dictionary = candidates[index]
 		candidates.remove_at(index)
 		state.set_runtime_rune_override(selected.card, int(selected.rune_index), CardData.ElementType.FIRE)
-	controller._apply_visible_fire_rune_reinforcement()
 
 func summon_from_bell(source: BattleSquadState) -> void:
 	var rarity := CardData.Rarity.I if controller._random.randi_range(1, 100) <= 60 else CardData.Rarity.II

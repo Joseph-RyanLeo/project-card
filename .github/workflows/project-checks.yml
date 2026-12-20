@@ -13,16 +13,16 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 tools/lint_project.py
       - run: python3 -m unittest discover -s tests
-      - name: Install Godot 4.7.2
+      - name: Install Godot 4.8
         shell: bash
         run: |
-          archive="Godot_v4.7.2-stable_linux.x86_64.zip"
+          archive="Godot_v4.8-stable_linux.x86_64.zip"
           curl --fail --location --silent --show-error \
-            "https://github.com/godotengine/godot/releases/download/4.7.2-stable/${archive}" \
+            "https://github.com/godotengine/godot/releases/download/4.8-stable/${archive}" \
             --output "${RUNNER_TEMP}/${archive}"
-          echo "cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  ${RUNNER_TEMP}/${archive}" | sha256sum --check
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  ${RUNNER_TEMP}/${archive}" | sha256sum --check
           unzip -q "${RUNNER_TEMP}/${archive}" -d "${RUNNER_TEMP}/godot"
-          echo "PROJECT_GODOT=${RUNNER_TEMP}/godot/Godot_v4.7.2-stable_linux.x86_64" >> "${GITHUB_ENV}"
+          echo "PROJECT_GODOT=${RUNNER_TEMP}/godot/Godot_v4.8-stable_linux.x86_64" >> "${GITHUB_ENV}"
       - name: Import resources and run card regressions
         shell: bash
         run: |

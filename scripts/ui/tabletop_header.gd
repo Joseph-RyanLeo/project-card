@@ -1,7 +1,6 @@
 extends Control
 
 ## 新棋盘顶栏读取真实迷宫状态，不维护另一份金币、天数或失败保护。
-const Art = preload("res://scripts/ui/tabletop_art.gd")
 const HUD_DIR := "res://assets/ui/board_revision_20261019/"
 const RuneNumber = preload("res://scripts/ui/rune_number_display.gd")
 const GOLD_ICON: Texture2D = preload("res://assets/ui/board_revision_20261019/gold_icon.png")
@@ -11,7 +10,6 @@ const GOLD_DELTA_MINUS: Texture2D = preload("res://assets/ui/currency/gold_delta
 const GOLD_FLASH_SHADER = preload("res://shaders/emblem_fusion_white.gdshader")
 const GOLD_ICON_POSITION := Vector2(788, 7) # 棋盘原图上金币的左上角，与镜像金币素材像素对齐
 const GOLD_TRACK_POSITION := Vector2(723, 8) # 底板原图中金额槽的左上角
-const HEADER_WOOD := Color("824d3a") # 取自顶栏金币右侧的木板底色
 const GOLD_BUMP_HEIGHT := 3.0 # 落袋时金币图标向上弹起的整数像素数
 const GOLD_BUMP_SCALE := 1.16 # 落袋时金币图标保持比例放大的峰值
 const GOLD_BUMP_TIME := 0.15 # 金币图标从轻弹到回位的秒数
@@ -53,7 +51,9 @@ const GOLD_SETTLE_SECONDS := 0.36 # 余额与本笔金额同步滚动的时长
 static var _gold_pulse_frames: Array[ImageTexture] = []
 var main: Control
 var _signature: Array = []
-var _header: Texture2D
+var _preview_day := 0
+var _preview_marker: Texture2D
+var _tracks := {}
 var _marker: Texture2D
 var _day_rolling := false
 var _shield: Texture2D
@@ -73,7 +73,8 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if _gold_pulse_frames.is_empty(): _gold_pulse_frames = _make_gold_pulse_frames()
 	size = Vector2(902, 39) # 顶栏只占用棋盘顶部，不遮挡内容输入
-	_header = Art.atlas("event_reference.png", Rect2(0, 0, 902, 39))
+	for key: String in ["floor_label", "floor_track", "day_label", "day_track", "life_track", "life_heart"]:
+		_tracks[key] = load(HUD_DIR + key + ".png")
 	_marker = load(HUD_DIR + "floor_marker.png")
 	_shield = load(HUD_DIR + "life_shield.png")
 	_gold = RuneNumber.new()
@@ -99,6 +100,21 @@ func _ready() -> void:
 	_gold_icon.material = _gold_flash
 	_gold_icon.hide()
 	add_child(_gold_icon)
+
+# 编辑器没有运行中的迷宫，静态样例只复用正式的图标和数字布局。
+func preview_day(day: int, period: int) -> void:
+	_preview_day = day
+	_reset_gold_transfer(30)
+	preview_period(period)
+
+
+func preview_period(period: int) -> void:
+	var icon := "day_sun_red.png"
+	if period == ShortMazeRunState.Period.DAWN: icon = "day_sun_gold.png"
+	if period == ShortMazeRunState.Period.NIGHT: icon = "day_moon.png"
+	_preview_marker = load(HUD_DIR + icon)
+	queue_redraw()
+
 
 func _process(delta: float) -> void:
 	if not _gold_impacts.is_empty():
@@ -255,20 +271,32 @@ func _set_gold_icon_impact(elapsed: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	if _header == null: return
-	draw_texture(_header, Vector2.ZERO)
-	if _gold_icon.visible:
-		# 补出原金币下面的木纹和金额槽，再绘制独立的弹起图标。
-		var base := Rect2(GOLD_ICON_POSITION, GOLD_ICON.get_size())
-		draw_rect(base, HEADER_WOOD)
-		var exposed_track := base.intersection(Rect2(GOLD_TRACK_POSITION, GOLD_TRACK.get_size()))
-		draw_texture_rect_region(GOLD_TRACK, exposed_track, Rect2(exposed_track.position - GOLD_TRACK_POSITION, exposed_track.size))
+	if _tracks.is_empty(): return
+	# 只画透明图标，让木框本身接收昼夜光照。
+	draw_texture(_tracks.floor_label, Vector2(49, 19))
+	draw_texture(_tracks.floor_track, Vector2(98, 17))
+	draw_texture(_tracks.day_label, Vector2(174, 19))
+	draw_texture(_tracks.day_track, Vector2(206, 17))
+	draw_texture(_tracks.life_track, Vector2(651, 8))
+	draw_texture(GOLD_TRACK, GOLD_TRACK_POSITION)
+	draw_set_transform(Vector2(700 + _tracks.life_heart.get_width(), 10), 0, Vector2(-1, 1))
+	draw_texture(_tracks.life_heart, Vector2.ZERO)
+	if not _gold_icon.visible:
+		draw_set_transform(GOLD_ICON_POSITION + Vector2(GOLD_ICON.get_width(), 0), 0, Vector2(-1, 1))
+		draw_texture(GOLD_ICON, Vector2.ZERO)
+	draw_set_transform(Vector2.ZERO)
 	if _gold_delta != 0:
 		var sign_texture := GOLD_DELTA_PLUS if _gold_delta > 0 else GOLD_DELTA_MINUS
 		var sign_color: Color = RuneNumber.STAT_GAIN_COLOR if _gold_delta > 0 else RuneNumber.STAT_LOSS_COLOR
 		var sign_y := floorf((RuneNumber.LARGE_HEIGHT - sign_texture.get_height()) * 0.5)
 		draw_texture(sign_texture, GOLD_DELTA_POSITION + Vector2(0, sign_y), sign_color)
 	if not _gold_impacts.is_empty(): _draw_gold_impacts()
+	if _preview_day > 0:
+		var slot := (_preview_day - 1) % ShortMazeRunState.DAYS
+		draw_texture(_marker, Vector2(119 if _preview_day > ShortMazeRunState.DAYS else 105,18))
+		draw_texture(_preview_marker,Vector2(213 + 14 * slot,18))
+		for i in 2: draw_texture_rect(_shield,Rect2(663 + i * 17,14,14,14),false)
+		return
 	if _signature.is_empty(): return
 	draw_texture(_marker, Vector2(105 + 14 * clampi(int(_signature[2]) - 1, 0, 2), 18))
 	# 复用世界顶栏同一份滚轮进度；棋盘重建也不会重启或跳过日内切换。

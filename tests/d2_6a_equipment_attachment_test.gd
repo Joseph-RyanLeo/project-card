@@ -315,8 +315,9 @@ func _test_snapshot_and_json_round_trip() -> void:
 		and restored_squad != null
 		and restored_squad.get_equipped_item() == restored_item
 		and restored_squad.get_equipment_indicator_position() == saved_indicator_position
-		and restored_item.instance_id == item.instance_id,
-		"JSON往返恢复装备实例及指示物落点，不生成新的物品身份"
+		and restored_item.instance_id == item.instance_id
+		and EquipmentIndicatorStyle.get_texture(restored_item.card_data) == EquipmentIndicatorStyle.get_texture(item.card_data),
+		"JSON往返恢复同一件装备、指示物落点和缓存中的品级阵营图格"
 	)
 	var stacked_member := collection.create_card(_minion_definition(&"saved_top_member"))
 	var stacked_squad := squad.duplicate_squad()
@@ -398,64 +399,62 @@ func _test_snapshot_and_json_round_trip() -> void:
 
 
 func _test_indicator_assets_and_margaret_name() -> void:
-	var radiant_item := _equipment_definition(&"radiant_indicator")
-	radiant_item.faction = CardFaction.Id.RADIANT_ALLIANCE
-	radiant_item.equipment_type = CardData.EquipmentType.ACCESSORY
-	radiant_item.rarity = CardData.Rarity.I
-	var hansa_item := _equipment_definition(&"hansa_indicator")
-	hansa_item.faction = CardFaction.Id.HANSA_FEDERATION
-	hansa_item.equipment_type = CardData.EquipmentType.MELEE_WEAPON
-	hansa_item.rarity = CardData.Rarity.III
-	var wild_item := _equipment_definition(&"wild_indicator")
-	wild_item.faction = CardFaction.Id.WILD_BEAST_NEST
-	wild_item.equipment_type = CardData.EquipmentType.ARMOR
-	wild_item.rarity = CardData.Rarity.V
-	var pathfinder_item := _equipment_definition(&"pathfinder_indicator")
-	pathfinder_item.faction = CardFaction.Id.PATHFINDER_ASSOCIATION
-	var labyrinth_item := _equipment_definition(&"labyrinth_indicator")
-	labyrinth_item.pack_id = &"labyrinth"
-	var radiant_texture := EquipmentIndicatorStyle.get_texture(radiant_item)
-	var hansa_texture := EquipmentIndicatorStyle.get_texture(hansa_item)
-	var wild_texture := EquipmentIndicatorStyle.get_texture(wild_item)
-	var pathfinder_texture := EquipmentIndicatorStyle.get_texture(pathfinder_item)
-	var labyrinth_texture := EquipmentIndicatorStyle.get_texture(labyrinth_item)
-	var native_size_visual := EquipmentIndicatorStyle.create_visual(radiant_item)
-	_expect(
-		EquipmentIndicatorStyle.DISPLAY_SIZE == Vector2(30.0, 30.0)
-		and radiant_texture.get_size() == Vector2(30.0, 30.0)
-		and native_size_visual.size == Vector2(30.0, 30.0)
-		and native_size_visual.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR
-		and radiant_texture.get_image().get_pixel(15, 15)
-		!= hansa_texture.get_image().get_pixel(15, 15)
-		and hansa_texture.get_image().get_pixel(15, 15)
-		!= wild_texture.get_image().get_pixel(15, 15)
-		and pathfinder_texture.get_image().get_pixel(4, 15)
-		!= labyrinth_texture.get_image().get_pixel(4, 15),
-		"装备指示物按阵营底座、装备类型与品级图案实时组合"
-	)
-	native_size_visual.free()
-	var all_icons_centered := true
-	for equipment_type: int in CardData.EquipmentType.size():
-		for rarity: int in CardData.Rarity.size():
-			var icon := EquipmentIndicatorStyle.TYPE_ATLAS.get_image().get_region(
-				EquipmentIndicatorStyle._get_type_region(equipment_type, rarity)
-			)
-			var visible_rect := icon.get_used_rect()
-			var icon_offset := EquipmentIndicatorStyle._get_centered_icon_offset(icon)
-			var occupied_center := Vector2(
-				icon_offset.x + visible_rect.position.x + visible_rect.size.x * 0.5,
-				icon_offset.y + visible_rect.position.y + visible_rect.size.y * 0.5
-			)
-			if occupied_center.distance_to(Vector2(15.0, 15.0)) > 0.71:
-				all_icons_centered = false
-	_expect(all_icons_centered, "六类装备各五级图案按非透明像素居中于30×30底座")
-	var catalog := load(
-		"res://assets/card_ui/equipment/equipment_indicator_catalog.png"
-	) as Texture2D
-	_expect(
-		catalog != null and catalog.get_size() == Vector2(822.0, 190.0),
-		"静态装备总览也使用30×30原生图标，不再保留60×60放大版"
-	)
+	var expected := {
+		CardData.EquipmentType.MELEE_WEAPON: "sword",
+		CardData.EquipmentType.RANGED_WEAPON: "bow",
+		CardData.EquipmentType.ACCESSORY: "ring",
+		CardData.EquipmentType.ARMOR: "armor",
+		CardData.EquipmentType.CONSUMABLE: "potion",
+		CardData.EquipmentType.FOCUS: "orb",
+	}
+	var item := _equipment_definition(&"indicator")
+	_expect(EquipmentIndicatorStyle.DISPLAY_SIZE == Vector2(30, 30)
+		and EquipmentIndicatorStyle.TEXTURE_SIZE == Vector2(120, 120)
+		and EquipmentIndicatorStyle.PLACEMENT_MASK.get_image().get_size() == Vector2i(30, 30)
+		and EquipmentIndicatorStyle.get_texture(null) == null, "装备沿用30×30落点遮罩，空物品没有令牌")
+	for equipment_type: int in CardData.EquipmentType.values():
+		item.equipment_type = equipment_type
+		var path := "res://assets/props/indicators/equipment/%s" % expected[equipment_type]
+		var correct := ResourceLoader.exists(path + ".glb", "PackedScene")
+		var cells := {}
+		for faction: int in CardFaction.Id.values():
+			item.faction = faction
+			for rarity: int in CardData.Rarity.values():
+				item.rarity = rarity
+				var token := EquipmentIndicatorStyle.get_texture(item) as AtlasTexture
+				correct = correct and token != null and token.atlas.resource_path == path + ".png"
+				correct = correct and token.region == Rect2(Vector2(4, 4) + Vector2(rarity, faction) * 128, Vector2(120, 120))
+				correct = correct and token == EquipmentIndicatorStyle.get_preview_texture(expected[equipment_type], rarity, faction)
+				if token == null:
+					continue
+				var icon := token.get_image()
+				correct = correct and token.filter_clip and icon.get_size() == Vector2i(120, 120)
+				correct = correct and icon.get_pixel(0, 0).a == 0.0 and icon.get_pixel(60, 60).a > 0.9
+				var coverage := false
+				for x in 6:
+					var alpha := icon.get_pixel(x, 60).a
+					if alpha > 0 and alpha < 1:
+						coverage = true
+				correct = correct and coverage
+				cells[icon.get_data()] = true
+		var visual := EquipmentIndicatorStyle.create_visual(item)
+		var texture := EquipmentIndicatorStyle.get_texture(item)
+		_expect(correct and cells.size() == 30 and visual.size == EquipmentIndicatorStyle.DISPLAY_SIZE
+			and visual.texture == texture and _uses_equipment_materials(visual, visual.get_node("IndicatorShadow")),
+			"%s以五档品级六种阵营选取带平滑边缘的四倍图格，保持30×30显示" % item.get_equipment_type_name())
+		visual.free()
+		_test_model_finishes(path)
+	item.faction = CardFaction.Id.UNALIGNED
+	item.pack_id = &"gilded_formulae"
+	item.rarity = CardData.Rarity.II
+	var copper := EquipmentIndicatorStyle.get_texture(item)
+	item.faction = CardFaction.Id.LABYRINTH
+	var labyrinth := EquipmentIndicatorStyle.get_texture(item)
+	item.pack_id = &"ash_ledger"
+	_expect(copper == EquipmentIndicatorStyle.get_preview_texture(expected[item.equipment_type], 1, CardFaction.Id.HANSA_FEDERATION)
+		and labyrinth == EquipmentIndicatorStyle.get_preview_texture(expected[item.equipment_type], 1, CardFaction.Id.LABYRINTH)
+		and EquipmentIndicatorStyle.get_texture(item) == labyrinth and copper != labyrinth,
+		"未指定阵营时继承卡包，显式阵营优先于卡包")
 	_expect(
 		CardPackRegistry.get_faction(&"ash_ledger")
 		== CardFaction.Id.RADIANT_ALLIANCE
@@ -465,13 +464,57 @@ func _test_indicator_assets_and_margaret_name() -> void:
 		== CardFaction.Id.WILD_BEAST_NEST
 		and CardPackRegistry.get_faction(&"labyrinth")
 		== CardFaction.Id.LABYRINTH,
-		"已确认卡包归属覆盖辉光、汉萨、野性与迷宫，寻路者阵营保留橙色"
+		"已确认卡包归属覆盖辉光、汉萨、野性与迷宫"
 	)
 	var margaret := load("res://resources/cards/anvil_margaret.tres") as CardData
 	_expect(
-		margaret != null and margaret.display_name == "铁砧-玛格丽特",
-		"铁砧-玛格丽特的权威卡牌资源不会再恢复旧名称"
+		margaret != null and margaret.display_name == "铁砧玛格丽特",
+		"铁砧玛格丽特的权威卡牌资源不会再恢复旧名称"
 	)
+
+
+func _uses_equipment_materials(visual: TextureRect, shadow: TextureRect) -> bool:
+	return (
+		visual.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		and shadow.texture_filter == visual.texture_filter
+		and shadow.texture == visual.texture
+		and visual.material == preload("res://shaders/indicator_light.tres")
+		and shadow.material == preload("res://shaders/pixel_shadow.tres")
+		and not visual.use_parent_material and not shadow.use_parent_material
+		and shadow.modulate == EquipmentIndicatorStyle.SHADOW_COLOR
+		and shadow.show_behind_parent and shadow.z_index == -1
+		and shadow.size.is_equal_approx(visual.size)
+	)
+
+
+func _test_model_finishes(path: String) -> void:
+	var scene := load(path + ".glb") as PackedScene
+	var model := scene.instantiate() as Node3D
+	var peer := scene.instantiate() as Node3D
+	var mesh := model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	var other := peer.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	var names := ["Stone", "Copper", "Silver", "Gold", "Diamond"]
+	var valid := mesh.mesh == other.mesh and mesh.mesh.get_surface_count() == 2
+	var bounds := mesh.transform * mesh.get_aabb()
+	valid = valid and absf(bounds.position.y) < 0.0001
+	valid = valid and absf(bounds.size.x - 0.3) < 0.0001 and absf(bounds.size.z - 0.3) < 0.0001
+	EquipmentIndicatorStyle.apply_model(peer, CardData.Rarity.I, CardFaction.Id.RADIANT_ALLIANCE)
+	for rarity in CardData.Rarity.values():
+		EquipmentIndicatorStyle.apply_model(model, rarity, CardFaction.Id.HANSA_FEDERATION)
+		for i in mesh.mesh.get_surface_count():
+			var active := mesh.get_surface_override_material(i)
+			var original := other.get_surface_override_material(i)
+			if active == null or original == null:
+				valid = false
+			elif mesh.mesh.surface_get_material(i).resource_name == "FactionBase":
+				var red := (active as StandardMaterial3D).albedo_color
+				var blue := (original as StandardMaterial3D).albedo_color
+				valid = valid and red.r > red.b and blue.b > blue.r
+			else:
+				valid = valid and active.resource_name == names[rarity] and original.resource_name == "Stone"
+	_expect(valid, "%s的五级材质顺序正确，切换不影响共用同一网格的其他实例" % path.get_file())
+	model.free()
+	peer.free()
 
 
 func _test_drag_transition_animation() -> void:
@@ -481,6 +524,7 @@ func _test_drag_transition_animation() -> void:
 		&"transition_item",
 		0
 	)
+	owned_item.progress_by_source[OwnedCard.TEMPORARY_EQUIPMENT] = 1
 	var drag_data := {
 		"kind": &"equipment_card",
 		"card_data": owned_item.card_data,
@@ -507,8 +551,11 @@ func _test_drag_transition_animation() -> void:
 		and indicator.scale == Vector2.ONE * CardDragPreview.EQUIPMENT_INDICATOR_START_SCALE
 		and indicator.modulate.a == 0.0
 		and indicator.position == indicator_rest_position - CardDragPreview.EQUIPMENT_INDICATOR_DROP_LIFT
-		and indicator_shadow.texture == indicator.texture,
-		"装备牌切换开始时，带阴影的指示物从2倍大小和上方透明状态出现"
+		and indicator.texture == EquipmentIndicatorStyle.get_texture(owned_item.card_data)
+		and indicator.self_modulate == Color.WHITE
+		and indicator_shadow.position == EquipmentIndicatorStyle.LIFTED_SHADOW_OFFSET
+		and _uses_equipment_materials(indicator, indicator_shadow),
+		"装备牌切换开始时，带阴影的本色指示物从2倍大小和上方透明状态出现"
 	)
 	await create_timer(CardDragPreview.EQUIPMENT_TRANSITION_DURATION + 0.03).timeout
 	await process_frame
@@ -579,9 +626,8 @@ func _test_equipment_placement_bounds() -> void:
 		top_card,
 		main.front_row._get_equipment_held_center_global(top_art_edge, placement_drag)
 	)
-	var equipment_texture := EquipmentIndicatorStyle.get_texture(placement_drag.card_data)
 	var equipment_bounds := CardView.get_attachment_center_bounds(
-		equipment_texture,
+		EquipmentIndicatorStyle.PLACEMENT_MASK,
 		EquipmentIndicatorStyle.DISPLAY_SIZE
 	)
 	var center_target: BoardSlot = main.front_row._find_equipment_candidate_slot(top_center, placement_drag)
@@ -596,7 +642,7 @@ func _test_equipment_placement_bounds() -> void:
 		and bottom_target == slot
 		and outside_target == null
 		and lower_target == null,
-		"拖动候选用卡面内扩展矩形命中，松手精确按纹理边界吸附，卡外与下层卡不可放置"
+		"拖动候选用卡面内扩展矩形命中，松手按原圆片轮廓吸附，卡外与下层卡不可放置"
 	)
 	main.queue_free()
 	await process_frame
@@ -628,6 +674,21 @@ func _test_equipment_follows_top_card_after_stacking() -> void:
 		and icon_center_on_top.is_equal_approx(Vector2(49.5, 55.0)),
 		"真实小队叠卡后指示物跟随新顶牌，完整留在其立绘区域内"
 	)
+	slot.configure_drag_source(true)
+	slot.set_prefer_minion(false)
+	slot._on_card_mouse_entered(second.card_data)
+	var drag := top_card._build_drag_data(Vector2(49.5, 55.0))
+	var preview := CardView.create_drag_visual(drag)
+	root.add_child(preview)
+	var carried := preview.get_source_card_view().get_node_or_null("AttachedEquipmentIndicator") as TextureRect
+	_expect(
+		drag.kind == &"squad" and carried != null
+		and carried.texture == EquipmentIndicatorStyle.get_texture(item.card_data)
+		and _uses_equipment_materials(carried, carried.get_node("IndicatorShadow")),
+		"整队拖动沿用原装备图格，主体暗部和投影各用独立材质"
+	)
+	preview.queue_free()
+	slot.reset_hover_feedback()
 	squad.bring_card_to_top(first.card_data)
 	slot.set_squad_data(squad)
 	await process_frame
@@ -844,8 +905,11 @@ func _test_main_drag_transformation_round_trip() -> void:
 	_expect(
 		target_slot.has_stack_target_snapshots()
 		and stack_indicator_snapshot != null
-		and stack_indicator_snapshot.texture == indicator_visual.texture,
-		"已装备小队切换为目标颤动快照时，装备指示物进入同一快照"
+		and stack_indicator_snapshot.texture == indicator_visual.texture
+		and stack_indicator_snapshot.size.is_equal_approx(EquipmentIndicatorStyle.DISPLAY_SIZE)
+		and _uses_equipment_materials(stack_indicator_snapshot, stack_indicator_snapshot.get_node("IndicatorShadow"))
+		and _uses_equipment_materials(indicator_visual, indicator_shadow),
+		"小队上板和堆叠快照保持相同的平滑图格、暗部网点和独立投影"
 	)
 	target_slot.set_stack_target_feedback(0.0)
 	var equipped_minion := target_slot.get_squad_data().horizontal_cards[0]
@@ -889,9 +953,10 @@ func _test_main_drag_transformation_round_trip() -> void:
 	var minion_drag_visual := CardView.create_drag_visual(minion_drag)
 	root.add_child(minion_drag_visual)
 	var preview_card := minion_drag_visual.get_source_card_view() as CardView
+	var attached := preview_card.get_node_or_null("AttachedEquipmentIndicator") as TextureRect if preview_card != null else null
 	_expect(
-		preview_card != null
-		and preview_card.get_node_or_null("AttachedEquipmentIndicator") != null,
+		attached != null
+		and _uses_equipment_materials(attached, attached.get_node("IndicatorShadow")),
 		"拖动已装备的单卡随从时，装备指示物进入同一拖拽快照并随鼠标移动"
 	)
 	minion_drag_visual.queue_free()

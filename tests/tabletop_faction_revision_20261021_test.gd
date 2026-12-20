@@ -1,6 +1,6 @@
 extends "res://tests/service_interaction_revision_20261020_test.gd"
 
-## 真实路径选择、鼠标布阵、存档恢复与法术令牌像素回归。
+## 真实路径选择、鼠标布阵、存档恢复与法术令牌复用回归。
 const SAVE := "/private/tmp/project-card-tabletop-faction-revision.json"
 const IconStyle = preload("res://scripts/ui/spell_preparation_icon_style.gd")
 const Packs = preload("res://scripts/data/card_pack_registry.gd")
@@ -50,7 +50,7 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	DirAccess.remove_absolute(SAVE)
-	print("棋盘转场／布阵／阵营令牌：%d项检查，%d失败" % [assertions, failures])
+	print("棋盘转场／布阵／法术令牌：%d项检查，%d失败" % [assertions, failures])
 	quit(1 if failures else 0)
 
 func verify_park_and_deploy(stage: String) -> void:
@@ -101,20 +101,18 @@ func verify_shop_animation() -> void:
 	check(not is_instance_valid(overlay) and main.ordinary_shop_panel.global_position == Vector2(189, 0), "转场完成清理模态层，商店准确落位")
 
 func verify_faction_tokens() -> void:
-	var colors := [Color("777777"), Color("1e6fc3"), Color("bd2929"), Color("699a34"), Color("d67a22"), Color("7856a5")]
-	# 原生底图像素是美术权威，逐阵营核对底色；中央图案仍按三类与五品级组合。
-	for faction: int in range(1, 6):
-		var expected: Color = colors[faction]
-		if IconStyle.FACTION_BASES.has(faction): expected = IconStyle.FACTION_BASES[faction].get_image().get_pixel(5, 20)
-		for column: int in 3:
-			for rarity: int in 5:
-				var texture: Texture2D = IconStyle.get_texture(column, rarity, faction)
-				check(texture.get_size() == Vector2(42, 42) and texture.get_image().get_pixel(5, 20).is_equal_approx(expected), "阵营%d类别%d品级%d使用正确背景" % [faction, column, rarity])
+	var spell := CardData.new()
+	spell.card_type = CardData.CardType.SPELL
+	for trigger: int in [CardData.SpellTriggerKind.INSTANT, CardData.SpellTriggerKind.CONDITIONAL, CardData.SpellTriggerKind.PREPARED]:
+		spell.spell_trigger_kind = trigger as CardData.SpellTriggerKind
+		var token := IconStyle.get_texture(spell)
+		for faction: int in CardFaction.Id.size():
+			spell.faction = faction as CardFaction.Id
+			for rarity: int in CardData.Rarity.size():
+				spell.rarity = rarity as CardData.Rarity
+				check(token != null and IconStyle.get_texture(spell) == token, "类别%d保持造型本色，阵营%d品级%d" % [trigger, faction, rarity])
 	for pack: StringName in Packs.PACKS:
 		var faction: int = Packs.get_faction(pack)
 		var card := CardData.new()
 		card.pack_id = pack
 		check(card.get_effective_faction() == faction, String(pack) + "使用权威卡包阵营归属")
-	var blue := IconStyle.get_texture(0, 0, CardFaction.Id.RADIANT_ALLIANCE)
-	var red := IconStyle.get_texture(0, 0, CardFaction.Id.HANSA_FEDERATION)
-	check(blue != red and blue.get_image().get_pixel(10, 10) != red.get_image().get_pixel(10, 10), "同类同品级的不同阵营不共用错误缓存")

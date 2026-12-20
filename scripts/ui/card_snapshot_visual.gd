@@ -38,7 +38,7 @@ func configure(
 	_viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
 	# 拖拽期间只有这一张活动卡使用独立渲染目标。保持实时更新，
 	# 可以让右键切换后的效果面与真实卡牌显示保持一致。
-	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	add_child(_viewport)
 
 	if _source_card_view.has_method("configure_drag_source"):

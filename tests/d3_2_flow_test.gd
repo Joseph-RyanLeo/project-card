@@ -95,12 +95,12 @@ func open_battle_chest(main: Control, verify_reward: bool = false) -> void:
 		check(checkpoint.short_maze.run.step == ShortMazeRunState.Step.BATTLE_PREPARE, "未领奖保存沿用本场战前检查点")
 	await create_timer(0.3).timeout
 	var opener := chest.find_child("OpenBattleRewardChestButton", true, false) as Button
-	var sprite := opener.get_node("ChestAnimation") as AnimatedSprite2D
+	var lid := opener.find_child("Lid", true, false) as MeshInstance3D
 	check(opener.get_global_rect().get_center().is_equal_approx(shell.design_canvas.size * 0.5), "宝箱命中区域在画布正中央")
-	check(not sprite.is_playing() and sprite.frame == 0, "点击前保持闭合帧")
+	check(is_instance_valid(lid) and is_zero_approx(lid.rotation.x), "点击前保持三维箱盖闭合")
 	check(main.run_reward_state.gold == initial_gold and main.owned_card_collection.size() == initial_cards, "等待开箱期间金币和收藏未提前入账")
 	await click(opener)
-	check(sprite.is_playing() and opener.disabled, "真实点击开始序列帧并锁住重复点击")
+	check(opener.disabled and not main.settlement_journal.is_committed(battle_id), "真实点击先锁定宝箱，揭晓前不结算")
 	deadline = Time.get_ticks_msec() + 3000
 	while is_instance_valid(chest) and Time.get_ticks_msec() < deadline:
 		await process_frame

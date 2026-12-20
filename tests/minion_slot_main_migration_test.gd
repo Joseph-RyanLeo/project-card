@@ -29,7 +29,7 @@ func _run() -> void:
 	owned.initialize(old, &"run_card_0100", 100)
 	owned.resolved_runes.assign([4, 1])
 	owned.rune_revealed[0] = true
-	owned.record_rune_scrape_pixels(1, [Vector2i(11, 11)])
+	owned.record_rune_scrape_pixels(1, [Vector2i(46, 46)])
 	var mask := owned.rune_scrape_masks[1]
 	owned.rune_stickers[1] = {"emblem_id": &"火元素", "element": 0, "instance_id": &"old_element_main"}
 	for index: int in owned.wound_slots.size():

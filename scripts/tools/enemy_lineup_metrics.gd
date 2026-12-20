@@ -5,13 +5,14 @@ const Encounter = preload("res://scripts/flow/enemy_encounter_builder.gd")
 const Catalog = preload("res://scripts/flow/enemy_lineup_catalog.gd")
 
 
-static func prepare(lineup: Dictionary, registry: Dictionary, content: Dictionary, day: int, tutorial: bool, seed_value: int) -> Dictionary:
+static func prepare(lineup: Dictionary, registry: Dictionary, content: Dictionary, day: int, tutorial: bool, seed_value: int, pack: String) -> Dictionary:
 	var error := Catalog.lineup_error(lineup, registry)
 	if not error.is_empty(): return {"error": error}
-	var path := Catalog.path_for(lineup, day, tutorial)
+	var path := Catalog.path_for(lineup, day, tutorial, pack)
 	path["battle_seed"] = seed_value
 	var builder := Encounter.new()
 	var snapshot := builder.build(path, registry, Catalog.rune_reveals(content, day, tutorial), Catalog.emblem_count(content, day, tutorial))
+	if not builder.missing_candidate.is_empty(): return {"error": builder.missing_candidate, "missing_candidate": true}
 	if snapshot.is_empty(): return {"error": "阵容超出正式战场容量，或装备、伤势、法术组合无效"}
 	var built := builder.restore(snapshot, registry)
 	if built.is_empty(): return {"error": "无法构建阵容"}

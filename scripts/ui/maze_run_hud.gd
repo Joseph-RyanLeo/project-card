@@ -23,7 +23,6 @@ var shown_round: int = -1
 var floor_number: int = 1
 var protection: int = 2
 var alive: bool = true
-var _tutorial_round_icons := false
 const RuneNumber = preload("res://scripts/ui/rune_number_display.gd")
 var _gold: RuneNumber
 var _hero_label: Label
@@ -101,9 +100,6 @@ func initialize(main: Control) -> void:
 func sync(maze: Node, animate: bool = true) -> void:
 	var tutorial: bool = maze._main.is_smith_tutorial()
 	_hero_panel.visible = not tutorial
-	if _tutorial_round_icons != tutorial:
-		_tutorial_round_icons = tutorial
-		shown_round = -1
 	floor_number = maze.floor_number()
 	protection = maze.run.failure_protection
 	alive = maze.run.battle_results.is_empty() or String(maze.run.battle_results.back().ending) not in ["ordinary_loss", "boss_loss"]
@@ -154,8 +150,10 @@ func set_day_marker(day: int, round_index: int, animate: bool = true) -> void:
 
 
 func _marker(round_index: int) -> Texture2D:
-	if round_index == 3: return _art.day_moon
-	if round_index == 1 and _tutorial_round_icons: return _art.day_sun_gold
+	if round_index < 0: return null
+	var period := ShortMazeRunState.period_for_round(round_index)
+	if period == ShortMazeRunState.Period.NIGHT: return _art.day_moon
+	if period == ShortMazeRunState.Period.DAWN: return _art.day_sun_gold
 	return _art.day_sun_red
 
 

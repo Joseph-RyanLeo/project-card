@@ -299,17 +299,7 @@ func rush(s: BattleSquadState) -> void:
 	if active(s, &"styx_scalpel", true):
 		for neighbor: BattleSquadState in c._get_adjacent_allies(s):
 			if not living(neighbor): continue
-			var original := neighbor.death_neighbors
-			var old_action := neighbor.death_action_snapshot
-			var old_value := neighbor.death_action_value
-			c.capture_last_wish_state(neighbor)
-			last_wish(neighbor, false)
-			if c.forest != null: c.forest.last_wish(neighbor)
-			c.trigger_last_wishes(neighbor)
-			c.effect_runtime.process_due(c.elapsed_seconds)
-			neighbor.death_neighbors = original
-			neighbor.death_action_snapshot = old_action
-			neighbor.death_action_value = old_value
+			c.trigger_living_last_wishes(neighbor)
 
 
 func duplicate_team(s: BattleSquadState) -> void:
@@ -686,7 +676,7 @@ func restore_dead() -> void:
 		plague_ticks = plague_ticks.filter(func(entry: Dictionary) -> bool: return entry.state != s)
 		joined(s)
 		c._register_formation_wounds(s)
-		c._apply_visible_fire_rune_reinforcement(s)
+		s.apply_dark_rune_reinforcement()
 		c.recalculate_logical_layout()
 		summoned(s)
 		c.squad_revived.emit(s)

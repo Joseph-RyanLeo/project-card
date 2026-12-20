@@ -1,393 +1,285 @@
 {
-  "说明": "D3-4第二层独立遭遇初版：使用已实现的迷宫卡牌与新阵容，基础数值继续来自CardData；不重复第一层路径。强度留待实际连续挑战调整。",
   "enemies": [
     {
       "path_id": "floor2_1_0",
       "kind": "battle",
-      "hint": "墓门守卫在残破石阶前列阵。",
+      "hint": "河岸上的棺木纷纷裂开。",
       "first_day": 9,
       "last_day": 9,
-      "front": [
-        "guard_remains",
-        "rusted_pickhand"
-      ],
-      "back": [
-        "mine_lamp_wisp"
-      ],
-      "floor": 2
+      "front": ["styx_zombie", "styx_bloated", "styx_funeral_soul"],
+      "back": ["styx_musician", "maze_ghost"],
+      "floor": 2,
+      "previous_formations": [{"hint": "墓门守卫在残破石阶前列阵。", "front": ["guard_remains", "rusted_pickhand"], "back": ["mine_lamp_wisp"]}]
     },
     {
       "path_id": "floor2_1_1",
       "kind": "battle",
-      "hint": "冥河冷雾中浮现幽灵。",
+      "hint": "河面传来摆渡人的桨声。",
       "first_day": 9,
       "last_day": 9,
-      "front": [
-        "guard_remains",
-        "crystal_skin_sentry"
-      ],
-      "back": [
-        "subterranean_blindfish"
-      ],
-      "floor": 2
+      "front": ["styx_guard_soul", "styx_funeral_soul"],
+      "back": ["styx_ferry_soul", "styx_noble_soul"],
+      "floor": 2,
+      "previous_formations": [{"hint": "冥河冷雾中浮现幽灵。", "front": ["guard_remains", "crystal_skin_sentry"], "back": ["subterranean_blindfish"]}]
     },
     {
       "path_id": "floor2_1_2",
       "kind": "battle",
-      "hint": "墓道深处的守军封住去路。",
+      "hint": "掘骨者惊醒了墓穴的住客。",
       "first_day": 9,
       "last_day": 9,
-      "front": [
-        "rusted_pickhand",
-        "minecart_soul"
-      ],
-      "back": [
-        "mine_wailer"
-      ],
-      "floor": 2
+      "front": ["styx_digger", "styx_zombie", "styx_ghoul"],
+      "back": ["styx_figurine", "styx_banshee"],
+      "floor": 2,
+      "previous_formations": [{"hint": "墓道深处的守军封住去路。", "front": ["rusted_pickhand", "minecart_soul"], "back": ["mine_wailer"]}]
     },
     {
       "path_id": "floor2_2_0",
       "kind": "battle",
-      "hint": "墓门守卫在残破石阶前列阵。",
+      "hint": "陶俑在石棺旁排成一列。",
       "first_day": 10,
       "last_day": 10,
-      "front": [
-        "guard_remains",
-        "rusted_pickhand"
-      ],
-      "back": [
-        "mine_lamp_wisp"
-      ],
-      "floor": 2
+      "front": ["styx_sarcophagus", "styx_ghoul", "styx_zombie"],
+      "back": ["styx_figurine", "styx_musician"],
+      "spells": ["styx_requiem"],
+      "floor": 2,
+      "previous_formations": [{"hint": "墓门守卫在残破石阶前列阵。", "front": ["guard_remains", "rusted_pickhand"], "back": ["mine_lamp_wisp"]}]
     },
     {
       "path_id": "floor2_2_1",
       "kind": "battle",
-      "hint": "冥河冷雾中浮现幽灵。",
+      "hint": "守墓的亡魂举起了一面残破的旗帜。",
       "first_day": 10,
       "last_day": 10,
-      "front": [
-        "guard_remains",
-        "crystal_skin_sentry"
-      ],
-      "back": [
-        "subterranean_blindfish"
-      ],
-      "floor": 2
+      "front": ["styx_guard_soul", "styx_funeral_soul", "styx_zombie"],
+      "back": ["styx_mourning_soul", "styx_noble_soul"],
+      "spells": ["styx_spirit_arrow"],
+      "floor": 2,
+      "previous_formations": [{"hint": "冥河冷雾中浮现幽灵。", "front": ["guard_remains", "crystal_skin_sentry"], "back": ["subterranean_blindfish"]}]
     },
     {
       "path_id": "floor2_2_2",
       "kind": "battle",
-      "hint": "墓道深处的守军封住去路。",
+      "hint": "墓墙的缝隙里渗出腥臭的液体。",
       "first_day": 10,
       "last_day": 10,
-      "front": [
-        "rusted_pickhand",
-        "minecart_soul"
-      ],
-      "back": [
-        "mine_wailer"
-      ],
-      "floor": 2
+      "front": ["styx_bloated", "styx_crawler", "styx_zombie"],
+      "back": ["styx_pathogen", "styx_banshee"],
+      "floor": 2,
+      "previous_formations": [{"hint": "墓道深处的守军封住去路。", "front": ["rusted_pickhand", "minecart_soul"], "back": ["mine_wailer"]}]
     },
     {
       "path_id": "floor2_3_0",
       "kind": "battle",
-      "hint": "墓门守卫在残破石阶前列阵。",
+      "hint": "寒霜沿着白骨向上攀爬。",
       "first_day": 11,
       "last_day": 11,
-      "front": [
-        "guard_remains",
-        "crystal_skin_sentry",
-        "rusted_pickhand"
-      ],
-      "back": [
-        "mine_wailer"
-      ],
-      "floor": 2
+      "front": ["styx_digger", "styx_stacked_bones", "styx_zombie"],
+      "back": ["styx_frost_shaper", "styx_ice_elemental"],
+      "spells": ["styx_bone_domain", "styx_frozen_bone"],
+      "floor": 2,
+      "previous_formations": [{"hint": "墓门守卫在残破石阶前列阵。", "front": ["guard_remains", "crystal_skin_sentry", "rusted_pickhand"], "back": ["mine_wailer"]}]
     },
     {
       "path_id": "floor2_3_1",
       "kind": "battle",
-      "hint": "冥河冷雾中浮现幽灵。",
+      "hint": "掘墓人被自己唤醒的亡灵包围。",
       "first_day": 11,
       "last_day": 11,
-      "front": [
-        "crystal_skin_sentry",
-        "rockwall_tongue_lizard"
-      ],
-      "back": [
-        "mining_disaster_wraith"
-      ],
-      "floor": 2
+      "front": ["styx_gravedigger", "styx_zombie", "styx_ghoul"],
+      "back": ["styx_sarcophagus", "styx_musician"],
+      "spells": ["styx_plague_breath"],
+      "floor": 2,
+      "previous_formations": [{"hint": "冥河冷雾中浮现幽灵。", "front": ["crystal_skin_sentry", "rockwall_tongue_lizard"], "back": ["mining_disaster_wraith"]}]
     },
     {
       "path_id": "floor2_3_2",
       "kind": "battle",
-      "hint": "墓道深处的守军封住去路。",
+      "hint": "无形的乐队开始演奏。",
       "first_day": 11,
       "last_day": 11,
-      "front": [
-        "guard_remains",
-        "guard_remains",
-        "minecart_soul"
-      ],
-      "back": [
-        "mine_lamp_wisp",
-        "subterranean_blindfish"
-      ],
-      "floor": 2
+      "front": ["styx_funeral_soul", "styx_guard_soul", "styx_zombie"],
+      "back": [{"cards": ["styx_musician"], "equipment": "styx_flute"}, "styx_figurine", "styx_noble_soul"],
+      "floor": 2,
+      "previous_formations": [{"hint": "墓道深处的守军封住去路。", "front": ["guard_remains", "guard_remains", "minecart_soul"], "back": ["mine_lamp_wisp", "subterranean_blindfish"]}]
     },
     {
       "path_id": "floor2_4_0",
       "kind": "battle",
-      "hint": "墓门守卫在残破石阶前列阵。",
+      "hint": "花丛里探出一只血红的骨手。",
       "first_day": 12,
       "last_day": 12,
-      "front": [
-        "guard_remains",
-        "crystal_skin_sentry",
-        "rusted_pickhand"
-      ],
-      "back": [
-        "mine_wailer"
-      ],
-      "floor": 2
+      "front": ["styx_red_bone", "styx_crawler", "styx_bloated"],
+      "back": ["styx_red_tear", {"cards": ["styx_blood_flower"], "equipment": "styx_blood_ring"}],
+      "floor": 2,
+      "previous_formations": [{"hint": "墓门守卫在残破石阶前列阵。", "front": ["guard_remains", "crystal_skin_sentry", "rusted_pickhand"], "back": ["mine_wailer"]}]
     },
     {
       "path_id": "floor2_4_1",
       "kind": "battle",
-      "hint": "冥河冷雾中浮现幽灵。",
+      "hint": "水中的倒影比岸上的亡魂多了一道。",
       "first_day": 12,
       "last_day": 12,
-      "front": [
-        "crystal_skin_sentry",
-        "rockwall_tongue_lizard"
-      ],
-      "back": [
-        "mining_disaster_wraith"
-      ],
-      "floor": 2
+      "front": ["styx_guard_soul", {"cards": ["styx_funeral_soul"], "equipment": "styx_phantom_pendant"}],
+      "back": ["styx_ferry_soul", "styx_noble_soul", "styx_mourning_soul"],
+      "spells": ["styx_spirit_arrow"],
+      "floor": 2,
+      "previous_formations": [{"hint": "冥河冷雾中浮现幽灵。", "front": ["crystal_skin_sentry", "rockwall_tongue_lizard"], "back": ["mining_disaster_wraith"]}]
     },
     {
       "path_id": "floor2_4_2",
       "kind": "battle",
-      "hint": "墓道深处的守军封住去路。",
+      "hint": "墓道尽头，骨堆中有东西在爬动。",
       "first_day": 12,
       "last_day": 12,
-      "front": [
-        "guard_remains",
-        "guard_remains",
-        "minecart_soul"
-      ],
-      "back": [
-        "mine_lamp_wisp",
-        "subterranean_blindfish"
-      ],
-      "floor": 2
+      "front": ["styx_digger", "styx_stacked_bones", "styx_ghoul"],
+      "back": ["styx_summoner", "styx_bone_collector", "styx_musician"],
+      "spells": ["styx_bone_domain", "styx_plague_breath"],
+      "floor": 2,
+      "previous_formations": [{"hint": "墓道深处的守军封住去路。", "front": ["guard_remains", "guard_remains", "minecart_soul"], "back": ["mine_lamp_wisp", "subterranean_blindfish"]}]
     },
     {
       "path_id": "floor2_5_0",
       "kind": "battle",
-      "hint": "墓门守卫在残破石阶前列阵。",
+      "hint": "冰晶颅骨在半空中睁开双眼。",
       "first_day": 13,
       "last_day": 13,
-      "front": [
-        "crystal_skin_sentry",
-        "guard_remains",
-        "minecart_soul"
-      ],
-      "back": [
-        "mining_disaster_wraith",
-        "mine_wailer"
-      ],
-      "floor": 2
+      "front": [{"cards": ["styx_zombie"], "equipment": "styx_frozen_sword"}, "styx_guard_soul", "styx_digger"],
+      "back": ["styx_lich", "styx_skull", "styx_frost_shaper"],
+      "spells": ["styx_bone_domain", "styx_frozen_bone"],
+      "floor": 2,
+      "previous_formations": [{"hint": "墓门守卫在残破石阶前列阵。", "front": ["crystal_skin_sentry", "guard_remains", "minecart_soul"], "back": ["mining_disaster_wraith", "mine_wailer"]}]
     },
     {
       "path_id": "floor2_5_1",
       "kind": "battle",
-      "hint": "冥河冷雾中浮现幽灵。",
+      "hint": "石碑后传来一阵啃咬声。",
       "first_day": 13,
       "last_day": 13,
-      "front": [
-        "crystal_shell_beetle",
-        "rusted_pickhand",
-        "rockwall_tongue_lizard"
-      ],
-      "back": [
-        "mine_wailer",
-        "mine_lamp_wisp"
-      ],
-      "floor": 2
+      "front": ["styx_worm", "styx_zombie", "styx_bloated"],
+      "back": ["styx_crawler", "styx_banshee", {"cards": ["styx_ghoul"], "equipment": "styx_incense"}],
+      "floor": 2,
+      "previous_formations": [{"hint": "冥河冷雾中浮现幽灵。", "front": ["crystal_shell_beetle", "rusted_pickhand", "rockwall_tongue_lizard"], "back": ["mine_wailer", "mine_lamp_wisp"]}]
     },
     {
       "path_id": "floor2_5_2",
       "kind": "battle",
-      "hint": "墓道深处的守军封住去路。",
+      "hint": "墓道中央的石棺又一次打开。",
       "first_day": 13,
       "last_day": 13,
-      "front": [
-        "guard_remains",
-        "crystal_skin_sentry",
-        "crystal_shell_beetle"
-      ],
-      "back": [
-        "minecart_soul",
-        "subterranean_blindfish"
-      ],
-      "floor": 2
+      "front": ["styx_sarcophagus", {"cards": ["styx_ghoul"], "equipment": "styx_rest_ring"}, "styx_zombie"],
+      "back": ["styx_musician", "styx_bone_collector", "styx_figurine"],
+      "spells": ["styx_river_power"],
+      "floor": 2,
+      "previous_formations": [{"hint": "墓道深处的守军封住去路。", "front": ["guard_remains", "crystal_skin_sentry", "crystal_shell_beetle"], "back": ["minecart_soul", "subterranean_blindfish"]}]
     },
     {
       "path_id": "floor2_6_0",
       "kind": "battle",
-      "hint": "墓门守卫在残破石阶前列阵。",
+      "hint": "一层绿色的雾沿着地面涌来。",
       "first_day": 14,
       "last_day": 14,
-      "front": [
-        "crystal_skin_sentry",
-        "guard_remains",
-        "minecart_soul"
-      ],
-      "back": [
-        "mining_disaster_wraith",
-        "mine_wailer"
-      ],
-      "floor": 2
+      "front": ["styx_bloated", "styx_plague_source", "styx_zombie"],
+      "back": ["styx_pathogen", "styx_crawler", "styx_sarcophagus"],
+      "spells": ["styx_plague_breath"],
+      "floor": 2,
+      "previous_formations": [{"hint": "墓门守卫在残破石阶前列阵。", "front": ["crystal_skin_sentry", "guard_remains", "minecart_soul"], "back": ["mining_disaster_wraith", "mine_wailer"]}]
     },
     {
       "path_id": "floor2_6_1",
       "kind": "battle",
-      "hint": "冥河冷雾中浮现幽灵。",
+      "hint": "死者在魂铃声中列队渡河。",
       "first_day": 14,
       "last_day": 14,
-      "front": [
-        "crystal_shell_beetle",
-        "rusted_pickhand",
-        "rockwall_tongue_lizard"
-      ],
-      "back": [
-        "mine_wailer",
-        "mine_lamp_wisp"
-      ],
-      "floor": 2
+      "front": ["styx_funeral_soul", {"cards": ["styx_guard_soul"], "equipment": "styx_bell"}, "styx_funeral_soul"],
+      "back": ["styx_noble_soul", "styx_mourning_soul", "styx_ferry_soul"],
+      "spells": ["styx_spirit_arrow"],
+      "floor": 2,
+      "previous_formations": [{"hint": "冥河冷雾中浮现幽灵。", "front": ["crystal_shell_beetle", "rusted_pickhand", "rockwall_tongue_lizard"], "back": ["mine_wailer", "mine_lamp_wisp"]}]
     },
     {
       "path_id": "floor2_6_2",
       "kind": "battle",
-      "hint": "墓道深处的守军封住去路。",
+      "hint": "血花在白骨间齐齐绽放。",
       "first_day": 14,
       "last_day": 14,
-      "front": [
-        "guard_remains",
-        "crystal_skin_sentry",
-        "crystal_shell_beetle"
-      ],
-      "back": [
-        "minecart_soul",
-        "subterranean_blindfish"
-      ],
-      "floor": 2
+      "front": [{"cards": ["styx_red_bone"], "equipment": "styx_orb"}, "styx_crawler", "styx_ghoul"],
+      "back": [{"cards": ["styx_blood_flower"], "equipment": "styx_blood_ring"}, "styx_red_tear", "styx_musician"],
+      "spells": ["styx_blood_blessing"],
+      "floor": 2,
+      "previous_formations": [{"hint": "墓道深处的守军封住去路。", "front": ["guard_remains", "crystal_skin_sentry", "crystal_shell_beetle"], "back": ["minecart_soul", "subterranean_blindfish"]}]
     },
     {
       "path_id": "floor2_7_0",
       "kind": "battle",
-      "hint": "墓门守卫在残破石阶前列阵。",
+      "hint": "整片墓室的骸骨都在向深处滑动。",
       "first_day": 15,
       "last_day": 15,
-      "front": [
-        "crystal_skin_sentry",
-        "guard_remains",
-        "minecart_soul"
-      ],
-      "back": [
-        "mining_disaster_wraith",
-        "mine_wailer"
-      ],
-      "floor": 2
+      "front": ["styx_stacked_bones", "styx_digger", "styx_guard_soul"],
+      "back": ["styx_bone_fiend", "styx_musician", "styx_frost_shaper"],
+      "spells": ["styx_bone_domain", "styx_frozen_bone"],
+      "floor": 2,
+      "previous_formations": [{"hint": "墓门守卫在残破石阶前列阵。", "front": ["crystal_skin_sentry", "guard_remains", "minecart_soul"], "back": ["mining_disaster_wraith", "mine_wailer"]}]
     },
     {
       "path_id": "floor2_7_1",
       "kind": "battle",
-      "hint": "冥河冷雾中浮现幽灵。",
+      "hint": "墓门前的守军倒下后，又站了起来。",
       "first_day": 15,
       "last_day": 15,
-      "front": [
-        "golden_golem",
-        "guard_remains"
-      ],
-      "back": [
-        "minecart_soul",
-        "mine_wailer"
-      ],
-      "floor": 2
+      "front": [{"cards": ["styx_zombie"], "equipment": "styx_rest_ring"}, {"cards": ["styx_ghoul"], "equipment": "styx_stele_blade"}, "styx_bloated"],
+      "back": ["styx_sarcophagus", "styx_musician", "styx_bone_collector"],
+      "spells": ["styx_river_power", "styx_requiem"],
+      "floor": 2,
+      "previous_formations": [{"hint": "冥河冷雾中浮现幽灵。", "front": ["golden_golem", "guard_remains"], "back": ["minecart_soul", "mine_wailer"]}]
     },
     {
       "path_id": "floor2_7_2",
       "kind": "battle",
-      "hint": "墓道深处的守军封住去路。",
+      "hint": "王陵入口结起厚冰。",
       "first_day": 15,
       "last_day": 15,
-      "front": [
-        "crystal_skin_sentry",
-        "crystal_skin_sentry",
-        "rusted_pickhand"
-      ],
-      "back": [
-        "mining_disaster_wraith",
-        "mine_lamp_wisp"
-      ],
-      "floor": 2
+      "front": [{"cards": ["styx_guard_soul"], "equipment": "styx_frozen_sword"}, "styx_funeral_soul", "styx_zombie"],
+      "back": ["styx_lich", "styx_skull", "styx_ice_elemental", "styx_mourning_soul"],
+      "spells": ["styx_spirit_arrow"],
+      "floor": 2,
+      "previous_formations": [{"hint": "墓道深处的守军封住去路。", "front": ["crystal_skin_sentry", "crystal_skin_sentry", "rusted_pickhand"], "back": ["mining_disaster_wraith", "mine_lamp_wisp"]}]
     },
     {
       "path_id": "floor2_8_0",
       "kind": "battle",
-      "hint": "墓门守卫在残破石阶前列阵。",
+      "hint": "王者之棺前，守墓亡魂点亮了烙印。",
       "first_day": 16,
       "last_day": 16,
-      "front": [
-        "crystal_skin_sentry",
-        "guard_remains",
-        "minecart_soul"
-      ],
-      "back": [
-        "mining_disaster_wraith",
-        "mine_wailer"
-      ],
-      "floor": 2
+      "front": ["styx_guard_soul", "styx_funeral_soul", "styx_zombie"],
+      "back": ["styx_noble_soul", "styx_royal_coffin", "styx_mourning_soul"],
+      "spells": ["styx_sacrifice", "styx_spirit_arrow"],
+      "floor": 2,
+      "previous_formations": [{"hint": "墓门守卫在残破石阶前列阵。", "front": ["crystal_skin_sentry", "guard_remains", "minecart_soul"], "back": ["mining_disaster_wraith", "mine_wailer"]}]
     },
     {
       "path_id": "floor2_8_1",
       "kind": "battle",
-      "hint": "冥河冷雾中浮现幽灵。",
+      "hint": "陪葬乐师奏响最后的祭曲。",
       "first_day": 16,
       "last_day": 16,
-      "front": [
-        "golden_golem",
-        "guard_remains"
-      ],
-      "back": [
-        "minecart_soul",
-        "mine_wailer"
-      ],
-      "floor": 2
+      "front": ["styx_ghoul", "styx_zombie", "styx_bloated"],
+      "back": ["styx_musician", "styx_royal_coffin", "styx_figurine", "styx_banshee"],
+      "spells": ["styx_sacrifice"],
+      "floor": 2,
+      "previous_formations": [{"hint": "冥河冷雾中浮现幽灵。", "front": ["golden_golem", "guard_remains"], "back": ["minecart_soul", "mine_wailer"]}]
     },
     {
       "path_id": "floor2_8_2",
       "kind": "battle",
-      "hint": "墓道深处的守军封住去路。",
+      "hint": "冥河水漫过祭坛，棺盖开始震动。",
       "first_day": 16,
       "last_day": 16,
-      "front": [
-        "crystal_skin_sentry",
-        "crystal_skin_sentry",
-        "rusted_pickhand"
-      ],
-      "back": [
-        "mining_disaster_wraith",
-        "mine_lamp_wisp"
-      ],
-      "floor": 2
+      "front": ["styx_funeral_soul", "styx_guard_soul", "styx_crawler"],
+      "back": ["styx_ferry_soul", "styx_royal_coffin", "styx_red_tear"],
+      "spells": ["styx_sacrifice"],
+      "floor": 2,
+      "previous_formations": [{"hint": "墓道深处的守军封住去路。", "front": ["crystal_skin_sentry", "crystal_skin_sentry", "rusted_pickhand"], "back": ["mining_disaster_wraith", "mine_lamp_wisp"]}]
     }
   ]
 }

@@ -260,7 +260,7 @@ func inspect_card(source: CardView, owned: OwnedCard, basic: bool = false) -> vo
 	tabs.size = Vector2(550, 42) # 给两个页签明确宽度，避免压缩成滚动箭头
 	tabs.add_theme_font_override("font", preload("res://scripts/ui/card_text_display_settings.gd").readable_font())
 	tabs.add_tab("卡牌详情")
-	if not basic: tabs.add_tab("积分构成")
+	if not basic: tabs.add_tab("声望构成")
 	tabs.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right.add_child(tabs)
 	var headers: Array = [title, subtitle, tabs]
@@ -342,11 +342,11 @@ func _reveal_detail_rows(rows: Array) -> void:
 func _score_text(owned: OwnedCard) -> String:
 	var score := preload("res://scripts/data/run_score_service.gd").card_score(owned)
 	var parts: Dictionary = score.parts
-	var text := "单卡基础积分：%d\n\n品级：%d\n卡面工艺：%d\n卡图工艺：%d\n纹章／伤势／贴纸：%d\n已揭晓／覆盖符文：%d\n单卡牌型：%d" % [int(score.total), int(parts.grade), int(parts.surface), int(parts.art), int(parts.stickers), int(parts.runes), int(parts.pattern)]
+	var text := "单卡基础声望：%d\n\n品级：%d\n卡面工艺：%d\n卡图工艺：%d\n纹章／伤势／贴纸：%d\n已揭晓／覆盖符文：%d\n单卡牌型：%d" % [int(score.total), int(parts.grade), int(parts.surface), int(parts.art), int(parts.stickers), int(parts.runes), int(parts.pattern)]
 	var summary: Dictionary = progress.run.get("summary", {})
 	if show_run_score and not summary.is_empty():
 		text += "\n\n本局倍率：%.1f\n参与整局倍率后的分值：%.1f" % [float(summary.multiplier_tenths) / 10.0, int(score.total) * float(summary.multiplier_tenths) / 10.0]
-	text += "\n\n最终积分在整局总基础分乘倍率后统一向下取整，单卡不单独取整或再次入账。"
+	text += "\n\n最终声望在整局总基础声望乘倍率后统一向下取整，单卡不单独取整或再次入账。"
 	return text
 
 

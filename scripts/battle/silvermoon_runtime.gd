@@ -99,7 +99,6 @@ func execute_trigger(state: BattleSquadState, key: StringName, _trigger: int, eq
 			var slots := state.get_active_rune_slots()
 			if not slots.is_empty():
 				state.set_runtime_rune_override(slots[0].card, slots[0].rune_index, CardData.ElementType.DARK)
-				state.refresh_cooldown_after_modifier_change()
 		&"twilight_knight": knight_rush(state)
 		&"il_ancient_speaker": balance_growth(state)
 		&"starlight_weaver":
@@ -327,7 +326,7 @@ func release_spell(spell: OwnedCard, side: int) -> bool:
 				if not state.alive or state.is_banished: continue
 				for slot: Dictionary in state.get_active_rune_slots():
 					if int(slot.get("element", -1)) != CardData.ElementType.LIGHT: continue
-					state.runtime_rune_overrides[state._rune_slot_key(slot.card, int(slot.rune_index))] = CardData.ElementType.DARK
+					state.set_runtime_rune_override(slot.card, int(slot.rune_index), CardData.ElementType.DARK)
 					spell_damage(spell, 1, random_target(1 - side), "日蚀")
 		&"moonfire":
 			var targets := eligible(1 - side)

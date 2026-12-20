@@ -10,6 +10,8 @@ var slot_index: int
 var _book: GridContainer
 var _scroll: ScrollContainer
 var _cells: Dictionary = {}
+var _cards: Dictionary[String, OwnedCard] = {}
+var _search_terms: Dictionary[String, String] = {}
 var _shown_ids: Array = []
 var _count: Label
 var _details: ScrollContainer
@@ -23,7 +25,7 @@ func _ready() -> void:
 	theme = Style.make_theme()
 	Style.add_background(self)
 	_label(self, "存档 %d · %s" % [slot_index + 1, {"summary": "局后总结", "selection": "本次收藏", "preview": "集合预览"}[progress.run.stage]], Vector2(60, 48), 32)
-	_label(self, "积分余额 %d" % progress.profile.points, Vector2(64, 100), 22).name = "PointsBalance"
+	_label(self, "声望余额 %d" % progress.profile.points, Vector2(64, 100), 22).name = "PointsBalance"
 	var menu := VBoxContainer.new()
 	menu.position = Vector2(60, 190) # 左栏操作起点
 	menu.add_theme_constant_override("separation", 14) # 左栏操作间距
@@ -51,24 +53,47 @@ func _ready() -> void:
 		_book.add_theme_constant_override("h_separation", 6) # 卡位横向间距
 		_book.add_theme_constant_override("v_separation", 12) # 卡位纵向间距
 		_scroll.add_child(_book)
-		_scroll.get_v_scroll_bar().value_changed.connect(func(_value: float):
-			var shell := get_tree().get_first_node_in_group(&"game_display_shell")
-			if shell != null and shell.get_collection_hover_surface().read_only: shell.get_collection_hover_surface().release_collection())
-		_draw_cards()
+		for id: String in _candidate_ids():
+			# 候选是本次结算的只读快照。筛选和检视共用这份数据，输入文字时不重新解码。
+			var owned := _decode(progress.run.candidates[id])
+			_cards[id] = owned
+			_search_terms[id] = (owned.card_data.display_name + " " + owned.get_effect_text_for_row(&"player_front") + " " + owned.get_effect_text_for_row(&"player_back")).to_lower()
+			# 先占足整张卡位，确保滚动条和点击坐标不会随载入进度移动。
+			var cell := Candidate.new()
+			cell.name = "Candidate_" + id
+			cell.custom_minimum_size = Candidate.CELL_SIZE
+			cell.mouse_filter = Control.MOUSE_FILTER_IGNORE # setup 后才接收卡牌点击
+			cell.chosen.connect(_choose_card.bind(id), CONNECT_DEFERRED)
+			cell.inspected.connect(_inspect.bind(id), CONNECT_DEFERRED)
+			_book.add_child(cell)
+			_cells[id] = cell
+		_label(_book, "", Vector2.ZERO, 22).name = "EmptyCandidates"
+		_scroll.get_v_scroll_bar().value_changed.connect(_scroll_candidates)
+		# 首屏立即可用。之后同一帧多次筛选只在网格排版时为最终结果创建卡面。
+		_book.sort_children.connect(_fill_candidate_rows)
+		_apply_filters()
+		_fill_candidate_rows()
 	Style.button(menu, "返回主菜单", "HubReturnButton", return_requested.emit)
 
 
 func _build_summary(menu: Control) -> void:
 	var summary: Dictionary = progress.run.get("summary", {})
 	_label(self, {"cleared": "迷宫通关", "failed": "本局失败", "abandoned": "主动放弃"}.get(summary.get("outcome", ""), "本局结束"), Vector2(420, 175), 30)
-	_label(self, "本局积分 +%d · 已自动入账" % int(summary.get("total", 0)), Vector2(420, 225), 28)
-	var text := "基础分 %d × 倍率 %.1f → %d\n已完成 %d 天 · Boss／半层通关 %d 次\n通关剩余保护 %d" % [int(summary.get("base", 0)), float(summary.get("multiplier_tenths", 10)) / 10.0, int(summary.get("total", 0)), int(summary.get("completed_days", 0)), int(summary.get("bosses", 0)), int(summary.get("protection", 0))]
+	_label(self, "本局声望 +%d · 已自动入账" % int(summary.get("total", 0)), Vector2(420, 225), 28)
+	var text := "基础声望 %d × 倍率 %.1f → %d\n已完成 %d 天 · Boss／半层通关 %d 次\n通关剩余保护 %d" % [int(summary.get("base", 0)), float(summary.get("multiplier_tenths", 10)) / 10.0, int(summary.get("total", 0)), int(summary.get("completed_days", 0)), int(summary.get("bosses", 0)), int(summary.get("protection", 0))]
 	if not summary.get("eligible", true): text += "\n前两天主动放弃不计分、不可选卡；已实际获得的发现已保存。"
 	_label(self, text, Vector2(420, 282), 20)
 	if progress.run.tasks.get("main", {}).get("id", "") not in ["", "tutorial"] and progress.run.tasks.main.completed:
 		Style.button(menu, "任务结尾剧情", "TaskConclusionButton", _show_task_conclusion)
-	Style.button(menu, "查看得分详情", "ScoreDetailsButton", func(): _details.visible = not _details.visible)
+	Style.button(menu, "查看得分详情", "ScoreDetailsButton", _toggle_score_details)
 	Style.button(menu, "本次收藏", "SummaryCollectionButton", collection_action_requested.emit.bind(&"show_selection"))
+
+
+func _toggle_score_details() -> void:
+	if is_instance_valid(_details):
+		_details.visible = not _details.visible
+		return
+	var summary: Dictionary = progress.run.get("summary", {})
 	_details = ScrollContainer.new()
 	_details.name = "ScoreDetails"
 	_details.position = Vector2(415, 385) # 明细滚动区起点
@@ -85,7 +110,34 @@ func _build_summary(menu: Control) -> void:
 	for card: Dictionary in summary.get("cards", []):
 		var parts: Dictionary = card.parts
 		var info := "%s%s · %d分\n品级%d / 卡面%d / 卡图%d\n贴纸%d / 符文%d / 牌型%d" % [card.name, "（耗尽）" if card.exhausted else "", int(card.total), int(parts.grade), int(parts.surface), int(parts.art), int(parts.stickers), int(parts.runes), int(parts.pattern)]
-		var picture := _score_tile(rows, info)
+		_score_tile(rows, info).set_meta("score_card", card)
+	for item: Dictionary in summary.get("toolbox", []):
+		var picture := _score_tile(rows, "工具箱 · %s\n基础声望 %d" % [item.name, int(item.total)])
+		var state: Dictionary = item.get("sticker", {})
+		var id := StringName(state.get("emblem_id", state.get("wound_id", item.name)))
+		var texture := RuneStickerStyle.get_texture_by_id(id)
+		if texture == null: texture = StatusIndicatorStyle.get_texture(CardSlotLayout.Kind.WOUND if state.has("wound_id") else CardSlotLayout.Kind.EMBLEM, id)
+		if texture == null: texture = StatusIndicatorStyle.get_texture(CardSlotLayout.Kind.WOUND, id)
+		_score_icon(picture, texture)
+	var gold_picture := _score_tile(rows, "剩余金币 · %d\n1:1计入基础声望" % int(summary.get("gold", 0)))
+	_score_icon(gold_picture, preload("res://assets/ui/board_revision_20261019/gold_icon.png"))
+	var event_score := int(summary.get("event_score", 0))
+	if event_score > 0: _score_tile(rows, "事件奖励 · %d\n计入基础声望" % event_score)
+	# 明细文字可能换行。等网格排好版再按真实位置载入图片，滚动时复用已有卡面。
+	rows.sort_children.connect(_fill_score_cards.bind(rows))
+	_details.get_v_scroll_bar().value_changed.connect(_fill_score_cards.bind(rows).unbind(1))
+
+
+func _fill_score_cards(rows: GridContainer) -> void:
+	var top := _details.scroll_vertical
+	for index: int in rows.get_child_count():
+		var tile := rows.get_child(index) as Control
+		if tile.position.y > top + _details.size.y: break
+		if tile.position.y + tile.size.y < top: continue
+		var picture := tile.get_node("ScoreRow/ScorePicture") as Control
+		if not picture.has_meta("score_card"): continue
+		var card: Dictionary = picture.get_meta("score_card")
+		picture.remove_meta("score_card")
 		var snapshot: Dictionary = card.get("snapshot", progress.run.candidates.get(card.instance_id, {}))
 		if not snapshot.is_empty():
 			var visual := _card_view(picture, snapshot, Vector2(1, 4), 1.0)
@@ -97,19 +149,6 @@ func _build_summary(menu: Control) -> void:
 			visual.set_card_data(definition)
 			picture.add_child(visual)
 			visual.position = Vector2(1, 4) # 旧总结缺实例快照时显示定义图，不补造外观与符文
-	for item: Dictionary in summary.get("toolbox", []):
-		var picture := _score_tile(rows, "工具箱 · %s\n基础积分 %d" % [item.name, int(item.total)])
-		var state: Dictionary = item.get("sticker", {})
-		var id := StringName(state.get("emblem_id", state.get("wound_id", item.name)))
-		var texture := RuneStickerStyle.get_texture_by_id(id)
-		if texture == null: texture = StatusIndicatorStyle.get_texture(CardSlotLayout.Kind.WOUND if state.has("wound_id") else CardSlotLayout.Kind.EMBLEM, id)
-		if texture == null: texture = StatusIndicatorStyle.get_texture(CardSlotLayout.Kind.WOUND, id)
-		_score_icon(picture, texture)
-	var gold_picture := _score_tile(rows, "剩余金币 · %d\n1:1计入基础积分" % int(summary.get("gold", 0)))
-	_score_icon(gold_picture, preload("res://assets/ui/board_revision_20261019/gold_icon.png"))
-	var event_score := int(summary.get("event_score", 0))
-	if event_score > 0: _score_tile(rows, "事件奖励 · %d\n计入基础积分" % event_score)
-	_details.hide()
 
 
 func _score_tile(parent: Control, text: String) -> Control:
@@ -121,6 +160,7 @@ func _score_tile(parent: Control, text: String) -> Control:
 	panel.add_theme_stylebox_override("panel", style)
 	parent.add_child(panel)
 	var row := HBoxContainer.new()
+	row.name = "ScoreRow"
 	row.add_theme_constant_override("separation", 10) # 图片与得分说明的间隔
 	panel.add_child(row)
 	var picture := Control.new()
@@ -154,18 +194,17 @@ func _candidate_ids() -> Array:
 
 
 func _visible_ids() -> Array:
-	return _candidate_ids().filter(func(id: String): return _matches_filters(_cells[id].view.get_owned_card()))
+	return _shown_ids.duplicate()
 
 
-func _matches_filters(owned: OwnedCard) -> bool:
+func _matches_filters(id: String, query: String) -> bool:
+	var owned := _cards[id]
 	var card := owned.card_data
 	if _rarity_filter.selected > 0 and int(card.rarity) != _rarity_filter.selected - 1: return false
 	if _action_filter.selected > 0:
 		var action: int = owned.resolved_action_type if owned.resolved_action_type >= 0 else int(card.action_type)
 		if card.card_type != CardData.CardType.MINION or action != _action_filter.selected - 1: return false
-	var query := _search.text.strip_edges().to_lower()
-	if query.is_empty(): return true
-	return (card.display_name + " " + owned.get_effect_text_for_row(&"player_front") + " " + owned.get_effect_text_for_row(&"player_back")).to_lower().contains(query)
+	return query.is_empty() or _search_terms[id].contains(query)
 
 
 func _build_candidate_filters() -> void:
@@ -205,8 +244,7 @@ func _filter_changed(_value: Variant = null) -> void:
 	close_inspection(false)
 	var shell := get_tree().get_first_node_in_group(&"game_display_shell")
 	if shell != null: shell.get_collection_hover_surface().release_collection()
-	_scroll.scroll_vertical = 0
-	_draw_cards()
+	_apply_filters()
 
 
 func _choice(id: String) -> Dictionary:
@@ -215,32 +253,58 @@ func _choice(id: String) -> Dictionary:
 	return {}
 
 
-func _draw_cards() -> void:
-	var ids := _candidate_ids()
-	if ids != _shown_ids or _book.get_child_count() == 0:
-		for child: Node in _book.get_children(): child.free()
-		_cells.clear()
-		_shown_ids = ids.duplicate()
-		for id: String in ids:
-			var cell := Candidate.new()
-			cell.name = "Candidate_" + id
-			_book.add_child(cell)
-			cell.setup(_decode(progress.run.candidates[id]))
-			cell.chosen.connect(_choose_card.bind(id), CONNECT_DEFERRED)
-			cell.inspected.connect(_inspect.bind(id), CONNECT_DEFERRED)
-			_cells[id] = cell
-	var visible_ids := _visible_ids()
-	_count.text = "已选%d/8 · 显示%d/%d" % [progress.run.selection.size(), visible_ids.size(), ids.size()]
+func _apply_filters() -> void:
+	var query := _search.text.strip_edges().to_lower()
+	var show_all := query.is_empty() and _rarity_filter.selected == 0 and _action_filter.selected == 0
+	# 先让滚动回调落在已加载的旧首屏，避免为排版前的临时结果抢先建卡。
+	_scroll.scroll_vertical = 0
+	_shown_ids.clear()
 	for id: String in _cells:
-		var card: Dictionary = progress.run.candidates[id]
-		_cells[id].visible = visible_ids.has(id)
-		_cells[id].sync_choice(_choice(id), progress.profile.collection.get(card.card_id, []).size())
-	var empty := _book.get_node_or_null("EmptyCandidates") as Label
-	if empty == null:
-		empty = _label(_book, "", Vector2.ZERO, 22)
-		empty.name = "EmptyCandidates"
-	empty.text = ("本次未选择卡牌" if progress.run.stage == "preview" else "没有可入藏的卡牌") if ids.is_empty() else "没有符合筛选的卡牌"
-	empty.visible = visible_ids.is_empty()
+		var matched := show_all or _matches_filters(id, query)
+		_cells[id].visible = matched
+		if matched: _shown_ids.append(id)
+	var empty := _book.get_node("EmptyCandidates") as Label
+	empty.text = ("本次未选择卡牌" if progress.run.stage == "preview" else "没有可入藏的卡牌") if _cells.is_empty() else "没有符合筛选的卡牌"
+	empty.visible = _shown_ids.is_empty()
+	_update_count()
+
+
+func _scroll_candidates(_value: float) -> void:
+	var shell := get_tree().get_first_node_in_group(&"game_display_shell")
+	if shell != null:
+		var hover: Control = shell.get_collection_hover_surface()
+		if hover.read_only: hover.release_collection()
+	_fill_candidate_rows()
+
+
+func _fill_candidate_rows() -> void:
+	if is_queued_for_deletion(): return
+	# 每行等高。前后各多准备一行，快速拖动滚动条时直接补齐目标区域。
+	var step := Candidate.CELL_SIZE.y + _book.get_theme_constant("v_separation")
+	var first := maxi(0, floori(_scroll.scroll_vertical / step) - 1) * _book.columns
+	var end := (ceili((_scroll.scroll_vertical + _scroll.size.y) / step) + 1) * _book.columns
+	for index: int in range(first, mini(end, _shown_ids.size())):
+		var id: String = _shown_ids[index]
+		var cell: Control = _cells[id]
+		if is_instance_valid(cell.view): continue
+		cell.setup(_cards[id])
+		_sync_choice(id)
+
+
+func _sync_choice(id: String) -> void:
+	var kind: String = progress.run.candidates[id].card_id
+	_cells[id].sync_choice(_choice(id), progress.profile.collection.get(kind, []).size())
+
+
+func _update_count() -> void:
+	_count.text = "已选%d/8 · 显示%d/%d" % [progress.run.selection.size(), _shown_ids.size(), _cells.size()]
+
+
+func _draw_cards() -> void:
+	_update_count()
+	for id: String in _cells:
+		var cell: Control = _cells[id]
+		if is_instance_valid(cell.view) and (cell.selected or not _choice(id).is_empty()): _sync_choice(id)
 
 
 func _choose_card(id: String) -> void:
@@ -293,7 +357,7 @@ func _compare(id: String) -> void:
 		var view := _card_view(body, encoded, at, COMPARE_SCALE)
 		view.name = "ComparisonCard%d" % index
 		preload("res://scripts/ui/collection_card_hover.gd").bind_read_only(view)
-		var owned := _decode(encoded)
+		var owned := view.get_owned_card()
 		var history := ScrollContainer.new()
 		history.position = at + Vector2(-5, 290) # 卡下方直接显示效果和实例历史，替代翻面按钮
 		history.size = Vector2(245, 170) # 长效果、战绩可独立滚动
@@ -384,7 +448,7 @@ func _remove_choice(id: String) -> void:
 
 
 func _inspect(id: String) -> void:
-	inspect_card(_cells[id].view, _decode(progress.run.candidates[id]))
+	inspect_card(_cells[id].view, _cards[id])
 
 
 func _show_task_conclusion() -> void:

@@ -160,6 +160,13 @@ func _run() -> void:
 	check(backdrop.modulate.a == 1.0 and not shell.display_mode_option.get_parent().visible, "暗幕覆盖桌面，外层显示控件关闭")
 	await click(canvas * menu_button("玩法教学").get_global_rect().get_center())
 	check(page.encloses(main._escape_pause_menu._info.get_global_rect()) and not main._escape_pause_menu.selected_teaching_key.is_empty(), "玩法教学目录与正文都在收藏书页内")
+	var teaching: Control = main._escape_pause_menu._info
+	teaching.find_child("Teaching_rune_pattern_pair", true, false).pressed.emit()
+	var table := teaching.find_child("TeachingElementTable", true, false) as Control
+	var grid := table.get_child(2) as GridContainer
+	var marked: StyleBox = grid.get_child(1).get_theme_stylebox("panel")
+	teaching.find_child("Teaching_rune_pattern_three_of_a_kind", true, false).pressed.emit()
+	check(table.get_child(2) == grid and grid.get_child_count() == 36 and grid.get_child(1).get_theme_stylebox("panel") != marked and grid.get_child(2).get_theme_stylebox("panel") == marked, "切换双鸣和三相仅更新元素表标亮列，复用36格及纸面样式")
 	await key(KEY_ESCAPE)
 	await click(canvas * menu_button("设置").get_global_rect().get_center())
 	check(page.encloses(main._escape_pause_menu._settings._settings_body.get_global_rect()), "设置子页保留在收藏书页内")
@@ -196,7 +203,7 @@ func _run() -> void:
 	await finish_book_motion()
 	main.set_world_view(main.WorldView.BATTLEFIELDS, false)
 	await verify_inspection_teaching(owned)
-	for text: String in ["攻击特效调试器", "卡面调整器", "战斗实验室"]:
+	for text: String in ["攻击特效调试器", "卡面调整器", "战斗实验室", "指示物展厅"]:
 		await key(KEY_ESCAPE)
 		check(paused and main._escape_pause_menu.is_transitioning() and not main._escape_pause_menu.is_menu_open() and main.world_content.position.y > -main.COLLECTION_VIEW_ORIGIN.y, "上半按Esc先暂停并开始移动，首页等待镜头落定")
 		await key(KEY_ESCAPE)

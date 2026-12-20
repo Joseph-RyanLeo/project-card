@@ -8,7 +8,6 @@ const SPARK_COUNT: int = 28 # 落位后沿周边散开的细小亮点数量
 const PUFF_SPACING: float = 105.0 # 沿途椭圆的采样间距，重叠处合并为同一个外轮廓
 const MAX_PUFFS: int = 12 # 与着色器烟团数组容量一致
 const SMOKE_SHADER = preload("res://shaders/event_landing_dust.gdshader")
-static var _shader_warmed := false
 var directional_spread := Vector2.ZERO # 从着地点到烟尘前沿的位移，包含整段滑行及停止点外的余量
 var slide_seconds: float = 0.0 # 由入场动画传入实际滑行时长，最后一团烟尘停稳后才开始消散
 var slide_power: float = 2.0 # 与卡包共用的减速指数，烟团按卡包到达对应路段的时刻出现
@@ -20,19 +19,6 @@ var _puff_offsets := PackedVector2Array()
 var _puff_births := PackedFloat32Array()
 var _puff_ages := PackedFloat32Array()
 var _visible_puffs := PackedVector4Array()
-
-static func warm_shader(canvas: Control) -> void:
-	if _shader_warmed or DisplayServer.get_name() == "headless": return
-	_shader_warmed = true
-	# 真正绘制一个透明的小色块，让兼容渲染器在首屏编译同一份材质程序。
-	var probe := ColorRect.new()
-	probe.size = Vector2(2, 2) # 预热只覆盖首屏两个像素宽高
-	probe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var material := ShaderMaterial.new()
-	material.shader = SMOKE_SHADER
-	probe.material = material
-	canvas.add_child(probe)
-	RenderingServer.frame_post_draw.connect(probe.queue_free, CONNECT_ONE_SHOT)
 
 func _ready() -> void:
 	name = "EventLandingDust"

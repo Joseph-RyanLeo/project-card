@@ -7,6 +7,7 @@ extends RefCounted
 const BATTLE_ENERGY_BEAM_SHADER: Shader = preload("res://shaders/battle_energy_beam.gdshader")
 
 const SampleVisual = preload("res://scripts/battle/battle_element_sample_visual.gd")
+const PixelVisual = preload("res://scripts/battle/pixel_action_visual.gd")
 
 const BattleProjectileTiming = preload("res://scripts/battle/battle_projectile_timing.gd")
 const TravelSpeedVariant = BattleProjectileTiming.TravelSpeedVariant
@@ -38,15 +39,18 @@ static func play(
 		control_points = control_points.duplicate()
 		control_points[-1] = water_contact_point(control_points[0], control_points[-1], target_bounds, float(profile["water_contact_offset"]))
 	var sample := is_sample_style(mask_kind)
-	var path_points := PackedVector2Array([control_points[0], control_points[-1]]) if sample or mask_kind == &"water_flow" else sample_curve(control_points, profile)
+	var pixel := mask_kind == &"pixel_action"
+	var path_points := PackedVector2Array([control_points[0], control_points[-1]]) if (sample and not pixel) or mask_kind == &"water_flow" else sample_curve(control_points, profile)
 	if not sample and polyline_length(path_points) < 1.0:
 		return null
-	var effect_root: Node2D = SampleVisual.new() if sample else Node2D.new()
+	var effect_root: Node2D = PixelVisual.new() if pixel else SampleVisual.new() if sample else Node2D.new()
 	effect_root.name = "ElementEnergyBeam"
 	effect_root.process_mode = Node.PROCESS_MODE_PAUSABLE
 	parent.add_child(effect_root)
 	var material: ShaderMaterial
-	if sample:
+	if pixel:
+		(effect_root as PixelVisual).configure(path_points, profile, head_color, tail_color)
+	elif sample:
 		(effect_root as SampleVisual).configure(mask_kind, control_points, profile, sequence_index, card_height, revised_sample)
 	else:
 		material = _add_beam_mesh(effect_root, path_points, profile, head_color, tail_color)
@@ -57,6 +61,8 @@ static func play(
 	)
 	var duration := float(profile["duration"])
 	var impact_delay := logical_impact_delay
+	if pixel and impact_delay < 0.0:
+		impact_delay = BattleProjectileTiming.calculate_impact_delay(profile, resolved_speed_variant)
 	var uses_wood_frames := mask_kind == &"wood_thorns"
 	if uses_wood_frames:
 		if impact_delay < 0.0:
@@ -68,7 +74,6 @@ static func play(
 			impact_delay = BattleProjectileTiming.calculate_impact_delay(profile, resolved_speed_variant)
 		# 飞行沿用逻辑命中时刻；水花按原帧时长完整展开、消散，不压缩进原尾迹寿命。
 		duration = maxf(duration, impact_delay + (SampleVisual.WATER_FRAME_COUNT - float(profile["water_impact_frame"])) * SampleVisual.WATER_FRAME_SECONDS / float(profile["water_playback_speed"]))
-	effect_root.set_meta("visual_duration", duration)
 	effect_root.set_meta("logical_impact_delay", impact_delay)
 	var terminal_progress := (
 		1.0
@@ -93,6 +98,10 @@ static func play(
 			# 实际曲线会因卡位距离和首尾延伸改变目标点比例；
 			# 调整播放终点，使可见弹头仍在控制器确定的逻辑时刻抵达。
 			terminal_progress = impact_progress / remapped_at_impact
+	# 只延长命中动画的显示寿命，弹头沿用发射时的原始时间曲线。
+	if pixel:
+		duration = maxf(duration, impact_delay + PixelVisual.IMPACT_SECONDS)
+	effect_root.set_meta("visual_duration", duration)
 	effect_root.set_meta("travel_speed_variant", resolved_speed_variant)
 	effect_root.set_meta("impact_emitted", false)
 	var tween := effect_root.create_tween()
@@ -122,7 +131,7 @@ static func play(
 
 
 static func is_sample_style(mask_kind: StringName) -> bool:
-	return mask_kind in [&"wood_thorns", &"dark_slash", &"water_shockwave"]
+	return mask_kind in [&"wood_thorns", &"dark_slash", &"water_shockwave", &"pixel_action"]
 
 
 static func water_contact_point(from: Vector2, center: Vector2, bounds: Rect2, offset: float = 0.0) -> Vector2:
@@ -207,11 +216,15 @@ static func _apply_travel_progress(
 	if not is_instance_valid(effect_root):
 		return
 	var elapsed := time_progress * effect_duration
+	if effect_root is PixelVisual:
+		time_progress = elapsed / effect_root.flight_duration
 	var visual_progress := (
 		0.0 if uses_wood_frames
 		else remap_travel_progress(time_progress, speed_variant, variation_strength) * terminal_progress
 	)
-	if effect_root is SampleVisual:
+	if effect_root is PixelVisual:
+		effect_root.update_visual(visual_progress, elapsed, impact_delay)
+	elif effect_root is SampleVisual:
 		(effect_root as SampleVisual).update_visual(visual_progress, terminal_progress, elapsed, impact_delay)
 	elif is_instance_valid(material):
 		material.set_shader_parameter("travel_progress", visual_progress)
@@ -230,7 +243,7 @@ static func _apply_travel_progress(
 			material.set_shader_parameter("wave_stretch", stretch)
 			var dissolve := smoothstep(impact_progress, maxf(terminal_progress, impact_progress + 0.001), visual_progress)
 			material.set_shader_parameter("wave_opacity", clampf(time_progress / 0.08, 0.0, 1.0) * (1.0 - dissolve))
-	var hit := elapsed >= impact_delay if uses_wood_frames else visual_progress + 0.0001 >= impact_progress
+	var hit := elapsed >= impact_delay if uses_wood_frames or effect_root is PixelVisual else visual_progress + 0.0001 >= impact_progress
 	if hit:
 		_emit_impact_once(effect_root, impact_callback)
 
@@ -277,8 +290,8 @@ static func sample_curve(
 	if direct_delta.length() < 1.0:
 		return PackedVector2Array([start, finish])
 	var direction := direct_delta.normalized()
-	# 灵魂光带的尾迹被终点吸收，路径必须精确结束在目标中心。
-	var end_padding := 0.0 if profile["mask_kind"] == &"soul_ribbon" else float(profile["end_padding"])
+	# 光带及像素行动必须精确结束在目标中心。
+	var end_padding := 0.0 if profile["mask_kind"] in [&"soul_ribbon", &"pixel_action"] else float(profile["end_padding"])
 	start -= direction * end_padding
 	finish += direction * end_padding
 	var control := (start + finish) * 0.5

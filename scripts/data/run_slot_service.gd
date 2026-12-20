@@ -64,7 +64,7 @@ func preview_slot(index: int) -> Dictionary:
 	var cartridges: Dictionary = progress.cartridge_loadout() if checkpoint.has("profile_progress") else {"hero": ProfileProgress.INITIAL_HERO}
 	if stage != "active":
 		var label: String = {"summary": "局后总结", "selection": "待完成选卡", "preview": "待确认收藏", "hub": "局外休整"}.get(stage, "未知阶段")
-		return {"stage": stage, "cartridges": cartridges, "description": "%s · 积分 %d" % [label, int(progress.profile.points)]}
+		return {"stage": stage, "cartridges": cartridges, "description": "%s · 声望 %d" % [label, int(progress.profile.points)]}
 	var maze: Variant = checkpoint.get("short_maze", {})
 	var run: Variant = maze.get("run", {}) if maze is Dictionary else {}
 	var day := int(run.get("day", 1)) if run is Dictionary and not run.is_empty() else 0
@@ -73,13 +73,17 @@ func preview_slot(index: int) -> Dictionary:
 	var local_offset := int(Time.get_time_zone_from_system().get("bias", 0)) * 60
 	var read_path := path if FileAccess.file_exists(path) else path + ".bak"
 	var saved_at := Time.get_datetime_string_from_unix_time(FileAccess.get_modified_time(read_path) + local_offset).replace("T", " ")
-	var chapter := "第 %d 天" % day if day > 0 else "已保存的游戏"
+	var first_pack: Variant = run.get("first_floor_pack", ShortMazeRunState.MINE) if run is Dictionary else ShortMazeRunState.MINE
+	if first_pack not in [ShortMazeRunState.MINE, ShortMazeRunState.FOREST]: return invalid
+	var pack := ShortMazeRunState.pack_for_day(day, first_pack)
+	var chapter := "%s · 第 %d 天" % [CardPackRegistry.get_display_name(pack), day] if day > 0 else "已保存的游戏"
 	return {
 		"stage": stage,
 		"cartridges": cartridges,
 		"day": day,
+		"pack": pack,
 		"tutorial": TaskCatalog.selected(progress, "main") == "tutorial",
-		"description": "本局 · %s · 积分 %d\n金币 %d · 保存 %s" % [chapter, int(progress.profile.points), gold, saved_at],
+		"description": "本局 · %s · 声望 %d\n金币 %d · 保存 %s" % [chapter, int(progress.profile.points), gold, saved_at],
 	}
 
 

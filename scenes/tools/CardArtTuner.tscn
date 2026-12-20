@@ -505,7 +505,7 @@ unique_name_in_owner = true
 layout_mode = 0
 offset_left = 660.0
 offset_top = 432.0
-offset_right = 810.0
+offset_right = 778.0
 offset_bottom = 452.0
 theme_override_font_sizes/font_size = 16
 text = "基础攻击力"
@@ -513,9 +513,9 @@ text = "基础攻击力"
 [node name="HealthTitle" type="Label" parent="CenterContainer/Workspace/CardFieldPage"]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 845.0
+offset_left = 794.0
 offset_top = 432.0
-offset_right = 995.0
+offset_right = 912.0
 offset_bottom = 452.0
 theme_override_font_sizes/font_size = 16
 text = "生命值"
@@ -523,19 +523,29 @@ text = "生命值"
 [node name="ArmorTitle" type="Label" parent="CenterContainer/Workspace/CardFieldPage"]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 1030.0
+offset_left = 928.0
+offset_top = 432.0
+offset_right = 1046.0
+offset_bottom = 452.0
+theme_override_font_sizes/font_size = 16
+text = "护甲"
+
+[node name="CooldownTitle" type="Label" parent="CenterContainer/Workspace/CardFieldPage"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 1062.0
 offset_top = 432.0
 offset_right = 1180.0
 offset_bottom = 452.0
 theme_override_font_sizes/font_size = 16
-text = "护甲"
+text = "冷却（秒）"
 
 [node name="ValueSpinBox" type="SpinBox" parent="CenterContainer/Workspace/CardFieldPage"]
 unique_name_in_owner = true
 layout_mode = 0
 offset_left = 660.0
 offset_top = 454.0
-offset_right = 810.0
+offset_right = 778.0
 offset_bottom = 482.0
 theme_override_font_sizes/font_size = 16
 max_value = 99.0
@@ -543,9 +553,9 @@ max_value = 99.0
 [node name="HealthSpinBox" type="SpinBox" parent="CenterContainer/Workspace/CardFieldPage"]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 845.0
+offset_left = 794.0
 offset_top = 454.0
-offset_right = 995.0
+offset_right = 912.0
 offset_bottom = 482.0
 theme_override_font_sizes/font_size = 16
 max_value = 999.0
@@ -553,12 +563,22 @@ max_value = 999.0
 [node name="ArmorSpinBox" type="SpinBox" parent="CenterContainer/Workspace/CardFieldPage"]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 1030.0
+offset_left = 928.0
+offset_top = 454.0
+offset_right = 1046.0
+offset_bottom = 482.0
+theme_override_font_sizes/font_size = 16
+max_value = 999.0
+
+[node name="CooldownSpinBox" type="SpinBox" parent="CenterContainer/Workspace/CardFieldPage"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 1062.0
 offset_top = 454.0
 offset_right = 1180.0
 offset_bottom = 482.0
 theme_override_font_sizes/font_size = 16
-max_value = 999.0
+step = 0.1
 
 
 [node name="TextureToolsHint" type="Label" parent="CenterContainer/Workspace"]

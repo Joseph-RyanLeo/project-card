@@ -1,7 +1,6 @@
 extends Control
 
 ## 未发现卡只创建允许的暗示节点，隐藏信息不会进入文字、提示或可检视卡面。
-const CARD = preload("res://scenes/ui/CardView.tscn")
 const SIZE := Vector2(99, 136) # 未发现卡与真实卡保持原生相同尺寸
 const HINT_ALPHA := 0.42 # 暗示整体压暗程度
 const ACTION_SECONDS := 1.6 # 每个行动图标完整显示的时间
@@ -48,9 +47,8 @@ func setup(card: CardData) -> void:
 	frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(frame)
-	# 借用现有纹理查询，不把隐藏定义绑定到CardView，也不创建拥有实例。
-	var helper := CARD.instantiate() as CardView
-	var identity := helper._get_identity_texture(card)
+	# 只查公开图标，翻页不为每张暗卡创建整棵 CardView。
+	var identity := CardView._get_identity_texture(card)
 	if identity != null:
 		var icon := TextureRect.new()
 		icon.name = "HintIdentity"
@@ -65,4 +63,3 @@ func setup(card: CardData) -> void:
 		action.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(action)
 		cycle_action_icon(action, card)
-	helper.free()

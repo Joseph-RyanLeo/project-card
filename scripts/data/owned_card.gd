@@ -25,9 +25,12 @@ const STAT_BASE_VALUE: StringName = &"base_value"
 const STAT_MAX_HEALTH: StringName = &"max_health"
 const STAT_BONUS_VALUE: StringName = &"bonus_value" # 本局永久的普通数值加成，计入绿字差额
 const STAT_BONUS_MAX_HEALTH: StringName = &"bonus_max_health" # 永久保留的最大生命加成，属于差额
+const STAT_BONUS_ARMOR: StringName = &"bonus_armor"
+const STAT_BONUS_ZEAL: StringName = &"bonus_zeal"
 const STAT_BASE_ARMOR: StringName = &"base_armor"
+const RareRuneStyle = preload("res://scripts/ui/rare_rune_style.gd")
 const RuneRevealCoverStyleScript = preload("res://scripts/ui/rune_reveal_cover_style.gd")
-const RUNE_SCRAPE_SIZE: int = RuneRevealCoverStyleScript.SIZE
+const RUNE_SCRAPE_SIZE: int = RuneRevealCoverStyleScript.MASK_SIZE
 const RUNE_SCRAPE_PIXEL_COUNT: int = RUNE_SCRAPE_SIZE * RUNE_SCRAPE_SIZE
 const RUNE_SCRAPE_BYTE_COUNT: int = (RUNE_SCRAPE_PIXEL_COUNT + 7) / 8
 const EmblemLibraryDataScript = preload("res://scripts/data/emblem_library_data.gd")
@@ -69,7 +72,8 @@ func assign_distinct_battlefield_card() -> void:
 @export var emblem_slots: Array[Dictionary] = [] # 每项对应一个纹章槽；空字典表示空槽
 @export var slot_layout: Array[int] = [] # 获得时抽定并随实例保存的8个边缘槽位类别
 @export var rune_revealed: Array[bool] = [] # 与定义中的符文槽一一对应，内容本身仍由卡牌实例持有
-@export var rune_scrape_masks: Array[String] = [] # 每槽23×23圆形覆盖图的擦除位图，以位打包并Base64编码保存
+@export var rune_scrape_masks: Array[String] = [] # 每槽92×92检视精度的擦除位图，以位打包并Base64编码保存
+@export var rare_runes: Array[Dictionary] = [] # 按槽记录稀有图案与等级，空项使用普通元素图标
 @export var rune_stickers: Array[Dictionary] = [] # 后贴符文独立保存，刮下不会修改底层符文或揭晓状态
 @export var progress_by_source: Dictionary = {} # 种子等成长对象的实例进度；来源ID→数值
 @export var wound_battle_counters: Dictionary = {} # 持久伤势实例跨战计数，如骨折每场参战次数
@@ -97,6 +101,7 @@ func initialize(
 	acquisition_order = order
 	resolved_action_type = -1
 	resolved_runes.clear()
+	rare_runes.clear()
 	spell_durability = -1
 	equipment_durability = definition.equipment_durability if definition != null else 0
 	if definition != null and definition.card_type == CardData.CardType.SPELL:
@@ -223,7 +228,7 @@ func is_temporary_equipment() -> bool:
 
 
 func apply_permanent_growth(stat: StringName, amount: float) -> bool:
-	if stat not in [STAT_BASE_VALUE, STAT_MAX_HEALTH, STAT_BASE_ARMOR, STAT_BONUS_VALUE, STAT_BONUS_MAX_HEALTH] or is_zero_approx(amount) or not is_finite(amount):
+	if stat not in [STAT_BASE_VALUE, STAT_MAX_HEALTH, STAT_BASE_ARMOR, STAT_BONUS_VALUE, STAT_BONUS_MAX_HEALTH, STAT_BONUS_ARMOR, STAT_BONUS_ZEAL] or is_zero_approx(amount) or not is_finite(amount):
 		return false
 	permanent_growth[stat] = float(permanent_growth.get(stat, 0.0)) + amount
 	return true
@@ -264,6 +269,7 @@ func get_effective_base_value_for_status_slots(
 	return clampi(
 		roundi(
 			get_base_stat_with_permanent_growth(STAT_BASE_VALUE)
+			+ get_permanent_growth(STAT_BONUS_VALUE)
 			+ get_emblem_static_modifier(&"base_value", active_emblem_slot_indices)
 			+ get_wound_static_modifier(&"base_value", active_wound_slot_indices)
 		),
@@ -321,6 +327,7 @@ func get_effective_base_armor_for_status_slots(
 	return clampi(
 		roundi(
 			get_base_stat_with_permanent_growth(STAT_BASE_ARMOR)
+			+ get_permanent_growth(STAT_BONUS_ARMOR)
 			+ get_emblem_static_modifier(&"base_armor", active_emblem_slot_indices)
 			+ get_wound_static_modifier(&"base_armor", active_wound_slot_indices)
 		),
@@ -372,7 +379,13 @@ func get_base_stat_with_permanent_growth(stat: StringName) -> float:
 			definition_value = float(card_data.armor)
 		_:
 			return 0.0
-	return definition_value + get_permanent_growth(stat)
+	var value := definition_value + get_permanent_growth(stat)
+	for i: int in rare_runes.size():
+		if active_rare_name(i) == "邪异":
+			for step: int in int(rare_runes[i].get("halves", 1)):
+				value = ceilf(value / 2.0)
+				if value <= 1: break
+	return value
 
 
 func get_emblem_zeal_for_slots(active_slot_indices: Array[int]) -> int:
@@ -471,6 +484,7 @@ func capture_state() -> Dictionary:
 		"art_finish": int(art_finish),
 		"resolved_action_type": resolved_action_type,
 		"resolved_runes": resolved_runes.duplicate(),
+		"rare_runes": rare_runes.duplicate(true),
 		"equipment_durability": equipment_durability,
 		"spell_durability": spell_durability,
 		"permanent_growth": permanent_growth.duplicate(true),
@@ -498,6 +512,8 @@ func restore_state(snapshot: Dictionary) -> bool:
 	var prevalidated_shape: Array[Vector2i] = []
 	var prevalidated_runes: Array[int] = []
 	if snapshot_card_data == null or not resolved_runes_value is Array or resolved_runes_value.size() != snapshot_card_data.runes.size():
+		return false
+	if not valid_rare_runes(snapshot.get("rare_runes", []), snapshot_card_data.runes.size()):
 		return false
 	if resolved_action_type < -1 or resolved_action_type >= CardData.ActionType.size():
 		return false
@@ -539,6 +555,12 @@ func restore_state(snapshot: Dictionary) -> bool:
 	acquisition_order = int(snapshot.get("acquisition_order", -1))
 	set_acquired_action_type(resolved_action_type)
 	resolved_runes.assign(prevalidated_runes)
+	rare_runes.assign((snapshot.get("rare_runes", []) as Array).duplicate(true))
+	for entry in rare_runes:
+		if not entry.is_empty():
+			entry.level = int(entry.level)
+			if entry.has("mission"): entry.mission = int(entry.mission)
+			if entry.has("halves"): entry.halves = int(entry.halves)
 	equipment_durability = int(snapshot.get("equipment_durability", card_data.equipment_durability))
 	spell_durability = int(snapshot.get("spell_durability", -1))
 	permanent_growth = (snapshot.get("permanent_growth", {}) as Dictionary).duplicate(true)
@@ -562,19 +584,94 @@ func restore_state(snapshot: Dictionary) -> bool:
 	return true
 
 
+static func valid_rare_runes(slots: Variant, count: int) -> bool:
+	if not slots is Array or slots.size() > count:
+		return false
+	for entry: Variant in slots:
+		if not entry is Dictionary:
+			return false
+		if entry.is_empty():
+			continue
+		# JSON 读回的等级是浮点数，先逐值比较，避免截断错误的小数等级。
+		if entry.has("mission") or entry.has("halves"):
+			var value: Variant = entry.get("mission", entry.get("halves"))
+			if not (value is int or value is float) or value != int(value) or value < 0: return false
+			if entry.has("mission") and (entry.get("name") != "密令" or value >= RUNE_GOALS.size()): return false
+			if entry.has("halves") and entry.get("name") != "邪异": return false
+		var level: Variant = entry.get("level")
+		if entry.get("name") not in RareRuneStyle.NAMES or (level != 2 and level != 3):
+			return false
+	return true
+
+
+const RARE_II := ["宝剑", "法杖", "王冠", "星币", "圣杯", "披风", "十字", "手铳", "锻台", "密令"]
+const RARE_III := ["怀表", "巫帽", "骷髅", "邪异", "盾牌", "宝石"]
+const MissionPattern = RunePatternResult.PatternType
+const RUNE_GOALS := [MissionPattern.THREE_OF_A_KIND, MissionPattern.TWO_PAIR, MissionPattern.SAME_ELEMENT_TWO_PAIR, MissionPattern.FOUR_OF_A_KIND, MissionPattern.FIVE_OF_A_KIND, MissionPattern.STRAIGHT]
+const RUNE_GOLD := [10, 10, 10, 20, 50, 40] # 六种密令完成奖励
+const RUNE_WEIGHTS := [25, 25, 25, 15, 5, 5] # 六种密令的相对权重
+
+
+func roll_rare_runes(source: RandomNumberGenerator, enemy := false) -> void:
+	if card_data.card_type != CardData.CardType.MINION: return
+	# 分流以免改变同一种子后续抽卡、遭遇和外观。
+	var rng := RandomNumberGenerator.new()
+	if source != null: rng.seed = source.state ^ hash("rare:%s:%d" % [card_data.id, acquisition_order])
+	else: rng.randomize()
+	rare_runes.clear()
+	for i: int in resolved_runes.size():
+		var roll := rng.randi_range(1, 100)
+		if roll <= (95 if enemy else 94): continue
+		var tier := 3 if not enemy and roll == 100 else 2
+		var pool := RARE_III if tier == 3 else RARE_II
+		var entry := {"name": pool[rng.randi_range(0, pool.size() - 1)], "level": tier}
+		if entry.name == "密令":
+			entry.mission = rng.rand_weighted(PackedFloat32Array(RUNE_WEIGHTS))
+		while rare_runes.size() < i: rare_runes.append({})
+		rare_runes.append(entry)
+
+
+func active_rare_name(index: int) -> String:
+	if index < 0 or index >= rare_runes.size() or index >= rune_revealed.size() or not rune_revealed[index] or not rune_stickers[index].is_empty(): return ""
+	return rare_runes[index].get("name", "")
+
+
+func reveal_rune(index: int, covered: Array = []) -> int:
+	if rune_revealed[index]: return 0
+	rune_revealed[index] = true
+	rune_scrape_masks[index] = ""
+	if not rune_stickers[index].is_empty(): return 0
+	var symbol := active_rare_name(index)
+	if symbol == "邪异":
+		rare_runes[index].halves = int(rare_runes[index].get("halves", 0)) + 1
+	if index in covered: return 0
+	var gold := SquadData.from_owned_card(self).get_effective_action_base_value() if symbol == "宝石" else 0
+	for i: int in resolved_runes.size():
+		if i in covered or not rune_revealed[i] or not rune_stickers[i].is_empty() or resolved_runes[i] != resolved_runes[index]: continue
+		if symbol == "星币": gold += 3
+		if i != index and active_rare_name(i) == "星币": gold += 3
+	return gold
+
+
+func revealed_rune_level(index: int) -> int:
+	# 出售和局后计分只看已揭晓的底层等级，贴纸和临时改色不改变价值。
+	if not rune_revealed[index]: return 0
+	return int(rare_runes[index].get("level", 1)) if index < rare_runes.size() else 1
+
+
 func get_effective_rune(index: int) -> CardData.ElementType:
 	if index < rune_stickers.size() and not rune_stickers[index].is_empty():
 		return int(rune_stickers[index].get("element", resolved_runes[index])) as CardData.ElementType
 	return resolved_runes[index] as CardData.ElementType if index < resolved_runes.size() else card_data.runes[index]
 
 
-func record_rune_scrape_pixels(index: int, pixels: Array[Vector2i]) -> int:
+func record_rune_scrape_pixels(index: int, pixels: Array[Vector2i], new_pixels: Array[Vector2i] = []) -> int:
+	new_pixels.clear()
 	if card_data == null or index < 0 or index >= card_data.runes.size() or index >= rune_scrape_masks.size():
 		return 0
 	var mask_bytes := _decode_rune_scrape_mask(rune_scrape_masks[index])
-	var added := 0
 	for pixel: Vector2i in pixels:
-		if not is_rune_cover_pixel(pixel):
+		if not RuneRevealCoverStyleScript.is_mask_pixel(pixel):
 			continue
 		var pixel_index := pixel.y * RUNE_SCRAPE_SIZE + pixel.x
 		var byte_index := pixel_index >> 3
@@ -582,20 +679,21 @@ func record_rune_scrape_pixels(index: int, pixels: Array[Vector2i]) -> int:
 		if int(mask_bytes[byte_index]) & bit_mask != 0:
 			continue
 		mask_bytes[byte_index] = int(mask_bytes[byte_index]) | bit_mask
-		added += 1
-	if added > 0:
+		new_pixels.append(pixel)
+	if not new_pixels.is_empty():
 		rune_scrape_masks[index] = Marshalls.raw_to_base64(mask_bytes)
-	return added
+	return new_pixels.size()
 
 
 func get_rune_scrape_mask_bytes(index: int) -> PackedByteArray:
-	if index < 0 or index >= rune_scrape_masks.size():
+	# 未动刀的槽直接使用共享空遮罩，首次写入才分配完整位图。
+	if index < 0 or index >= rune_scrape_masks.size() or rune_scrape_masks[index].is_empty():
 		return PackedByteArray()
 	return _decode_rune_scrape_mask(rune_scrape_masks[index])
 
 
 func has_rune_scraped_pixel(index: int, pixel: Vector2i) -> bool:
-	if index < 0 or index >= rune_scrape_masks.size() or not is_rune_cover_pixel(pixel):
+	if index < 0 or index >= rune_scrape_masks.size() or not RuneRevealCoverStyleScript.is_mask_pixel(pixel):
 		return false
 	return _mask_byte_has_pixel(get_rune_scrape_mask_bytes(index), pixel)
 
@@ -604,12 +702,13 @@ func get_rune_scraped_pixel_count(index: int) -> int:
 	var bytes := get_rune_scrape_mask_bytes(index)
 	if bytes.size() != RUNE_SCRAPE_BYTE_COUNT:
 		return 0
+	# 写入和读档时已排除透明区，直接统计置位数。
 	var count := 0
-	for y: int in RUNE_SCRAPE_SIZE:
-		for x: int in RUNE_SCRAPE_SIZE:
-			var point := Vector2i(x, y)
-			if is_rune_cover_pixel(point) and _mask_byte_has_pixel(bytes, point):
-				count += 1
+	for byte: int in bytes:
+		var bits := byte
+		while bits != 0:
+			bits &= bits - 1
+			count += 1
 	return count
 
 
@@ -620,13 +719,13 @@ static func is_rune_cover_pixel(point: Vector2i) -> bool:
 static func is_rune_scrape_mask_valid(encoded_mask: String) -> bool:
 	if encoded_mask.is_empty():
 		return true
-	var bytes := Marshalls.base64_to_raw(encoded_mask)
+	var bytes := _decode_rune_scrape_mask(encoded_mask)
 	if bytes.size() != RUNE_SCRAPE_BYTE_COUNT:
 		return false
 	for y: int in RUNE_SCRAPE_SIZE:
 		for x: int in RUNE_SCRAPE_SIZE:
 			var point := Vector2i(x, y)
-			if not is_rune_cover_pixel(point) and _mask_byte_has_pixel(bytes, point):
+			if _mask_byte_has_pixel(bytes, point) and not RuneRevealCoverStyleScript.is_mask_pixel(point):
 				return false
 	return true
 
@@ -644,7 +743,22 @@ static func _decode_rune_scrape_mask(encoded_mask: String) -> PackedByteArray:
 		empty.resize(RUNE_SCRAPE_BYTE_COUNT)
 		empty.fill(0)
 		return empty
-	return Marshalls.base64_to_raw(encoded_mask)
+	var bytes := Marshalls.base64_to_raw(encoded_mask)
+	const OLD_SIZE := RuneRevealCoverStyleScript.SIZE
+	const SCALE := RuneRevealCoverStyleScript.MASK_SCALE
+	if bytes.size() != (OLD_SIZE * OLD_SIZE + 7) / 8:
+		return bytes
+	# 旧档以原画像素保存。按原位置展开整格，下次实际刮擦时写入新精度。
+	var expanded := PackedByteArray()
+	expanded.resize(RUNE_SCRAPE_BYTE_COUNT)
+	for index: int in OLD_SIZE * OLD_SIZE:
+		if (bytes[index >> 3] & (1 << (index % 8))) == 0: continue
+		var start := ((index / OLD_SIZE) * RUNE_SCRAPE_SIZE + index % OLD_SIZE) * SCALE
+		for y: int in SCALE:
+			var offset := start + y * RUNE_SCRAPE_SIZE
+			# 每行 92 位，原格起点落在字节的低四位或高四位。
+			expanded[offset >> 3] |= ((1 << SCALE) - 1) << (offset % 8)
+	return expanded
 
 
 static func _mask_byte_has_pixel(bytes: PackedByteArray, point: Vector2i) -> bool:

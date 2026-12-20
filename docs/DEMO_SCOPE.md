@@ -5,7 +5,7 @@
 ## 工程位置
 
 - Godot 工程直接放在 `Project Card/` 根目录。
-- 当前目标 Godot 版本为 4.7。
+- 当前目标 Godot 版本为 4.8。
 
 ## Demo v0.1 目标
 

@@ -2,6 +2,9 @@
 核对日期 2026-12-09｜工作区 HEAD a7597d6｜除特别标明，路径均相对项目根目录
 范围为正式战斗的木穿刺、暗斩击、共用弹道、五种元素派生、命中反馈和对应预览。配置数值为代码默认值，调试器已保存的本地配置可覆盖默认值。
 
+像素行动的后续修改可直接用这段要求
+沿用 docs/ATTACK_EFFECT_LAB_GUIDE.md 的发出、路径、命中三段。仅改指定样式，保持像素硬边和命中时刻，保留已保存的搭配。用同一战斗种子核对暂停、变速和伤害，再交付调试器预览和实战截图。
+
 一、交付的参考帧与游戏图集
 
 参考拼图                         来源                              帧
@@ -29,7 +32,7 @@ docs/refs/dark_slash_frames.png   assets/effects/hand_drawn/source/dark_slash.gi
 
 - project.godot 使用 GL Compatibility。两个显示壳的内部 SubViewport 和 DesignCanvas 均为 1280×720，DesignCanvas 1×，SubViewport 的 CanvasItem 默认过滤为最近邻。画布原点在左上，X 向右，Y 向下。WorldContent 为 1280×1240，战场原稿底图为 1280×720。敌、我逻辑半区各高 360。战场视角的世界原点为 (0,0)，收藏视角只让 WorldContent 向上平移 364 px。板、卡、弹道层和命中反馈因此共用世界位移，不在 VFX 中再补一次相机偏移。
 - 四排原生卡片顶边的世界 Y 依次为 43（敌后）、198（敌前）、377（我前）、532（我后），同阵营两排顶边相距 155 px。每排 UI 容器以世界 X=224 为基线，容器与逻辑行均宽 832 px。裸 CardView 为 99×136 px，单卡宽 99，邻队留 18 px，同排上限 21 单元，单卡占 3 单元，7 张单卡总显示宽 801 px。单卡、紧密双卡、展开双卡、三卡小队的宽度分别为 99、129、159、159 px。堆叠时以整个 BoardSlot/SquadView 的实际宽度和逻辑实体范围计算。
-- 窗口 1280×720／1920×1080（默认）／2560×1440，分别是 1×／1.5×／2×。局内自适应全屏按客户区除以 1280×720 算 X/Y 倍率。GameDisplay._layout_render_container() 在等比整数倍率用最近邻，其他局内倍率用线性，设置可额外启用 shaders/pixel_edge_aa.gdshader。CRT 若开启，在外层 CanvasLayer 1025 合成 shaders/crt_display.gdshader。输入逆映射见 scripts/ui/crt_projection.gd。比对原像素用 720p/2K，关闭 CRT 和可选像素边缘抗锯齿。1.5× 外层线性缩放不代表木/暗图集改用了线性采样。
+- 窗口 1280×720／1920×1080（默认）／2560×1440，分别是 1×／1.5×／2×。局内自适应全屏按客户区除以 1280×720 算 X/Y 倍率。GameDisplay._layout_render_container() 默认用最近邻，局内非整数倍率且开启边缘抗锯齿时才用线性采样配合 shaders/pixel_edge_aa.gdshader。CRT 若开启，在外层 CanvasLayer 1025 合成 shaders/crt_display.gdshader。输入逆映射见 scripts/ui/crt_projection.gd。比对原像素用 720p/2K，关闭 CRT 和可选像素边缘抗锯齿。曲面分别读取屏幕的整数像素，扫描线、辉光仍由显示设置控制。
 - BattleEffectLayer 是 WorldContent 下位置 (0,0)、尺寸 1280×720、忽略鼠标的 Control，z=1200。普通弹道、木、暗、水和撞击菱形样板都挂这里。伤害跳数字在同一层下设子节点 z_index=1210 并沿用相对 Z，绘制在弹道上方。灼烧背焰用绝对 z=-10，前焰及其瞬白用绝对 z=1200。普通受击白闪在 SquadView 的 CardVisualLayer 下，相对 z=520。对应实现见 scripts/main.gd 的 _build_battle_hud()、_flush_battle_damage_numbers()、_play_element_line() 及 scripts/battle/battle_fire_visual.gd 的 _ensure_target()。
 - 素材按原生比例、静态框和像素层尽量整数定位。木、暗和原画水 Sprite2D 明确使用 TEXTURE_FILTER_NEAREST。程序光带在 Shader 中把世界位置量化到像素格中心，灼烧量化局部 effect_size。不要把所有战斗坐标取整：99 px 卡宽的几何中心可能落在半像素上，弹道路径、旋转木/暗、Tween 抬起和震动按连续坐标工作。保持逻辑边界与渲染采样各自的精度。
 - 节点锚点用当前画布变换换算，位置乘逆变换，尺寸只用 basis_xform，避免把平移重复加到卡高。代码见 scripts/main.gd 的 _on_battle_projectile_launched() 转发的 _handle_battle_projectile_launched()。

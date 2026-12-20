@@ -483,7 +483,8 @@ func _test_card_transactions() -> void:
 		and not target.is_stack_target_rotation_active(),
 		"叠卡预览创建时若卡牌仍在平滑让位，不叠加旋转颤动"
 	)
-	await create_timer(SquadView.LAYOUT_TWEEN_DURATION + 0.02).timeout
+	# 夹具用程序化入场发第一张牌，等临时抬升层结束后再测真实叠卡层级。
+	await create_timer(maxf(SquadView.LAYOUT_TWEEN_DURATION, main.CardLanding.DROP_SECONDS) + 0.02).timeout
 	target_center = Vector2(
 		_pointer_for_stack_overlap(
 			front_row,
@@ -568,10 +569,9 @@ func _test_card_transactions() -> void:
 	)
 	native_third_visual.queue_free()
 	front_row.remove_card_from_squad(target, original_cards[2])
-	main.collection_cards.push_front(original_cards[2])
 	# 还原为单卡，后续继续分别覆盖紧密和展开布局。
 	front_row.remove_card_from_squad(target, original_cards[1])
-	main.collection_cards.push_front(original_cards[1])
+	_expect(main.collection_cards == original_cards, "解除叠卡后收藏仍按原顺序保有每张卡，未重复添加")
 	main._build_collection_cards()
 
 	var compact_result := target.get_squad_data().duplicate_squad()
@@ -1851,6 +1851,8 @@ func _test_reservation_removal_animates_visible_layout() -> void:
 
 func _test_native_return_to_collection_in_display_shell() -> void:
 	var display := load("res://scenes/GameDisplay.tscn").instantiate() as GameDisplay
+	# 使用空白准备桌，避免短迷宫首战的锁定状态与预置队伍干扰真实输入。
+	display.get_node("RenderContainer/InternalViewport/DesignCanvas/Main").short_maze_enabled = false
 	root.add_child(display)
 	await process_frame
 	await process_frame
@@ -1861,8 +1863,8 @@ func _test_native_return_to_collection_in_display_shell() -> void:
 	main.collection_drop_zone.drop_enabled = true
 	var front_row := main.get_node("%FrontRow") as BattlefieldRow
 	var cards: Array[CardData] = main.collection_cards.duplicate()
-	var source := front_row.add_card(cards[0], 0)
-	var target := front_row.add_card(cards[1], 1)
+	var source := front_row.add_card(cards[0], 0, main.owned_card_collection.find_first_by_definition(cards[0]))
+	var target := front_row.add_card(cards[1], 1, main.owned_card_collection.find_first_by_definition(cards[1]))
 	front_row.set_drag_enabled(true)
 	await process_frame
 	await process_frame

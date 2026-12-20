@@ -63,7 +63,7 @@ func _run() -> void:
 			_check(root.get_texture().get_image().save_png("/private/tmp/project-card-overframe-runes.png") == OK, "保存超框卡实机预览")
 		surface.set_pointer_force(Vector2.ZERO)
 	var original_mask := (light.material as ShaderMaterial).get_shader_parameter("scrape_mask") as Texture2D
-	var first_pixels: Array[Vector2i] = [Vector2i(11, 11)]
+	var first_pixels: Array[Vector2i] = [Vector2i(46, 46)]
 	owned.record_rune_scrape_pixels(2, first_pixels)
 	card.refresh_rune_scrape_cover(2)
 	var next_mask := (light.material as ShaderMaterial).get_shader_parameter("scrape_mask") as Texture2D
@@ -73,7 +73,9 @@ func _run() -> void:
 		light.hide()
 		var without_light := await _shot(surface)
 		light.show()
-		_check(_changed_rune_pixels(light, partial, without_light, surface) == first_pixels, "图集非首列只在刮开的一像素处显示原色")
+		_check(_changed_rune_pixels(light, partial, without_light, surface) == [Vector2i(11, 11)], "图集非首列只在刮开的原画格内显示原色")
+		var at := _sample_at(light, Vector2i(11, 11), surface)
+		_check(partial.get_pixelv(at) != without_light.get_pixelv(at) and partial.get_pixelv(at + Vector2i.RIGHT) == without_light.get_pixelv(at + Vector2i.RIGHT), "超框遮罩能单独刮开一个检视像素")
 
 	owned.surface_finish = CardAppearance.Surface.EMBOSSED
 	owned.rune_revealed[2] = true
@@ -84,7 +86,10 @@ func _run() -> void:
 
 	var highlights: Array[int] = [0]
 	CardView._start_active_rune_flow_if_needed()
-	await process_frame
+	# 无窗口模式首次 process_frame 仍可能处于第 0 帧，必须越过首次成牌帧。
+	var first_frame := Engine.get_process_frames()
+	while Engine.get_process_frames() == first_frame:
+		await process_frame
 	card.set_rune_pattern_highlights(highlights)
 	_check((_icon(card, 0).texture as AtlasTexture).atlas == CardView.OVERFRAME_RUNE_IDLE_SHEET, "等待下一轮同步流光时继续显示静态图标")
 	card.set_rune_pattern_highlights(highlights, true)

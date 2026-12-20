@@ -151,7 +151,9 @@ func test_items() -> void:
 	check(battle.player_states.size() == 2, "幻影只复制一次")
 	var clone := battle.player_states[-1]
 	check(clone.squad_data.horizontal_cards.size() == 2 and clone.equipped_card_is(&"styx_phantom_pendant"), "幻影保留堆叠和吊坠")
-	check(clone.get_max_health() == 8 and clone.get_display_action_value() == 3, "幻影含成长再减半")
+	var expected_health := ceili((16 + clone.get_active_rune_stat_bonus(&"max_health")) * 0.5)
+	check(clone.get_max_health() == expected_health and clone.get_action_value_without_reinforcement() == 3, "幻影含成长和显现符文生命再减半，暗强化单独结算")
+	check(not clone.has_active_rune_slots() and not battle.player_states[0].has_active_rune_slots(), "幻影保留原小队未刮状态")
 	check(clone.squad_data.get_action_source_instance() != left, "复制品不与原卡共享实例")
 	start(["styx_ghoul"], ["forest_chief"], "styx_rest_ring")
 	var original := battle.player_states[0]
@@ -339,6 +341,66 @@ func test_complete_sacrifice() -> void:
 	check(not target.card_effects_suppressed(), "禁制满4秒后恢复")
 
 
+func test_summon_runes() -> void:
+	var soul := card("styx_guard_soul")
+	var bone := card("forest_bone_creature")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 87621
+	var counts := [0, 0, 0, 0]
+	var singles := [0, 0, 0]
+	soul.rare_runes.assign([{"name":"王冠","level":3}])
+	bone.rare_runes.assign([{"name":"宝剑","level":2}])
+	for sample: int in 100000:
+		var unit := soul if sample % 2 == 0 else bone
+		BattleRules.roll_summon_runes(unit, rng)
+		var count := unit.rune_revealed.count(true)
+		counts[count] += 1
+		if count == 1: singles[unit.rune_revealed.find(true)] += 1
+	print("战中临时召唤符文 0～3 枚分布（10 万次）：", counts)
+	check(soul.rare_runes.is_empty() and bone.rare_runes.is_empty(), "新召唤物只保留一级符文")
+	var expected := [50000, 30000, 15000, 5000]
+	for count: int in counts.size():
+		check(absi(counts[count] - expected[count]) < 800, "战中临时召唤显现 %d 枚符文的概率" % count)
+	for frequency: int in singles:
+		check(absi(frequency - 10000) < 500, "单枚显现均匀落在三个符文槽")
+
+	var builder := preload("res://scripts/flow/enemy_encounter_builder.gd").new()
+	var path := {"front": ["styx_guard_soul", "styx_zombie"], "back": [], "battle_seed": 87621}
+	var registry := {soul.card_data.id: soul.card_data, &"styx_zombie": card("styx_zombie").card_data}
+	var early: Array = builder.build(path, registry, 0).collection.cards
+	var late: Array = builder.build(path, registry, 3).collection.cards
+	check(early[0].rune_revealed.count(true) == 0 and late[0].rune_revealed.count(true) == 3, "预设敌阵中的衍生亡魂也按关卡显现")
+	check(early[1].rune_revealed.count(true) == 0 and late[1].rune_revealed.count(true) == 3, "普通敌人继续按关卡显现")
+
+	start(["ember_squire"], ["ember_squire"])
+	for source: BattleSquadState in [battle.player_states[0], battle.enemy_states[0]]:
+		for definition: CardData in [soul.card_data, bone.card_data]:
+			var total := 0
+			for i: int in 3:
+				var summoned := battle.summon_content_minion(source, definition)
+				var revealed := summoned.squad_data.get_effect_source_instance().rune_revealed
+				total += revealed.count(true)
+				check(summoned.has_active_rune_slots() == revealed.has(true), "战斗只计入显现的符文")
+			check(total < 9, "双方临时召唤均按概率显现：" + definition.display_name)
+
+	start(["styx_guard_soul"], ["ember_squire"])
+	var temp := battle.summon_content_minion(battle.player_states[0], bone.card_data)
+	var owner := temp.squad_data.get_effect_source_instance()
+	var revealed_before := owner.rune_revealed.duplicate()
+	var elements_before := owner.resolved_runes.duplicate()
+	for restore: bool in [false, true]:
+		temp.current_health = 0
+		battle._finalize_batch()
+		check(not temp.alive, "临时单位阵亡")
+		if restore:
+			battle.styx.to_restore[temp] = true
+			battle.styx.restore_dead()
+		else:
+			check(battle.revive_state_at_original_position(temp, 1), "原位复活临时随从")
+		var returned := temp.squad_data.get_effect_source_instance()
+		check(temp.alive and returned == owner and returned.rune_revealed == revealed_before and returned.resolved_runes == elements_before, "复活与重新召唤都保留原实例的符文和显现位置")
+
+
 func test_frost_and_resources() -> void:
 	start(["styx_frost_warrior"], ["styx_guard_soul"])
 	var original := battle.player_states[0]
@@ -381,6 +443,7 @@ func run() -> void:
 	test_plagues()
 	test_real_battle()
 	test_complete_sacrifice()
+	test_summon_runes()
 	test_frost_and_resources()
 	if battle != null:
 		battle.clear_battle()

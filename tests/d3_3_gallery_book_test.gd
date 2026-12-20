@@ -245,6 +245,8 @@ func _run() -> void:
 	await super.click(magic_tab)
 	var action_curl := gallery._turn_overlay.get_node("MovingPage") as CollectionPageCurl
 	check(action_curl._leaf_count == CollectionPageCurl.SECTION_LEAVES, "行动方式筛选触发三张卷页")
+	check(action_curl._reflection_faces.size * Vector2i(2, 1) == action_curl._faces.size,
+		"连翻三张纸时只合成有反光的首尾两面，空白页不分配遮罩")
 	check(is_instance_valid(gallery._action_tween) and magic_tab.get_meta("tab_overshoot_target_y") < rest_y - 8, "选中行动方式沿用局内抽出及越位回弹")
 	await gallery._action_tween.finished
 	await wait_turn()

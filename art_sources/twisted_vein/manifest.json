@@ -1,0 +1,649 @@
+[
+  {
+    "id": "vein_adit",
+    "label": "晶灯矿洞",
+    "file": "vein_adit.glb",
+    "bytes": 776968,
+    "sha256": "52a77e89f503e524ad8477485ce741b8359a032932f23c0a4ea88a1af1ee5322",
+    "mesh_objects": 1,
+    "triangles": 12410,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      5.13,
+      4.176541,
+      2.761465
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Crystal",
+      "Dry paint",
+      "Lantern",
+      "Polished",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_emissive_strength",
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "vein_reef",
+    "label": "裂隙晶壁",
+    "file": "vein_reef.glb",
+    "bytes": 232792,
+    "sha256": "b9107d62d40480720979ccac90df0087344363bc7a30d728d7dd1cf0bdf4cabb",
+    "mesh_objects": 1,
+    "triangles": 3742,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      3.22,
+      2.411379,
+      1.900811
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Crystal",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "vein_needles",
+    "label": "三峰石笋",
+    "file": "vein_needles.glb",
+    "bytes": 240164,
+    "sha256": "77c9e5b49bc2544eb653b8fb16ad17e277ddd4c903427f18ff1e8197bdc14f82",
+    "mesh_objects": 1,
+    "triangles": 4006,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.64,
+      1.159498,
+      2.175921
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "vein_arch",
+    "label": "苔石拱门",
+    "file": "vein_arch.glb",
+    "bytes": 587548,
+    "sha256": "5926d7d26a8300ae3f3928a732744970859afd8fbc5f8b8735c204ae7a7b1b01",
+    "mesh_objects": 1,
+    "triangles": 9128,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      3.59,
+      1.946383,
+      2.494613
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Gill",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "vein_crate",
+    "label": "蓝晶木箱",
+    "file": "vein_crate.glb",
+    "bytes": 313576,
+    "sha256": "9ed5ebd4e0d0685f03b056a5500f06b31c3cbe438649dadcbbffbdf86ee0b8b5",
+    "mesh_objects": 1,
+    "triangles": 4484,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.76,
+      1.883656,
+      1.227247
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Crystal",
+      "Dry paint",
+      "Polished",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "vein_cask",
+    "label": "铁箍酒桶",
+    "file": "vein_cask.glb",
+    "bytes": 554200,
+    "sha256": "45d89bb512b780de39400bc6b1d98b2f175c940885f7237dc19dfcab0b029911",
+    "mesh_objects": 1,
+    "triangles": 9292,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.05,
+      1.05,
+      1.051794
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "vein_sack",
+    "label": "矿工布袋",
+    "file": "vein_sack.glb",
+    "bytes": 59684,
+    "sha256": "d821819d8a1eee496a9d5125db4863c93dcdd4f53446308acbe1340e4ec49f10",
+    "mesh_objects": 1,
+    "triangles": 1420,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.01,
+      1.018635,
+      0.923911
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "vein_handlamp",
+    "label": "手提矿灯",
+    "file": "vein_handlamp.glb",
+    "bytes": 68604,
+    "sha256": "68f658de5f4f2e57df13fc06c65d2cc476e3f1f8a256f6ef1b3aa034d97f5ab9",
+    "mesh_objects": 1,
+    "triangles": 984,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      0.89,
+      0.89,
+      1.469683
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Lantern",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_emissive_strength",
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "vein_cart",
+    "label": "蓝晶矿车",
+    "file": "vein_cart.glb",
+    "bytes": 771236,
+    "sha256": "8a4b7e885b8b5338b4e13bd2cc04ac15ca24c76f903a91a5d3d093b4cb85b33e",
+    "mesh_objects": 1,
+    "triangles": 12430,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.18,
+      2.132287,
+      1.772976
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Crystal",
+      "Dry paint",
+      "Polished",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "vein_spill",
+    "label": "倾覆金矿车",
+    "file": "vein_spill.glb",
+    "bytes": 697304,
+    "sha256": "a29ad1bab2637d1b7303064218ee339fcc381c40bf0b230fdd11743166574841",
+    "mesh_objects": 1,
+    "triangles": 11468,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      3.1,
+      3.161893,
+      1.588347
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Native gold",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "vein_cluster",
+    "label": "幽蓝菌岩",
+    "file": "vein_cluster.glb",
+    "bytes": 483256,
+    "sha256": "e4abf0732acf935f036c5ca8a4f34f08c5baf75d1ea20a0b8cbddd95f2862e1d",
+    "mesh_objects": 1,
+    "triangles": 7502,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.13,
+      1.167719,
+      1.624638
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Gill",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "vein_trio",
+    "label": "幼菇丛",
+    "file": "vein_trio.glb",
+    "bytes": 383664,
+    "sha256": "8d9460b57ef06cd65abd04658fc4cd48f91e48d31d573dd7b0dc873427526545",
+    "mesh_objects": 1,
+    "triangles": 5982,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.47,
+      1.268152,
+      1.156577
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Gill",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "vein_track",
+    "label": "短直轨",
+    "file": "vein_track.glb",
+    "bytes": 167420,
+    "sha256": "e18c7ebf5166d5cfe83624600225fc014a29a9fccc89cc0721e8af2f22355559",
+    "mesh_objects": 1,
+    "triangles": 2430,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.28,
+      1.965227,
+      0.365284
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Polished",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "vein_breach",
+    "label": "断裂轨道",
+    "file": "vein_breach.glb",
+    "bytes": 160172,
+    "sha256": "87a3dde850536f0f667f3e9b30fe1e928990943e5a8c3a467e4a114b8a9be5cf",
+    "mesh_objects": 1,
+    "triangles": 2428,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.63,
+      2.414007,
+      0.544542
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "vein_buffer",
+    "label": "木挡车器",
+    "file": "vein_buffer.glb",
+    "bytes": 161728,
+    "sha256": "06a4accb6f30a654a12029cc5bf9b68926166b33f024121fb31a97599788c67d",
+    "mesh_objects": 1,
+    "triangles": 2836,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.67,
+      2.535992,
+      1.072248
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ],
+    "version": 2
+  },
+  {
+    "id": "vein_aurum",
+    "label": "金矿堆",
+    "file": "vein_aurum.glb",
+    "bytes": 168760,
+    "sha256": "d20f85cfe01650cb7b901b2f4f088434ddbc6f565a2d25a2bb4f571d2ac527e5",
+    "mesh_objects": 1,
+    "triangles": 2618,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.83,
+      1.344805,
+      1.431707
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Native gold",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "vein_azure",
+    "label": "蓝晶矿堆",
+    "file": "vein_azure.glb",
+    "bytes": 193644,
+    "sha256": "0a0975ce1a8176f9ad76e8ceef26067cc0844b5568e684502043c0183718057c",
+    "mesh_objects": 1,
+    "triangles": 3004,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.74,
+      1.221627,
+      1.246311
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Crystal",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ],
+    "version": 2
+  },
+  {
+    "id": "vein_skull",
+    "label": "遗骨岩",
+    "file": "vein_skull.glb",
+    "bytes": 477396,
+    "sha256": "6cda792ffaf98912adb54ad0fd06124ecfa298335e993c8d94d3c74c351bd6c3",
+    "mesh_objects": 1,
+    "triangles": 13476,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.61,
+      1.63698,
+      0.864568
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ],
+    "version": 2
+  },
+  {
+    "id": "vein_ribs",
+    "label": "肋骨堆",
+    "file": "vein_ribs.glb",
+    "bytes": 71076,
+    "sha256": "169103842b28ad2b4b55518d0e1229ada5cebd7d146c7d47f7257624d53206b6",
+    "mesh_objects": 1,
+    "triangles": 1430,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.46,
+      1.057784,
+      0.715589
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "vein_pick",
+    "label": "矿镐岩",
+    "file": "vein_pick.glb",
+    "bytes": 327360,
+    "sha256": "fb2103c06e54ca9f25752718bef143b59c0b37fcf3141d9c7894c54af0f83706",
+    "mesh_objects": 1,
+    "triangles": 5858,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.62,
+      1.358462,
+      1.729629
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Crystal",
+      "Dry paint",
+      "Polished",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ],
+    "version": 2
+  },
+  {
+    "id": "vein_post",
+    "label": "绳结灯柱",
+    "file": "vein_post.glb",
+    "bytes": 213444,
+    "sha256": "7a7ce7720702fe68cb8510c60799e5d0d0cf7e4fcb4dcfe0c32f711aadc6ba55",
+    "mesh_objects": 1,
+    "triangles": 3652,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.72,
+      1.039954,
+      1.968412
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Lantern",
+      "Polished",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_emissive_strength",
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "vein_stems",
+    "label": "长柄萤菇",
+    "file": "vein_stems.glb",
+    "bytes": 491032,
+    "sha256": "f9583ca25e4532f405b9038853396c38097a49ad62e3aa4ce249461a9cd400d9",
+    "mesh_objects": 1,
+    "triangles": 7710,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.74,
+      1.151103,
+      1.770336
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Gill",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "vein_stump",
+    "label": "菌生树桩",
+    "file": "vein_stump.glb",
+    "bytes": 1291776,
+    "sha256": "261b3238faa4a136108231d0bcdc2d7e83f7f164b3194d56b25ece9666cb617f",
+    "mesh_objects": 1,
+    "triangles": 22378,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.48,
+      2.288075,
+      1.24509
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Gill",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "vein_spire",
+    "label": "双刃石笋",
+    "file": "vein_spire.glb",
+    "bytes": 312884,
+    "sha256": "9c28370215e814fcda8425e9ecfe577fcfb17c04b4de77c0eadbed7a63a0e780",
+    "mesh_objects": 1,
+    "triangles": 4874,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.96,
+      1.448567,
+      2.06611
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  }
+]

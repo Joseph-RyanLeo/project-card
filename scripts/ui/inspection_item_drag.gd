@@ -1,7 +1,7 @@
 class_name InspectionItemDrag
 extends RefCounted
 
-## 纹章、伤势和刮刀共用的拖拽显示数据；来源只补充物件身份与专用命中形状。
+## 纹章和伤势共用的拖拽显示数据；来源只补充物件身份与专用命中形状。
 
 const STICKER_RESIZE_SECONDS := 0.15 # 纹章跨放置区时切换到目标倍率的时长
 

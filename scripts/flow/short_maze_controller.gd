@@ -13,6 +13,7 @@ const Rewards = preload("res://scripts/data/maze_reward_service.gd")
 const Sentry = preload("res://scripts/data/sentry_indicator.gd")
 const HeroRuntime = preload("res://scripts/battle/battle_hero_runtime.gd")
 const SentryView = preload("res://scripts/ui/sentry_indicator_view.gd")
+const Decor = preload("res://scripts/data/event_decor.gd")
 const EventTable = preload("res://scripts/ui/event_card_table.gd")
 const Arrival = preload("res://scripts/ui/pack_arrival_animation.gd")
 const ArrivalSettings = preload("res://scripts/ui/pack_opening_effect_settings.gd")
@@ -254,7 +255,8 @@ func new_run(seed_value: int) -> void:
 	_main._close_shop_card_services()
 	_main._return_service_cards()
 	_enhancement_card_id = &""
-	run.initialize(seed_value, not _main.is_smith_tutorial())
+	var tutorial: bool = _main.is_smith_tutorial()
+	run.initialize(seed_value, not tutorial, tutorial)
 	run.route_days = 4 if TaskCatalog.selected(_main.profile_progress, "main") == "tutorial" or not _main.profile_progress.enabled("routes", "eight_days") else (16 if _main.profile_progress.enabled("routes", "second_floor") else 8)
 	if TaskCatalog.selected(_main.profile_progress, "main") == "deep_survey": run.route_days = 8
 	run.daily_pack_rewards = false
@@ -357,9 +359,9 @@ func _generate_paths() -> void:
 		"shop": candidates.assign(content.shops.duplicate(true))
 		"battle":
 			var tutorial := TaskCatalog.selected(_main.profile_progress, "main") == "tutorial"
-			if tutorial or run.day != RunState.DAYS:
+			if tutorial or run.day != RunState.DAYS or run.current_pack() != RunState.MINE:
 				candidates = _named_battle_choices(run.day, tutorial)
-			if candidates.is_empty(): candidates = LineupCatalog.base_paths(content, run.day, tutorial)
+			if candidates.is_empty(): candidates = LineupCatalog.base_paths(content, run.day, tutorial, run.current_pack())
 		_:
 			var pool: Array = content.free_events if run.get_round_kind() == "free_event" else content.paid_events
 			if run.round_index == 0:
@@ -387,7 +389,7 @@ func _generate_paths() -> void:
 
 func _named_battle_choices(day: int, tutorial: bool) -> Array[Dictionary]:
 	var candidates: Array[Dictionary] = []
-	var lineups: Variant = _named_lineup_levels.get(LineupCatalog.level_key(day, tutorial), [])
+	var lineups: Variant = _named_lineup_levels.get(LineupCatalog.level_key(day, tutorial, run.current_pack()), [])
 	if not lineups is Array or lineups.size() < LineupCatalog.ENCOUNTER_CHOICES or lineups.size() > LineupCatalog.MAX_LINEUPS: return candidates
 	var registry: Dictionary = _main._build_card_definition_registry()
 	var board_state: Dictionary = _main.resource_board_state.capture_state()
@@ -398,7 +400,7 @@ func _named_battle_choices(day: int, tutorial: bool) -> Array[Dictionary]:
 		if not value is Dictionary or not LineupCatalog.lineup_error(value, registry).is_empty():
 			run.rng.state = original_rng_state
 			return []
-		var path := LineupCatalog.path_for(value, day, tutorial)
+		var path := LineupCatalog.path_for(value, day, tutorial, run.current_pack())
 		if ids.has(path.lineup_id) or names.has(path.lineup_name):
 			run.rng.state = original_rng_state
 			return []
@@ -449,6 +451,7 @@ func _fill_event_paths(candidates: Array[Dictionary], pool: Array) -> void:
 			continue
 		var pack := story_events.required_pack(event)
 		if not pack.is_empty() and not _main.run_pack_enabled(pack): continue
+		if CardPackRegistry.is_encounter_pack(pack) and pack != run.current_pack(): continue
 		if not MiningEvents.can_appear(self, event.path_id): continue
 		if event.path_id == "bounty_hunter" and _story_minions().is_empty(): continue
 		if event.path_id == "spoils_dispute" and _story_deployed().size() < 2: continue
@@ -493,8 +496,14 @@ func developer_event_catalog() -> Array[Dictionary]:
 	return options
 
 
+func _event_description(event: Dictionary) -> String:
+	if event.path_id == "so_close" and run.current_pack() == RunState.FOREST:
+		return "林间小径尽头，一具骷髅倒在盘根错节的树下。矿镐还嵌在树根里，离林外的光亮只差一步。"
+	return String(event.get("description", event.get("hint", "")))
+
+
 func developer_event_details(event: Dictionary) -> String:
-	var description := String(event.get("description", event.get("hint", "")))
+	var description := _event_description(event)
 	var sections: Array[String] = [String(event.get("name", event.path_id))]
 	if not description.is_empty(): sections.append(description)
 	match String(event.get("reward", "")):
@@ -2732,10 +2741,10 @@ func validate_state(snapshot: Dictionary) -> bool:
 	var paths: Array = snapshot.run.paths.duplicate(true)
 	if not snapshot.run.selected_path.is_empty():
 		paths.append(snapshot.run.selected_path)
-	var all_paths: Array = content.shops + content.free_events + content.paid_events + content.enemies
+	var all_paths: Array = content.shops + content.free_events + content.paid_events + LineupCatalog.enemy_pool(content, candidate_run.current_pack())
 	for path: Dictionary in paths:
 		if String(path.path_id).begins_with(LineupCatalog.PATH_PREFIX):
-			if not _valid_saved_named_battle(path, int(snapshot.run.day), int(snapshot.run.round_index), snapshot.run.selected_path == path): return false
+			if not _valid_saved_named_battle(path, int(snapshot.run.day), int(snapshot.run.round_index), snapshot.run.selected_path == path, candidate_run.current_pack()): return false
 			continue
 		if path.path_id in ["bounty_hunter", "spoils_dispute"]:
 			var ids_value: Variant = path.get("story_targets")
@@ -2778,18 +2787,19 @@ func validate_state(snapshot: Dictionary) -> bool:
 	return true
 
 
-func _valid_saved_named_battle(path: Dictionary, day: int, round_index: int, selected: bool) -> bool:
+func _valid_saved_named_battle(path: Dictionary, day: int, round_index: int, selected: bool, pack: String = RunState.MINE) -> bool:
+	if path.get("lineup_pack", pack) != pack: return false
 	if round_index != 3 or path.kind != "battle" or path.get("lineup_day") != day or not path.get("tutorial") is bool: return false
 	if not run._whole_number(path.get("battle_seed")) or int(path.battle_seed) < 0 or int(path.battle_seed) > _main.BATTLE_SEED_MAX: return false
 	for key: String in path:
-		if key not in ["kind", "path_id", "lineup_id", "lineup_name", "lineup_day", "tutorial", "hint", "front", "back", "spells", "resources", "battle_seed", "encounter_state", "visual"]: return false
+		if key not in ["kind", "path_id", "lineup_id", "lineup_name", "lineup_day", "lineup_pack", "tutorial", "hint", "front", "back", "spells", "resources", "battle_seed", "encounter_state", "visual"]: return false
 	for key: String in ["lineup_id", "lineup_name", "hint"]:
 		if not path.get(key) is String: return false
 	for key: String in ["front", "back", "spells", "resources"]:
 		if not path.get(key) is Array: return false
 	var registry: Dictionary = _main._build_card_definition_registry()
 	var lineup := LineupCatalog.lineup_from_path(path, "")
-	if not LineupCatalog.lineup_error(lineup, registry).is_empty() or LineupCatalog.path_for(lineup, day, path.tutorial).path_id != path.path_id: return false
+	if not LineupCatalog.lineup_error(lineup, registry).is_empty() or LineupCatalog.path_for(lineup, day, path.tutorial, pack).path_id != path.path_id: return false
 	if path.has("encounter_state"):
 		return selected and path.encounter_state is Dictionary and not EncounterBuilder.new().restore(path.encounter_state, registry).is_empty()
 	return not selected and _can_build_named_battle(path, day, path.tutorial, registry)
@@ -2859,7 +2869,7 @@ func restore_state(snapshot: Dictionary) -> bool:
 		fortify_complete = false
 		if run.step == RunState.Step.DAY_START: _begin_day()
 	if is_instance_valid(_status):
-		_status.sync(self, false)
+		_update_status(false)
 	return true
 
 
@@ -2987,6 +2997,7 @@ func _build_ui() -> void:
 	dim.color = Color(0, 0, 0, ArrivalSettings.get_values().arrival_dim)
 	_initial_pack_prompt.add_child(dim)
 	_initial_pack_shadow = Panel.new()
+	_initial_pack_shadow.material = preload("res://shaders/pixel_shadow.tres")
 	_initial_pack_shadow.name = "InitialPackGroundShadow"
 	_initial_pack_shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_initial_pack_shadow.visible = false
@@ -3038,12 +3049,7 @@ func _clear_children(parent: Node) -> void:
 
 
 func _label(text: String) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", 16) # 事件纸面正文使用清晰的黑体字号
-	label.add_theme_constant_override("line_spacing", 3) # 多行事件描述的行间留白
-	label.add_theme_color_override("font_color", Color("513124"))
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var label := EventTable.paper_label(text)
 	(_detail_body if is_instance_valid(_detail_body) else _body).add_child(label)
 	return label
 
@@ -3265,8 +3271,8 @@ func refresh() -> void:
 		_event_table.main = _main
 		_body.add_child(_event_table)
 		_event_table.path_chosen.connect(_on_event_path_chosen)
-		var tarot_deal_key := "%d:%d:%d" % [run.rng.seed, run.day, run.round_index]
-		_event_table.show_choices(run.paths, choice_key != _last_dealt_key, tarot_deal_key, _nyx_designated_road())
+		var tarot_deal_key := Decor.deal_key(run)
+		_event_table.show_choices(run.paths, choice_key != _last_dealt_key, tarot_deal_key, _nyx_designated_road(), Decor.current(run, _main.is_smith_tutorial()))
 		_last_dealt_key = choice_key
 	elif run.step in [RunState.Step.EVENT, RunState.Step.BATTLE_PREPARE]:
 		show_panel = run.get_round_kind() != "shop"
@@ -3278,7 +3284,7 @@ func refresh() -> void:
 		for result: Dictionary in run.battle_results:
 			if result.won: wins += 1
 		var ending: String = run.battle_results.back().ending
-		_label({"cleared": "第一层通关", "boss_loss": "Boss战失败", "ordinary_loss": "失败保护耗尽，本局结束"}[ending])
+		_label({"cleared": "%s通关" % CardPackRegistry.get_display_name(run.current_pack()), "boss_loss": "Boss战失败", "ordinary_loss": "失败保护耗尽，本局结束"}[ending])
 		var ending_summary := "到达第%d天　胜利%d场／失败%d场\n剩余金币%d" % [run.day, wins, run.battle_results.size() - wins, _main.run_reward_state.gold]
 		if not _main.is_smith_tutorial(): ending_summary += "　总经验%d　英雄等级%d" % [hero.experience, hero.level]
 		_label(ending_summary)
@@ -3403,7 +3409,7 @@ func _build_selected_event() -> void:
 	_event_table = EventTable.new()
 	_event_table.main = _main
 	_body.add_child(_event_table)
-	_event_table.show_selected(run.selected_path, _reveal_selected_event)
+	_event_table.show_selected(run.selected_path, _reveal_selected_event, Decor.deal_key(run), Decor.current(run, _main.is_smith_tutorial()))
 	_detail_body = _event_table.detail_body
 	var event: Dictionary = run.selected_path
 	var dice: Dictionary = event.get("story_result", {})
@@ -3485,7 +3491,7 @@ func _build_story_choices(event: Dictionary) -> void:
 		var previous: Dictionary = event.options[int(progress.stage) - 1].outcomes[0]
 		_event_table.result_lines.append(_label("%s\n已暂存 %d 张矿物卡" % [previous.text, progress.cards.size()]))
 	else:
-		_story_label(String(event.description), references)
+		_story_label(_event_description(event), references)
 	var owned: OwnedCard = _main.owned_card_collection.get_by_instance_id(_enhancement_card_id)
 	var options := {}
 	for index: int in event.options.size():
@@ -4028,13 +4034,14 @@ func _place_sentry_in_stock(id: String, local: Vector2) -> bool:
 
 func _restart_run() -> void:
 	var previous := _capture_transaction()
-	new_run(Time.get_ticks_usec())
+	new_run(randi())
 	_commit_transaction(previous)
 
 
-func _update_status() -> void:
+func _update_status(animate: bool = true) -> void:
+	_main.world_content.get_node("WoodWorld").set_period(RunState.period_for_round(run.round_index), animate)
 	_status.visible = not _panel.visible and not _main.ordinary_shop_open
-	_status.sync(self)
+	_status.sync(self, animate)
 
 
 func shop_entry_message() -> String:

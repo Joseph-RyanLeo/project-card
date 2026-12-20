@@ -15,6 +15,7 @@ func _run() -> void:
 	await create_timer(0.4).timeout
 	var maze: ShortMazeController = main.maze_controller
 	maze.new_run(1707)
+	maze.run.skip_first_day_shop = false # 沿用首日有商店的旧档路线，验证商店中的哨位拖放与读档。
 	check(maze.choose_talent("sentry_guard"), "真实日初产生哨位")
 	main.set_world_view(main.WorldView.COLLECTION, false)
 	await process_frame
@@ -48,9 +49,12 @@ func _run() -> void:
 		check(maze.deployed.size() == 1 and maze.deployed[0].region == "back", gesture + "商店中真实换到后排")
 		await place(id, zone_center("stock"), gesture)
 		check(maze.deployed.is_empty() and stock_entry(id).visual_variant == variant, gesture + "商店中真实回收且不改变实例")
-	var saved_position: Array = stock_entry(id).stock_position.duplicate()
+	# JSON 会舍入末尾小数。按棋盘恢复控件时使用的 Vector2 精度，逐坐标精确比对。
+	var saved_position := view_for(id).position
 	check(main.save_run_to_path(main.run_save_path) == OK and main.load_run_from_path(main.run_save_path), "商店哨位状态真实保存并恢复")
-	check(stock_entry(id).stock_position == saved_position and stock_entry(id).visual_variant == variant, "读档后库存坐标及外观不变")
+	var encoded: Array = stock_entry(id).get("stock_position", [])
+	check(encoded.size() == 2 and Vector2(encoded[0], encoded[1]) == saved_position
+		and view_for(id).position == saved_position and stock_entry(id).visual_variant == variant, "读档后库存坐标及外观不变")
 	main.current_phase = main.GamePhase.BATTLE
 	check(not maze.can_drop_sentry(id, "front") and not maze.can_drop_sentry(id, "stock"), "战斗时仍不可部署或移动库存")
 	main.current_phase = main.GamePhase.PREPARE

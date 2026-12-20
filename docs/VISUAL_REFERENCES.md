@@ -1,5 +1,7 @@
 # Project Card Visual References
 
+当前棋盘模型、各类指示物的显示方式和可操作预览见[棋盘模型](TABLETOP_MODELS.md)。战斗中各段像素效果的选用方法见[攻击特效调试器](ATTACK_EFFECT_LAB_GUIDE.md)。
+
 本文保存 Project Card 当前已确认的视觉参考图。图片来自前期 QQ 讨论记录，已复制到项目内的稳定路径，后续不再依赖 QQ 缓存目录。
 
 ## 图 1：随从卡完整卡面
@@ -75,15 +77,17 @@ Demo 测试卡已固定分配种族和 I～V 稀有度。`CardData.race_type` �
 
 此图只作为整体布局参考，不作为运行时背景。敌我人物必须同时存在：敌方人物沿用旧素材且固定正面；我方人物使用用户提供的像素动图透明图集，准备阶段的我方战场＋收藏视图显示正面，敌我战场视图显示背面。点击我方人物切换视角时播放 8 帧转身动作，返回时倒序播放，动作时长与视角移动同为 0.32 秒。
 
-运行时视觉资源按以下顺序分层，所有纹理均保持最近邻过滤：
+桌面模型复用 [TableLayer](../scenes/ui/TableLayer.tscn) 的正交相机和静态视口。[桌面输出](../scripts/ui/tabletop_output.gd) 在大于 720p 时把模型合成到窗口底层，渲染倍率最高 2 倍。上层卡牌和交互保留 1280×720 逻辑画布。抽屉滑动时箱框和内衬暂时回到原画布，遮住正在收放的图标。暗部使用 [涂装着色器](../shaders/tabletop_toy.gdshader) 的轻分阶与点阵。
+
+运行时视觉资源按以下顺序分层。
 
 | 层级 | 项目资源 | 用途 |
 | --- | --- | --- |
-| 1 | `assets/stage_6_5/wood_world.png` | 覆盖纵向世界的木桌背景 |
-| 2 | `assets/stage_6_5/battlefield_background.png` | 战场整体背景板与侧边装饰 |
-| 3 | `assets/stage_6_5/tablecloth_decor.png` | 背景板上的防滑装饰桌布 |
-| 4 | `assets/stage_6_5/battlefield_wood_pad.png` | 桌布上的平整木板垫 |
-| 5 | `assets/stage_6_5/battlefield_brocade.png` | 敌我四排战场锦缎 |
+| 1 | [WoodWorld](../scenes/ui/WoodWorld.tscn) 与 [橡木桌模型](../assets/ui/oak_table/oak_table.glb) | 独立 3D 视口渲染一次，随 1280×1240 世界滚动 |
+| 2–3 | [桌布](../scenes/ui/TableclothDecor.tscn) | 独立 3D 织边桌布，替代原先重复绘制桌布和战场框的背景合成图与装饰层 |
+| 3.5 | [法术抽屉](../scenes/ui/SpellDrawer.tscn) 与 [资源抽屉](../scenes/ui/ResourceDrawer.tscn) | 左上资源、右上法术，左下法术、右下资源。模型跟随各自托盘，图标和资源命中仍由原控件负责 |
+| 4 | [战场箱](../scenes/ui/BattlefieldWoodPad.tscn) | 902×739 展开式两扇木箱，铰链沿时间条布置，压住两侧抽屉边缘 |
+| 5 | [战场内衬](../scenes/ui/BattleCushion.tscn) | 共用软垫模型，按敌我涂成红蓝两色 |
 | 6 | `assets/stage_6_5/collection_book_cover.png` | 书皮、边框和书脊底座 |
 | 7 | `assets/stage_6_5/collection_left_page_front.png`、`collection_right_page_front.png` | 普通收藏的独立左右书页正面 |
 | 8 | `assets/stage_6_5/recent_cards_bookmark.png` | 切换最近使用卡牌的蓝色书签 |

@@ -1,4 +1,4 @@
-extends "res://tests/board_ui_fixes_20261019_test.gd"
+extends "res://tests/battle_start_time_bar_test.gd"
 
 const REALIGN_SAVE := "/private/tmp/project-card-aseprite-realign-save.json"
 
@@ -47,24 +47,11 @@ func verify_source_positions() -> void:
 func verify_symmetric_bar() -> void:
 	var bar: Control = main.battle_time_bar
 	check(bar.is_visible_in_tree(), "准备阶段中线进度条持续显示")
-	var full: Image = bar.FULL.get_image()
-	var empty: Image = bar.EMPTY.get_image()
 	for elapsed: float in [0.0, 7.5, 15.0, 22.5, 30.0]:
 		bar.update_time(elapsed, 30.0)
-		var rendered := await capture_alignment("bar_%d" % elapsed)
-		var left_count := 0
-		var right_count := 0
-		for x: int in range(65, 833):
-			if full.get_pixel(x, 7) == empty.get_pixel(x, 7): continue
-			var color := rendered.get_pixelv(Vector2i(bar.global_position) + Vector2i(x, 7))
-			if color.is_equal_approx(full.get_pixel(x, 7)):
-				if x < 420: left_count += 1
-				else: right_count += 1
-		var expected := floori(355 * (1.0 - elapsed / 30.0))
-		check(left_count == expected and right_count == expected, "真实渲染时左右蓝条等长且同时向中央收拢")
-		check(rendered.get_pixelv(Vector2i(bar.global_position) + Vector2i(65, 7)).is_equal_approx(full.get_pixel(65, 7) if elapsed == 0.0 else empty.get_pixel(65, 7)), "左侧外端随时间移动，不再固定不动")
+		await verify_bar_pixels(1.0 - elapsed / 30.0, "realign_%.1f" % elapsed)
 	bar.update_time(20.0, 16.0)
-	check(bar.remaining_ratio == 0, "提前进入疲劳后蓝条保持空槽")
+	check(bar.remaining_ratio == 0, "提前进入疲劳后玻璃管保持空槽")
 	main._update_battle_timer()
 	check(bar.remaining_ratio == 1, "准备阶段恢复满条")
 

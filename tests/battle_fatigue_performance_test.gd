@@ -71,14 +71,16 @@ func _test_boundaries() -> void:
 func _test_countdown_colors() -> void:
 	var bar := TimeBar.new()
 	root.add_child(bar)
-	var green := Color("#5bef6c")
-	var yellow := Color("#ffdd43")
-	var red := Color("#ff4548")
-	for sample: Array in [[0.0, green], [15.0, green.lerp(yellow, 0.5)], [30.0, yellow], [45.0, yellow.lerp(red, 0.5)], [60.0, red]]:
+	var green := Color("#1ae7a7")
+	var yellow := Color("#ffcf31")
+	var orange := Color("#ff6123")
+	var red := Color("#cf1232")
+	for sample: Array in [[0.0, green], [15.0, green.lerp(yellow, 0.5)], [30.0, yellow],
+			[37.5, yellow.lerp(orange, 0.5)], [45.0, orange], [52.5, orange.lerp(red, 0.5)], [60.0, red]]:
 		var elapsed: float = sample[0]
 		bar.update_time(elapsed, BattleRules.FATIGUE_START_SECONDS)
 		check(is_equal_approx(bar.remaining_ratio, 1.0 - elapsed / 60.0) and bar._get_fill_color().is_equal_approx(sample[1]),
-			"%g秒的时间条宽度与渐变颜色使用同一剩余比例" % elapsed)
+			"%.1f秒的时间条宽度与渐变颜色使用同一剩余比例" % elapsed)
 	bar.update_time(25.0, 50.0)
 	check(bar.remaining_ratio == 0.5 and bar._get_fill_color() == yellow and bar.tooltip_text.contains("25.0"),
 		"黑夜提前风暴时，时间条与颜色使用调整后的起点")

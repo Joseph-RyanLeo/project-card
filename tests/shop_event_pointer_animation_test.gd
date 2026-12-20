@@ -62,6 +62,17 @@ func _run() -> void:
 		different[tile._hover_surface.force.snapped(Vector2.ONE * 0.0001)] = true
 		check(tile._visual.rotation == 0.0 and absf(tile._hover_surface.force.x) <= tile.IDLE_FORCE_LIMIT and absf(tile._hover_surface.force.y) <= tile.IDLE_FORCE_LIMIT and tile._visual.position.y == 0.0, "商品未指向时轻微透视倾斜，保持原来高度")
 	check(moving == initial.size() and moving > 1 and different.size() > 1, "各商品以独立随机透视方向持续缓慢变化")
+	main.ordinary_shop_offer_list.hide()
+	for tile: ShopOfferView in initial:
+		initial[tile] = tile._hover_surface.force
+	await process_frame
+	await process_frame
+	for tile: ShopOfferView in initial:
+		check(not tile.is_processing() and not tile._hover_surface.viewport.can_process() and tile._hover_surface.force == initial[tile], "收起商品暂停包装与指向动画")
+	main.ordinary_shop_offer_list.show()
+	await process_frame
+	for tile: ShopOfferView in initial:
+		check(tile.is_processing() and tile._hover_surface.viewport.can_process(), "重新展示后原商品恢复动画")
 	for stack: ShopPackStackView in main.ordinary_shop_offer_list.find_children("ShopPackStack_*", "Control", true, false):
 		var tile: ShopOfferView = stack._offers.back()
 		var hit_rect := tile.get_global_rect()

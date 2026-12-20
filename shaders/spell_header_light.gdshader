@@ -1,6 +1,7 @@
 shader_type canvas_item;
+render_mode unshaded, blend_premul_alpha;
 
-uniform vec2 header_size = vec2(42.0, 43.0); // 分类图标的原生像素尺寸
+uniform vec2 header_size = vec2(42.0, 43.0); // 分类图标的逻辑尺寸，含一行底影
 uniform float charge : hint_range(0.0, 1.0) = 0.0; // 由未释放令牌数量计算的常态亮度
 uniform float brightness_gain = 0.0; // 令牌数趋于饱和时的亮度增幅
 uniform float saturation_gain = 0.0; // 令牌数趋于饱和时的饱和度增幅
@@ -30,5 +31,12 @@ void fragment() {
 	float glow = release_glow * release_strength;
 	float frame_light = (1.0 - smoothstep(0.4, 2.8, abs(distance_to_frame))) * glow;
 	float halo = (1.0 - smoothstep(0.0, GLOW_MARGIN + 1.5, max(distance_to_frame, 0.0))) * glow * 0.65;
-	COLOR = vec4(mix(GOLD, mix(lit_color, GOLD, min(frame_light, 1.0)), source.a), clamp(max(source.a, halo), 0.0, 1.0)) * item_tint;
+	// 增饱和度会压暗部分色道，直接输出负差值会被截为零。
+	// 预乘混合先保留尽可能多的带网点底图，再补齐每个色道缺少的光。
+	vec3 target = mix(lit_color, GOLD, min(frame_light, 1.0));
+	vec3 loss = (source.rgb - target) / max(source.rgb, vec3(1.0 / 255.0));
+	float cover = max(0.0, max(max(loss.r, loss.g), loss.b));
+	float outer = min(halo, 1.0) * (1.0 - source.a);
+	vec3 gain = (target - source.rgb * (1.0 - cover)) * source.a;
+	COLOR = vec4(gain + GOLD * outer, cover * source.a + outer) * vec4(item_tint.rgb, 1.0) * item_tint.a;
 }

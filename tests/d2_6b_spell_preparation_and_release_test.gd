@@ -76,7 +76,10 @@ func _test_spell_durability_number_layout() -> void:
 	for view: CardView in views:
 		var displayed_durability := int(view.health_label.text)
 		aligned = aligned and displayed_durability == view._owned_card.spell_durability
-		aligned = aligned and view.health_label.position == CardView.get_health_value_position(displayed_durability)
+		aligned = aligned and (
+			view.health_label.position + view.health_label._stat_single_offset - view.health_icon.position
+			== CardView.get_health_value_position(displayed_durability) - view.health_icon_position
+		)
 	_expect(
 		aligned and views[1].health_label.text == "2" and duplicate_view.health_label.text == "1",
 		"四张正式法术按各OwnedCard剩余耐久定位桃心数字，同名实例互不共用耐久"
@@ -99,13 +102,13 @@ func _test_spell_durability_number_layout() -> void:
 	for view: CardView in non_spell_views:
 		var health_value := int(view.health_label.text)
 		other_layouts_match = other_layouts_match and (
-			view.health_label.position == CardView.get_health_value_position(health_value)
+			view.health_label.position + view.health_label._stat_single_offset - view.health_icon.position
+			== CardView.get_health_value_position(health_value) - view.health_icon_position
 		)
 		if view.card_data.card_type == CardData.CardType.EQUIPMENT:
 			other_layouts_match = other_layouts_match and (
-				view.armor_label.position == CardView.get_armor_value_position(
-					view.card_data.equipment_armor_delta
-				)
+				view.armor_label.position + view.armor_label._stat_single_offset - view.armor_icon.position
+				== CardView.get_armor_value_position(view.card_data.equipment_armor_delta) - view.armor_icon_position
 			)
 	_expect(
 		non_spell_views.size() == 3 and other_layouts_match,
@@ -116,19 +119,36 @@ func _test_spell_durability_number_layout() -> void:
 	await process_frame
 
 
+func _check_spell_visual(visual: Control, texture: Texture2D, expected_size: Vector2) -> void:
+	var shadow := visual.get_node_or_null("SpellShadow") as TextureRect
+	_expect(
+		visual.size == expected_size and texture.get_size() == expected_size * 4.0
+		and visual.material == SpellPreparationIconStyle.BODY_LIGHT
+		and visual.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		and shadow != null and shadow.texture == texture and shadow.size == expected_size
+		and shadow.material == SpellPreparationIconStyle.SHADOW_LIGHT
+		and shadow.show_behind_parent and shadow.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		"%s 保持原控件尺寸，主体线性采样，投影隔离且不拦截输入" % visual.name
+	)
+
+
 func _test_main_preparation_snapshot_and_save() -> void:
 	if FileAccess.file_exists(SAVE_PATH):
 		DirAccess.remove_absolute(SAVE_PATH)
 	var main := await _new_main()
 	var tray_background := main.spell_preparation_tray.get_child(0) as TextureRect
 	_expect(
-		main.spell_preparation_tray.size == Vector2(193.0, 310.0)
+		main.spell_preparation_tray.size == Vector2(195, 324)
 		and main.spell_preparation_tray.position == main.SPELL_PREPARATION_TRAY_POSITION
-		and tray_background.texture.get_size() == main.spell_preparation_tray.size
+		and tray_background.size == main.spell_preparation_tray.size
 		and main.spell_preparation_tray.z_index + tray_background.z_index < -60
 		and main.spell_preparation_tray.mouse_filter == Control.MOUSE_FILTER_IGNORE,
 		"法术板使用原比例原尺寸素材，位于种子下方并把背景绘制在战场底板后"
 	)
+	for tray: Control in [main.spell_preparation_tray, main.enemy_spell_preparation_tray]:
+		for column: Control in tray._columns:
+			var header := column.get_child(0) as TextureRect
+			_check_spell_visual(header, header.texture, Vector2(42, 43))
 	var master_bus_index := AudioServer.get_bus_index("Master")
 	main.battle_volume_slider.value = 40.0
 	var audio_volume_applied := is_equal_approx(
@@ -137,6 +157,8 @@ func _test_main_preparation_snapshot_and_save() -> void:
 	)
 	main.battle_volume_slider.value = 25.0
 	_expect(audio_volume_applied, "移动音量滑条仍实际更新全局 Master 总线音量")
+	var top: float = main.spell_preparation_tray.LIST_TOP
+	var first_point := Vector2(30, top + 5)
 	var spell := _owned_spell(main, SIDE_BY_SIDE, &"main_prepared_side_by_side")
 	main._sync_legacy_collection_cards()
 	var drag_data := {
@@ -145,26 +167,25 @@ func _test_main_preparation_snapshot_and_save() -> void:
 		"owned_card": spell,
 		"source_type": &"collection",
 	}
-	main.spell_preparation_tray.call("_drop_data", Vector2(20, 42), drag_data)
+	main.spell_preparation_tray.call("_drop_data", first_point, drag_data)
 	var first_icon := main.spell_preparation_tray._icons_by_instance_id.get(spell.instance_id) as TextureButton
-	var icon_column := SpellPreparationIconStyle.source_column_for_trigger(
-		spell.card_data.spell_trigger_kind
-	)
 	_expect(
 		first_icon != null
-		and first_icon.texture_normal == SpellPreparationIconStyle.get_texture(icon_column, spell.card_data.rarity),
-		"准备法术按启动类别与品级显示对应图标素材"
+		and first_icon.texture_normal == SpellPreparationIconStyle.get_texture(spell.card_data)
+		and first_icon._build_drag_data(Vector2(3, 8)).spell_icon_texture == first_icon.texture_normal,
+		"准备法术和拖动令牌按启动类别复用同一造型"
 	)
+	_check_spell_visual(first_icon, first_icon.texture_normal, Vector2(42, 42))
 	var unprepared_copy: OwnedCard = main.owned_card_collection.create_card(SIDE_BY_SIDE)
 	main._sync_legacy_collection_cards()
-	var prepared_page_ghost := _page_snapshot_ghost_state(main, spell)
-	var unprepared_page_ghost := _page_snapshot_ghost_state(main, unprepared_copy)
+	var prepared_page_ghost := _show_collection_ghost_state(main, spell)
+	var unprepared_page_ghost := _show_collection_ghost_state(main, unprepared_copy)
 	_expect(
 		bool(prepared_page_ghost.get("found", false))
 		and bool(prepared_page_ghost.get("ghost", false))
 		and bool(unprepared_page_ghost.get("found", false))
 		and not bool(unprepared_page_ghost.get("ghost", true)),
-		"翻页快照只把已准备的OwnedCard实例保持虚影，同名未准备副本仍为实体"
+		"收藏页只把已准备的OwnedCard实例显示为虚影，同名未准备副本仍为实体"
 	)
 	await _test_prepared_spell_page_turn(main, spell)
 	var refreshed_cards: Array[OwnedCard] = [spell]
@@ -197,19 +218,22 @@ func _test_main_preparation_snapshot_and_save() -> void:
 		"source_type": &"collection",
 	}
 	var condition_column_preview := bool(main.spell_preparation_tray.call(
-		"_can_drop_data", Vector2(150.0, 100.0), cross_column_data
+		"_can_drop_data", Vector2(150, top + 63), cross_column_data
 	))
 	var preview_index: int = main.spell_preparation_tray.insertion_index_for_global_position(
-		main.spell_preparation_tray.get_global_transform_with_canvas() * Vector2(150.0, 100.0),
+		main.spell_preparation_tray.get_global_transform_with_canvas() * Vector2(150, top + 63),
 		cross_column_data
 	)
 	_expect(
 		condition_column_preview
-		and main.spell_preparation_tray._insertion_marker.position.x == 70.0
-		and main.spell_preparation_tray._insertion_ghost.visible,
+		and main.spell_preparation_tray._insertion_marker.position.x == 77.0
+		and main.spell_preparation_tray._insertion_ghost.visible
+		and main.spell_preparation_tray._insertion_ghost.texture == SpellPreparationIconStyle.get_texture(HEALING_AURA),
 		"条件法术指针横穿到准备列时仍在条件列显示黄色位置条和目标虚影"
 	)
-	main.spell_preparation_tray.call("_drop_data", Vector2(150.0, 100.0), cross_column_data)
+	var ghost := main.spell_preparation_tray._insertion_ghost as TextureRect
+	_check_spell_visual(ghost, ghost.texture, Vector2(42, 42))
+	main.spell_preparation_tray.call("_drop_data", Vector2(150, top + 63), cross_column_data)
 	_expect(
 		main.prepared_spell_instance_ids.find(cross_column_spell.instance_id) == preview_index
 		and main.prepared_spell_instance_ids[preview_index] == cross_column_spell.instance_id
@@ -226,7 +250,7 @@ func _test_main_preparation_snapshot_and_save() -> void:
 	main.spell_preparation_tray.begin_card_carry(condition_a.instance_id)
 	var order_before_middle_preview: Array = main.prepared_spell_instance_ids.duplicate()
 	var middle_accepted := bool(main.spell_preparation_tray.call(
-		"_can_drop_data", Vector2(150.0, 79.0), move_condition_data
+		"_can_drop_data", Vector2(150, top + 42), move_condition_data
 	))
 	var preview_positions: Dictionary = main.spell_preparation_tray._target_positions
 	_expect(
@@ -235,7 +259,7 @@ func _test_main_preparation_snapshot_and_save() -> void:
 		and main.prepared_spell_instance_ids == order_before_middle_preview,
 		"向下插入时后方图标让出完整42像素目标虚影，预览不修改实际顺序"
 	)
-	main.spell_preparation_tray.call("_drop_data", Vector2(150.0, 79.0), move_condition_data)
+	main.spell_preparation_tray.call("_drop_data", Vector2(150, top + 42), move_condition_data)
 	main.spell_preparation_tray.end_card_carry()
 	var settled_positions: Dictionary = main.spell_preparation_tray._target_positions
 	_expect(
@@ -245,9 +269,9 @@ func _test_main_preparation_snapshot_and_save() -> void:
 	)
 	main.spell_preparation_tray.begin_card_carry(condition_a.instance_id)
 	var move_to_end_accepted := bool(main.spell_preparation_tray.call(
-		"_can_drop_data", Vector2(150.0, 130.0), move_condition_data
+		"_can_drop_data", Vector2(150, top + 93), move_condition_data
 	))
-	main.spell_preparation_tray.call("_drop_data", Vector2(150.0, 130.0), move_condition_data)
+	main.spell_preparation_tray.call("_drop_data", Vector2(150, top + 93), move_condition_data)
 	main.spell_preparation_tray.end_card_carry()
 	_expect(
 		move_to_end_accepted
@@ -271,7 +295,7 @@ func _test_main_preparation_snapshot_and_save() -> void:
 	var scroll_incoming := _owned_spell(main, HEALING_AURA, &"scroll_incoming_spell")
 	var scroll_drag_data := {"owned_card": scroll_incoming, "source_type": &"collection"}
 	var scroll_preview := bool(main.spell_preparation_tray.call(
-		"_can_drop_data", Vector2(150.0, 100.0), scroll_drag_data
+		"_can_drop_data", Vector2(150, top + 63), scroll_drag_data
 	))
 	var expected_scroll_index := clampi(
 		floori((63.0 + condition_scroll.scroll_vertical + 10.5) / 21.0),
@@ -318,10 +342,10 @@ func _test_main_preparation_snapshot_and_save() -> void:
 	var late_drag_data := {"owned_card": late_prepared, "source_type": &"collection"}
 	var early_drag_data := {"owned_card": early_prepared, "source_type": &"collection"}
 	var late_drop_preview := bool(main.spell_preparation_tray.call(
-		"_can_drop_data", Vector2(150.0, 42.0), late_drag_data
+		"_can_drop_data", Vector2(150, top + 5), late_drag_data
 	))
 	var late_preview_index: int = main.spell_preparation_tray._preview_index
-	main.spell_preparation_tray.call("_drop_data", Vector2(150.0, 42.0), late_drag_data)
+	main.spell_preparation_tray.call("_drop_data", Vector2(150, top + 5), late_drag_data)
 	var early_drop_preview := bool(main.spell_preparation_tray.call(
 		"_can_drop_data", Vector2(150.0, 250.0), early_drag_data
 	))
@@ -355,16 +379,16 @@ func _test_main_preparation_snapshot_and_save() -> void:
 		"owned_card": duplicate_spell,
 		"source_type": &"collection",
 	}
-	main.spell_preparation_tray.set_capacity(1)
+	main.spell_preparation_capacity = 1
 	_expect(
-		not main.spell_preparation_tray.call("_can_drop_data", Vector2(20, 42), duplicate_drag_data),
+		not main.spell_preparation_tray.call("_can_drop_data", first_point, duplicate_drag_data),
 		"准备栏达到容量后拒绝新的法术实例"
 	)
 	_expect(
 		not main.spell_preparation_tray.call("_can_drop_data", Vector2(20, 10), drag_data),
 		"标题区等非槽位位置拒绝法术投放"
 	)
-	main.spell_preparation_tray.set_capacity(10)
+	main.spell_preparation_capacity = 10
 	main._sync_legacy_collection_cards()
 	main._on_spell_preparation_drop_requested(duplicate_drag_data, 1)
 	var second_icon := main.spell_preparation_tray._icons_by_instance_id.get(duplicate_spell.instance_id) as TextureButton
@@ -388,26 +412,31 @@ func _test_main_preparation_snapshot_and_save() -> void:
 	)
 	var click_spell := _owned_spell(main, SIDE_BY_SIDE, &"main_click_prepared_spell")
 	main._sync_legacy_collection_cards()
-	var click_drag_data := {
-		"kind": &"card",
-		"card_data": SIDE_BY_SIDE,
-		"owned_card": click_spell,
-		"source_type": &"collection",
-	}
+	var view := CARD_VIEW_SCENE.instantiate() as CardView
+	view.set_card_data(SIDE_BY_SIDE)
+	view.set_owned_card(click_spell)
+	view.configure_drag_source(true, &"collection")
+	root.add_child(view)
+	var click_drag_data := view._build_drag_data(view.card_size * 0.5)
+	view.queue_free()
 	main._on_click_carry_requested(click_drag_data, Vector2(480.0, 220.0))
-	var tray_drop_point: Vector2 = main.spell_preparation_tray.get_global_transform_with_canvas() * Vector2(20.0, 42.0)
+	var held: TextureRect = main._click_carry_preview.get_spell_preparation_visual()
+	_check_spell_visual(held, held.texture, Vector2(42, 42))
+	var tray_drop_point: Vector2 = main.spell_preparation_tray.get_global_transform_with_canvas() * first_point
 	main._commit_click_carry(tray_drop_point)
 	var click_icon := main.spell_preparation_tray._icons_by_instance_id.get(click_spell.instance_id) as TextureButton
 	_expect(
 		main.prepared_spell_instance_ids.has(click_spell.instance_id)
 		and main.spell_preparation_tray._drop_transitions.has(click_spell.instance_id)
-		and click_icon != null,
+		and click_icon != null
+		and click_icon.texture_normal == click_drag_data.spell_icon_texture,
 		"点按携带在释放位置衔接卡牌到图标的渐变动画"
 	)
-	for _frame_index: int in 24:
-		await process_frame
+	var transition := main.spell_preparation_tray._drop_transitions.get(StringName("visual_%s" % click_spell.instance_id)) as TextureRect
+	_check_spell_visual(transition, transition.texture, Vector2(42, 42))
+	await create_timer(main.spell_preparation_tray.DROP_TRANSITION_DURATION + 0.1).timeout
 	_expect(
-		is_equal_approx(click_icon.modulate.a, 1.0),
+		is_instance_valid(click_icon) and is_equal_approx(click_icon.modulate.a, 1.0),
 		"卡牌渐隐完成后目标法术图标恢复完整不透明度"
 	)
 	_expect(
@@ -434,7 +463,7 @@ func _test_main_preparation_snapshot_and_save() -> void:
 	return_drag_data["source_type"] = &"spell_preparation"
 	main._on_collection_card_dropped(return_drag_data, Vector2.ZERO)
 	_expect(main.prepared_spell_instance_ids.is_empty(), "准备栏法术拖回收藏会解除准备状态")
-	main.spell_preparation_tray.call("_drop_data", Vector2(20, 42), drag_data)
+	main.spell_preparation_tray.call("_drop_data", first_point, drag_data)
 	_expect(main.save_run_to_path(SAVE_PATH) == OK, "准备顺序可写入真实本局JSON存档")
 	_expect(main.start_battle(8123, false), "准备快照可带入正式战斗入口")
 	_expect(
@@ -772,32 +801,15 @@ func _test_prepared_spells_consume_empty_attempts() -> void:
 	_free_controller(full_row_controller)
 
 
-func _page_snapshot_ghost_state(main: Node, wanted: OwnedCard) -> Dictionary:
+func _show_collection_ghost_state(main: Node, wanted: OwnedCard) -> Dictionary:
 	var displayed_cards: Array[CardData] = main.get_displayed_collection_cards()
-	var filtered_index := -1
-	for index: int in displayed_cards.size():
-		if main._get_owned_card_for_collection_index(displayed_cards, index) == wanted:
-			filtered_index = index
-			break
+	var filtered_index := _find_owned_collection_index(main, displayed_cards, wanted)
 	if filtered_index < 0:
 		return {"found": false, "ghost": false}
-	var page_index: int = filtered_index / main.COLLECTION_SLOTS_PER_PAGE
-	var page_side: int = (filtered_index % main.COLLECTION_SLOTS_PER_PAGE) / 6
-	var page := main._create_page_turn_snapshot(
-		page_side,
-		page_index,
-		displayed_cards,
-		main._get_regular_page_texture(page_side),
-		true
-	) as Control
-	var card_layer := page.get_node("CardLayer") as Control
-	var result := {"found": false, "ghost": false}
-	for slot: Control in card_layer.get_children():
-		if slot.has_meta("owned_card") and slot.get_meta("owned_card") == wanted:
-			result["found"] = true
-			result["ghost"] = bool(slot.get_meta("is_deployed_ghost"))
-	page.free()
-	return result
+	# 现在翻页直接移交原卡位。读取目标展开页中的实际卡位，动画时另查活动与固定两面。
+	main.current_collection_page = filtered_index / main.COLLECTION_SLOTS_PER_PAGE
+	main._build_collection_cards()
+	return _visible_collection_ghost_state(main, wanted)
 
 
 func _test_prepared_spell_page_turn(main: Node, wanted: OwnedCard) -> void:
@@ -871,10 +883,7 @@ func _turn_overlay_ghost_state(main: Node, wanted: OwnedCard) -> Dictionary:
 	var overlay := main._page_turn_overlay as Control
 	if not is_instance_valid(overlay):
 		return {"found": false, "ghost": false}
-	for page: Control in overlay.get_children():
-		var layer := page.get_node_or_null("CardLayer") as Control
-		if layer == null:
-			continue
+	for layer: Control in overlay.find_children("CardLayer", "Control", true, false):
 		for slot: Control in layer.get_children():
 			if slot.get_meta("owned_card", null) != wanted:
 				continue

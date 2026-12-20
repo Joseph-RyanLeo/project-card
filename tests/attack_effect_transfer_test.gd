@@ -34,7 +34,10 @@ func _run() -> void:
 	check(Profiles.export_profiles(JSON_PATH, drafts) == OK, "全部类型草稿导出JSON")
 	check(Profiles.get_profiles() == original, "导出不提前应用草稿")
 	var result := Profiles.read_profile_file(JSON_PATH)
-	check(result.success, "导出文件可读回")
+	check(result.success, "导出文件可读回 " + result.get("error", ""))
+	if not result.success:
+		quit(1)
+		return
 	for id: StringName in Profiles.PROFILE_IDS:
 		check(result.profiles[id].mask_kind == drafts[id].mask_kind, "样式往返：" + String(id))
 		for field: Dictionary in Profiles.NUMERIC_FIELDS:
@@ -53,9 +56,27 @@ func _run() -> void:
 	check(cfg.load(CFG_PATH) == OK and cfg.get_sections().size() == Profiles.PROFILE_IDS.size() and is_equal_approx(float(cfg.get_value("ranged_attack", "duration")), drafts[&"ranged_attack"].duration), "正式保存文件包含全部类型")
 	check(Profiles.save_profiles(original, "/private/tmp/project-card-missing-parent/config.cfg") != OK and Profiles.get_profiles() == result.profiles, "保存失败不改变运行配置")
 	var good: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(JSON_PATH))
+	var legacy := good.duplicate(true)
+	legacy.version = 3
+	for profile: Dictionary in legacy.profiles.values():
+		for key: String in ["pixel_launch", "pixel_path", "pixel_impact"]:
+			profile.erase(key)
+		if profile.mask_kind == "pixel_action": profile.mask_kind = "soul_ribbon"
+	write_document(legacy)
+	var migrated := Profiles.read_profile_file(JSON_PATH)
+	check(migrated.success and migrated.profiles.ranged_attack.pixel_path == 3 and migrated.profiles.ranged_attack.mask_kind == drafts.ranged_attack.mask_kind, "旧版配置保留样式，补齐对应行动的推荐款")
 	var invalid: Array[Dictionary] = []
 	var broken := good.duplicate(true)
+	broken.profiles.magic_attack.pixel_impact = 0.5
+	invalid.append(broken)
+	broken = good.duplicate(true)
+	broken.profiles.melee_attack.pixel_launch = 15
+	invalid.append(broken)
+	broken = good.duplicate(true)
 	broken.version = 999
+	invalid.append(broken)
+	broken = good.duplicate(true)
+	broken.version = 3.5
 	invalid.append(broken)
 	broken = good.duplicate(true)
 	broken.profiles.erase("water_spread")

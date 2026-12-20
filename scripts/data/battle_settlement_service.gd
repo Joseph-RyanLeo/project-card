@@ -185,6 +185,12 @@ func settle(
 		var amount := int(entry.get("amount", 0))
 		match kind:
 			BattleRunRewardLedger.KIND_GOLD:
+				if entry.get("effect_id") == &"rare_mission":
+					var task: Dictionary = entry.parameters
+					var carrier := owned_collection.get_by_instance_id(task.id)
+					if carrier == null or carrier.active_rare_name(task.slot) != "密令": continue
+					if int(carrier.rare_runes[task.slot].get("mission", 0)) != task.goal: continue
+					carrier.rare_runes[task.slot] = {}
 				if not reward_state.add_gold(amount):
 					_restore_transaction(owned_collection, rollback_collection, reward_state, rollback_rewards)
 					return _failure("gold_apply_failed", battle_id)
@@ -399,6 +405,14 @@ func _validate_entries(
 		):
 			return _failure("invalid_reward_entry_value", battle_id)
 		var parameters := entry.get("parameters", {}) as Dictionary
+		if entry.get("effect_id") == &"rare_mission":
+			var goal := int(parameters.get("goal", -1))
+			if entry.kind != BattleRunRewardLedger.KIND_GOLD or goal < 0 or goal >= OwnedCard.RUNE_GOLD.size() or entry.amount != OwnedCard.RUNE_GOLD[goal]:
+				return _failure("invalid_rune_mission_reward", battle_id)
+			var carrier := owned_collection.get_by_instance_id(StringName(parameters.get("id", "")))
+			var slot := int(parameters.get("slot", -1))
+			if carrier == null or carrier.active_rare_name(slot) != "密令" or int(carrier.rare_runes[slot].get("mission", 0)) != goal:
+				return _failure("invalid_rune_mission_slot", battle_id)
 		if entry.get("kind") == BattleRunRewardLedger.KIND_RANDOM_EMBLEM_INSTANCE:
 			if (parameters.get("emblem_id", &"") as StringName).is_empty() or (parameters.get("emblem_instance_id", &"") as StringName).is_empty():
 				return _failure("invalid_random_emblem_parameters", battle_id)

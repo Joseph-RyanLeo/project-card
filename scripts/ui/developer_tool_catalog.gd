@@ -10,4 +10,6 @@ const ENTRIES := [
 	["卡名字体调试", "CardFontLabButton", &"card_font_lab"],
 	["战斗实验室", "BattleLabButton", &"battle_lab"],
 	["骰子模型查看器", "DiceModelViewerButton", &"dice_model_viewer"],
+	["指示物展厅", "IndicatorGalleryButton", &"indicator_gallery"],
+	["事件板布景编辑器", "EventDecorEditorButton", &"event_decor_editor"],
 ]

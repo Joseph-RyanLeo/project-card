@@ -11,7 +11,6 @@ const Unknown = preload("res://scripts/ui/gallery_unknown_card.gd")
 const Art = preload("res://scripts/ui/arcade_monitor.gd")
 const BookCoverTransition = preload("res://scripts/ui/book_cover_transition.gd")
 const BOOK_ART := preload("res://assets/ui/gallery/book.png")
-const CLOSED_BOOK_ART := preload("res://assets/ui/gallery/closed.png")
 const PAPER_ART := preload("res://assets/ui/gallery/top_spread.png")
 const FILTER_ART := preload("res://assets/ui/gallery/filters.png")
 const SIDE_TABS := preload("res://assets/ui/gallery/side_tabs.png")
@@ -21,7 +20,6 @@ const STICKER_SLOTS := preload("res://assets/ui/gallery/sticker_slots.png")
 const ELEMENT_SLOTS := preload("res://assets/ui/gallery/element_slots.png")
 const PACK_ART := preload("res://assets/ui/gallery/pack_filter.png")
 const POCKET_SHADER := preload("res://shaders/gallery_pocket_sheet.gdshader")
-const PAGE_REFLECTION_SHADER := preload("res://shaders/gallery_page_reflection.gdshader")
 const ActionTabStyle = preload("res://scripts/ui/collection_action_tab_style.gd")
 const TYPES := [CardData.CardType.MINION, CardData.CardType.SPELL, CardData.CardType.EQUIPMENT, CardData.CardType.RESOURCE]
 const TYPE_NAMES := ["随从", "法术", "装备", "资源"]
@@ -29,10 +27,7 @@ const CARD_GRADES := [CardData.Rarity.I, CardData.Rarity.II, CardData.Rarity.III
 const STICKER_GRADES := [CardData.Rarity.I, CardData.Rarity.II, CardData.Rarity.III, CardData.Rarity.V]
 const GRADE_NAMES := ["I", "II", "III", "IV", "V"]
 const SECTIONS := ["卡牌", "纹章", "伤势"]
-const CANVAS := Vector2(1280, 720) # 原稿的像素画布
-const BOOK_POSITION := Vector2(66, 54) # 新原稿书封左上角
-const BOOK_SECONDS := 0.32 # 从书脊打开至整体展开的时长
-const CLOSE_SECONDS := 0.19 # 珍藏册双页合回闭合侧面的时长
+const CANVAS := BookCoverTransition.CANVAS
 const DIM_ALPHA := 0.68 # 珍藏册打开时大厅的压暗强度
 const MUTED_CARD := Color(0.50, 0.50, 0.50) # 行动方式不匹配的收藏实例压暗强度
 const PAPER_INK := Color("3c2926")
@@ -43,21 +38,18 @@ const ACTION_TAB_ICON_DROP := 4 # 图标相对原排版下移的像素数，露�
 const ACTION_TAB_HIT_HEIGHT := 43 # 覆盖展开到越位时在纸上露出的书签部分
 const TYPE_TAB_REST_Y := 59 # 卡种书签未选中时的顶边
 const RARITY_FADE_SECONDS := 0.16 # 品级标记亮起与熄灭的过渡时长
-const PAPER_POSITION := Vector2(107, 87) # 原稿最上方一层纸的左上角
-const PAPER_SIZE := Vector2(532, 550) # 每张纸的原生尺寸，右页从 x639 的书脊开始
+const PAPER_SIZE := Vector2(532, 550) # 每张纸的原生尺寸
+const PAPER_POSITION := BookCoverTransition.CENTER - PAPER_SIZE * Vector2(1.0, 0.5) # 左页左上角
 const PAGE_EDGE_SIZE := Vector2(42, 550) # 纸叠左右各一条整高翻页热区
 const PAGE_TURN_SECONDS := 0.60 # 珍藏册正翻或反翻一页的时长
 const BOOKMARK_TURN_SECONDS := 1.0 # 点击章节书签时三张纸翻动的总时长
 const PAGE_Z := 1 # 首层纸叠在普通书签前，当前分类书签在首层纸前
 const SECTION_TAB_Z := PAGE_Z + 1 # 当前右签高于静止纸页，仍在卷起的活动页下方
 const SECTION_TAB_OVERLAP := 8 # 书签嵌入纸边的原生像素
-const SECTION_TAB_SOURCE_SHADE := 35 # 原稿从嵌入端起的阴影宽度，包含被纸盖住的部分
+const SECTION_TAB_SOURCE_SHADE := 35 # 原稿嵌入端的旧阴影宽度，保留最内侧两像素描边
 const SECTION_TAB_TOP := 124 # 首枚章节书签的顶边位置
 const SECTION_TAB_FONT_SIZE := 16 # 章节书签的原生字号
 const SECTION_TAB_REGIONS := [Rect2i(0, 0, 112, 38), Rect2i(0, 49, 101, 38), Rect2i(0, 100, 107, 38)] # 原稿三枚签的像素范围
-const CLOSED_PAPER := Rect2i(13, 32, 54, 550) # 闭合图里的浅色纸叠
-const PAPER_EDGE_LAYERS := Vector3i(89, 98, 107) # 展开图左侧两层纸叠及顶页的原稿位置
-const CLOSED_TAB_MARKS: Array[Rect2i] = [Rect2i(26, 70, 3, 38), Rect2i(35, 119, 3, 38), Rect2i(47, 170, 3, 38)] # 闭合图上卡牌、纹章和伤势的色条
 const COLLECTION_COLUMNS := [125, 273, 397, 521, 658, 806, 930, 1054] # 收藏首列图鉴与后三列实例之间留宽缝
 const RESOURCE_COLUMNS := [140, 262, 384, 506, 673, 795, 917, 1039] # 资源图鉴按原稿等距排布
 const COLLECTION_SLOTS_ORIGIN := Vector2(118, 117) # 收藏分组底框左上角
@@ -161,11 +153,9 @@ func _ready() -> void:
 	_silhouette.shader = mask
 	_cover = BookCoverTransition.new()
 	add_child(_cover)
-	var cover_bounds := Rect2(BOOK_POSITION, BOOK_ART.get_size())
-	_cover.setup(cover_bounds, CLOSED_BOOK_ART, DIM_ALPHA)
+	_cover.setup(BOOK_ART.get_size(), Rect2(PAPER_POSITION, PAPER_SIZE), DIM_ALPHA)
 	_dim = _cover.dim
 	_book = _cover.spread
-	Art.picture(_book, BOOK_ART, cover_bounds)
 	_paper = Control.new()
 	_paper.z_index = PAGE_Z
 	_paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -185,7 +175,6 @@ func _ready() -> void:
 	_build_filters()
 	_build_navigation()
 	_build_tabs()
-	_cover.map_details(CLOSED_PAPER, PAPER_EDGE_LAYERS, PAPER_POSITION.y, CLOSED_TAB_MARKS, _section_buttons, PAGE_Z)
 	_build_pack_picker()
 	_filter_changed(false)
 
@@ -211,7 +200,9 @@ func _build_pocket_sheets() -> void:
 func _align_card_pockets() -> void:
 	var columns := _card_columns()
 	var resource_page := _type == CardData.CardType.RESOURCE
-	_card_slots.texture = CARD_SLOTS if resource_page else COLLECTION_SLOTS
+	var backing := CARD_SLOTS if resource_page else COLLECTION_SLOTS
+	if _card_slots.texture == backing and _pocket_sheets[0].size.x > 0: return
+	_card_slots.texture = backing
 	_card_slots.position = Vector2(columns[0], CARD_TOP) if resource_page else COLLECTION_SLOTS_ORIGIN
 	_card_slots.size = _card_slots.texture.get_size()
 	var margin := POCKET_PADDING + POCKET_SHEET_PADDING
@@ -230,11 +221,13 @@ func _align_card_pockets() -> void:
 
 
 func _process(delta: float) -> void:
-	if not _card_slots.is_visible_in_tree() or _turn_overlay != null: return
+	if _cover.animating or not _card_slots.is_visible_in_tree() or _turn_overlay != null: return
 	var previous := _pocket_sweep_time
 	_pocket_sweep_time = fposmod(previous + delta, POCKET_SWEEP_SECONDS + POCKET_SWEEP_PAUSE)
-	if minf(previous, _pocket_sweep_time) > POCKET_SWEEP_SECONDS and _pocket_sweep_visibility >= 1.0: return
-	_pocket_sweep_visibility = minf(1.0, _pocket_sweep_visibility + delta / POCKET_SWEEP_RESUME_SECONDS)
+	var resuming := _pocket_sweep_visibility < 1.0
+	if minf(previous, _pocket_sweep_time) > POCKET_SWEEP_SECONDS and not resuming: return
+	if resuming:
+		_pocket_sweep_visibility = minf(1.0, _pocket_sweep_visibility + delta / POCKET_SWEEP_RESUME_SECONDS)
 	var sweep := minf(_pocket_sweep_time / POCKET_SWEEP_SECONDS, 1.0)
 	var light := POCKET_SWEEP_START.lerp(POCKET_SWEEP_END, sweep)
 	var weight := smoothstep(0.0, 0.12, sweep) * (1.0 - smoothstep(0.88, 1.0, sweep)) * POCKET_SWEEP_WEIGHT
@@ -242,32 +235,28 @@ func _process(delta: float) -> void:
 		var film := sheet.material as ShaderMaterial
 		film.set_shader_parameter("light_position", light)
 		film.set_shader_parameter("light_weight", weight)
-		film.set_shader_parameter("sweep_visibility", _pocket_sweep_visibility)
+		if resuming: film.set_shader_parameter("sweep_visibility", _pocket_sweep_visibility)
 
 func animate_book(opening: bool) -> void:
 	if not opening:
 		_close_pack()
 		_cancel_turn()
 		_clear_pocket_hover()
-	await _cover.animate(opening, BOOK_SECONDS if opening else CLOSE_SECONDS)
+	await _cover.animate(opening)
 
 
 func _build_tabs() -> void:
 	var source := SIDE_TABS.get_image()
-	var left_shade_end := SECTION_TAB_OVERLAP + ceili((SECTION_TAB_SOURCE_SHADE - SECTION_TAB_OVERLAP) * 0.5)
 	for index: int in SECTIONS.size():
 		var region: Rect2i = SECTION_TAB_REGIONS[index]
-		var back := source.get_region(region)
 		var front := source.get_region(region)
-		var fill := Rect2i(40, region.position.y, 1, region.size.y)
-		# 用同一行主色去掉右签阴影，左签只保留纸边外原有阴影的一半。
+		var fill := Rect2i(SECTION_TAB_SOURCE_SHADE, region.position.y, 1, region.size.y)
+		# 正反面共用无阴影底色，压在纸边下的那一面由三维材质投影。
 		for x: int in range(2, SECTION_TAB_SOURCE_SHADE):
 			front.blit_rect(source, fill, Vector2i(x, 0))
-			if x >= left_shade_end:
-				back.blit_rect(source, fill, Vector2i(x, 0))
-		back.flip_x()
-		_section_tab_backs.append(ImageTexture.create_from_image(back))
 		_section_tab_fronts.append(ImageTexture.create_from_image(front))
+		front.flip_x()
+		_section_tab_backs.append(ImageTexture.create_from_image(front))
 		var bounds := _section_tab_rect(index, true)
 		var button := _text_button(_book, "", "GalleryTab%d" % index, bounds, _change_section.bind(index))
 		button.tooltip_text = SECTIONS[index]
@@ -755,7 +744,7 @@ func _start_turn(before: Array[Control], forward: bool, leaves: int, seconds: fl
 		forward, leaves, _paper_textures[moving], _paper_textures[stationary]
 	)
 	if front_reflection != null or back_reflection != null:
-		curl.light_reflective_faces(PAGE_REFLECTION_SHADER, front_reflection, back_reflection)
+		curl.light_reflective_faces(front_reflection, back_reflection)
 	for film: ColorRect in [_page_film(before[stationary], stationary), _page_film(_turn_pages[moving], moving)]:
 		if film == null: continue
 		var coating := film.material as ShaderMaterial
@@ -763,6 +752,7 @@ func _start_turn(before: Array[Control], forward: bool, leaves: int, seconds: fl
 		curl.progress_changed.connect(func(value: float):
 			coating.set_shader_parameter("sweep_visibility", visibility * (1.0 - smoothstep(0.0, POCKET_SWEEP_FADE_END, value))))
 	curl.attach_bookmarks(turning_tabs, _draw_turning_tab)
+	_cover.turn_pages(curl)
 	_paper.hide()
 	_page_tween = curl.animate(self, _finish_turn, seconds)
 
@@ -1058,7 +1048,8 @@ func dismiss_top() -> bool:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or _cover.animating or is_instance_valid(_inspection) or is_instance_valid(_derived_preview) or _pack_popup.visible: return
 	if not event is InputEventMouseButton or not event.pressed or event.button_index not in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: return
-	if not Rect2(BOOK_POSITION, BOOK_ART.get_size()).has_point(_book.get_global_transform_with_canvas().affine_inverse() * event.position): return
+	var cover := Rect2((CANVAS - BOOK_ART.get_size()) * 0.5, BOOK_ART.get_size())
+	if not cover.has_point(_book.get_global_transform_with_canvas().affine_inverse() * event.position): return
 	change_page(-1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
 	get_viewport().set_input_as_handled()
 

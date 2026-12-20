@@ -229,8 +229,7 @@ func _find_target(
 	item: CelestialIndicator,
 	pointer_global: Vector2
 ) -> Dictionary:
-	var texture := CelestialIndicatorStyle.get_texture(item.kind)
-	var display_size := texture.get_size()
+	var mask: Texture2D = CelestialIndicatorStyle.PLACEMENT_MASKS[item.kind]
 	for row: BattlefieldRow in _rows():
 		for slot: BoardSlot in row._get_visible_real_slots():
 			var squad := slot.get_squad_data()
@@ -243,11 +242,10 @@ func _find_target(
 			var center_card_position := card_transform.affine_inverse() * center
 			if not Rect2(Vector2.ZERO, card.card_size).has_point(center_card_position):
 				continue
-			var start_center := card_transform.affine_inverse() * center
 			var snapped_center := CardView.find_nearest_attachment_center(
-				texture,
-				display_size,
-				start_center,
+				mask,
+				mask.get_size(),
+				center_card_position,
 				DROP_TRAVEL
 			)
 			if snapped_center.is_finite():
@@ -303,7 +301,7 @@ func get_item_canvas_rect(id: StringName) -> Rect2:
 
 
 func get_inventory_slot_position(index: int, exclude_id: StringName = &"") -> Vector2:
-	return find_inventory_position(Vector2(44, 49), _default_tray_position(index), exclude_id)
+	return find_inventory_position(SentryIndicatorStyle.DISPLAY_SIZE, _default_tray_position(index), exclude_id)
 
 
 func find_inventory_position(item_size: Vector2, requested: Vector2, exclude_id: StringName) -> Vector2:
@@ -320,7 +318,7 @@ func find_inventory_position(item_size: Vector2, requested: Vector2, exclude_id:
 
 
 func _clamp_tray_position(item: CelestialIndicator, point: Vector2) -> Vector2:
-	var size := CelestialIndicatorStyle.get_texture(item.kind).get_size()
+	var size := CelestialIndicatorStyle.get_display_size(item.kind)
 	return Vector2(
 		clampf(point.x, 0.0, TRAY_SIZE.x - size.x),
 		clampf(point.y, 0.0, TRAY_SIZE.y - size.y)
@@ -331,7 +329,7 @@ func _find_tray_target(center: Vector2, item: CelestialIndicator) -> Dictionary:
 	var local_center := _tray.get_global_transform_with_canvas().affine_inverse() * center
 	if not Rect2(Vector2.ZERO, TRAY_SIZE).has_point(local_center):
 		return {}
-	var size := CelestialIndicatorStyle.get_texture(item.kind).get_size()
+	var size := CelestialIndicatorStyle.get_display_size(item.kind)
 	var position := find_inventory_position(size, local_center - size * 0.5, item.instance_id)
 	if not position.is_finite(): return {}
 	var bounds := Rect2(position, size)
@@ -343,11 +341,10 @@ func _find_tray_target(center: Vector2, item: CelestialIndicator) -> Dictionary:
 func _get_carry_center() -> Vector2:
 	if is_instance_valid(_preview):
 		return _preview.get_visual_center()
-	var texture: Texture2D = _data.get("texture") if _data.has("texture") else CelestialIndicatorStyle.get_texture((_data["indicator"] as CelestialIndicator).kind)
-	var texture_size := texture.get_size()
-	var grab := _data.get("lifted_grab", texture_size * 0.5) as Vector2
+	var half_size := (_data["display_size"] as Vector2) * 0.5
+	var grab := _data.get("lifted_grab", half_size) as Vector2
 	var scale := _data.get("scale", Vector2.ONE) as Vector2
-	return _native_pointer + (texture_size * 0.5 - grab) * scale
+	return _native_pointer + (half_size - grab) * scale
 
 
 func _get_carry_pointer_position() -> Vector2:
@@ -357,10 +354,13 @@ func _resolve_drop_target(pointer: Vector2) -> Dictionary:
 	# 两种手势都先解析同一个合法目标，预检期间不改变归属或存档。
 	if _data.is_empty() or main.current_phase != main.GamePhase.PREPARE:
 		return {}
-	if _data.get("kind") == &"sentry_indicator":
-		return main.maze_controller.resolve_sentry_drop(String(_data.instance_id), _get_carry_center()) if main.maze_controller != null else {}
-	var item := _data["indicator"] as CelestialIndicator
 	var center := _get_carry_center()
+	var cover: Control = main.world_cover_panel()
+	if cover != null and (cover.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, cover.size)).has_point(center):
+		return {}
+	if _data.get("kind") == &"sentry_indicator":
+		return main.maze_controller.resolve_sentry_drop(String(_data.instance_id), center) if main.maze_controller != null else {}
+	var item := _data["indicator"] as CelestialIndicator
 	var target := _find_target(center, item, pointer)
 	return target if not target.is_empty() else _find_tray_target(center, item)
 

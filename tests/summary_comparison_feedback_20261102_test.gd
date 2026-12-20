@@ -52,15 +52,23 @@ func _run() -> void:
 	var panel: Control = shell._slot_progress_panel
 	var balance: int = shell.slot_progress.profile.points
 	var before_browsing: Dictionary = shell.slot_progress.capture_state()
+	check(panel.find_child("ScoreImageGrid", true, false) == null, "停留在总览时未创建折叠的得分卡面")
 	await click(button("ScoreDetailsButton"))
 	check(panel._details.visible, "真实点击展开图片积分明细")
 	var grid: GridContainer = panel.find_child("ScoreImageGrid", true, false)
 	check(grid != null and grid.columns == 2 and grid.get_child_count() == cards.size() + stickers.size() + 1, "得分详情为图片网格，包含每张卡、每枚工具箱贴纸和金币")
 	var first: CardView = grid.find_child("ScoreCard_" + String(cards[0].instance_id), true, false)
+	var last_card := "ScoreCard_" + String(cards.back().instance_id)
+	check(grid.find_child(last_card, true, false) == null, "得分详情按实际行高加载可见卡面")
 	check(first != null and first.is_snapshot_mode() and first.get_owned_card().surface_finish == CardAppearance.Surface.FRACTURED and first.get_owned_card().art_finish == CardAppearance.Art.OVERFRAME, "总结实际绘制原实例工艺的只读卡面")
 	await picture_shot("01_summary_cards")
 	for index: int in 18: await wheel(panel._details.get_global_rect().get_center())
 	check(panel._details.scroll_vertical > 300, "真实滚轮切换浏览后续图片明细")
+	panel._details.scroll_vertical = int(grid.get_child(cards.size() - 1).position.y)
+	await frames()
+	check(grid.find_child(last_card, true, false) != null, "滚动后补上后续行的实例图")
+	panel._details.scroll_vertical = 0
+	await frames()
 	var rune_picture: Control = grid.get_child(cards.size() + 1).find_child("ScoreStickerImage", true, false)
 	check(rune_picture != null and rune_picture.texture == RuneStickerStyle.get_texture_by_id(&"火贴纸"), "工具箱积分使用实际火贴纸图片")
 	for index: int in 80:

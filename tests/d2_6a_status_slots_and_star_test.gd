@@ -263,19 +263,29 @@ func _test_star_transfer_accumulates_in_battle_copy() -> void:
 	var source_state := battle.player_states[0] as BattleSquadState
 	source_state.current_health = 0.0
 	battle._finalize_batch()
-	var first_state := battle.player_states[1] as BattleSquadState
+	# 星星随机挑选存活且无星星的友军。按实际归属验证两次传播，避免绑定随机序列。
+	var first_index := 1 if battle.player_states[1].squad_data.has_indicator(CelestialIndicator.Kind.STAR) else 2
+	var first_state := battle.player_states[first_index] as BattleSquadState
+	var second_state := battle.player_states[3 - first_index] as BattleSquadState
+	if not first_state.squad_data.has_indicator(CelestialIndicator.Kind.STAR) or second_state.squad_data.has_indicator(CelestialIndicator.Kind.STAR):
+		_expect(false, "星星应只传播给一名存活友军")
+		battle.free()
+		return
 	var first_indicator := first_state.squad_data.indicator_attachments[0]["indicator"] as CelestialIndicator
 	_expect(
-		first_indicator.star_transfer_count == 1
+		first_indicator.instance_id == star.instance_id and first_indicator.star_transfer_count == 1
 		and first_state.get_display_action_value() == 4,
 		"星星首次传播为基础+1并额外累计1"
 	)
 	first_state.current_health = 0.0
 	battle._finalize_batch()
-	var second_state := battle.player_states[2] as BattleSquadState
+	if not second_state.squad_data.has_indicator(CelestialIndicator.Kind.STAR):
+		_expect(false, "第二次传播应把星星移交给剩余友军")
+		battle.free()
+		return
 	var second_indicator := second_state.squad_data.indicator_attachments[0]["indicator"] as CelestialIndicator
 	_expect(
-		second_indicator.star_transfer_count == 2
+		second_indicator == first_indicator and second_indicator.star_transfer_count == 2
 		and second_state.get_display_action_value() == 5,
 		"星星第二次传播保留累计并额外累计2，不重置为+2"
 	)

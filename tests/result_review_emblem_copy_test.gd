@@ -36,14 +36,14 @@ func _run() -> void:
 	if _check(main.start_battle(7043, false), "通过正式开战入口进入战斗"):
 		await _check_result_review(main)
 	shell.queue_free()
-	await process_frame
+	await create_timer(0.12).timeout # 退出前让最后一批音效与背景音乐停止
 	print("结算返回与纹章提示：%d项，%d失败" % [checks, failures])
 	quit(1 if failures else 0)
 
 
 func _check_result_review(main: Control) -> void:
 	var return_button: Button = main._return_to_result_button
-	_check(not return_button.is_visible_in_tree(), "正常战斗使用普通眼睛")
+	_check(not return_button.is_visible_in_tree(), "正常战斗隐藏返回操作")
 	var battle: BattleController = main.battle_controller
 	for batch: int in 200:
 		if battle.current_result != BattleController.Result.NONE:
@@ -56,15 +56,19 @@ func _check_result_review(main: Control) -> void:
 	if not _check(main.battle_result_panel.visible, "自动进入本场战斗结算"):
 		return
 	var summary: String = main.battle_result_summary_label.text
+	var ratio := 1.0 - battle.elapsed_seconds / battle.fatigue_start_seconds
 	var saved_run := FileAccess.get_file_as_string(SAVE_PATH)
 	await _click(main.get_node("%ViewResultBattlefieldButton"))
 	_check(not main.battle_result_panel.visible and return_button.is_visible_in_tree(), "实际点击查看战场后替换中线按钮")
 	_check(
 		return_button.get_parent() == main.battle_time_bar
 		and return_button.get_global_rect().get_center() == main.battle_time_bar.global_position + Vector2(449, 8)
+		and return_button.size == Vector2(42, 20)
 		and return_button.icon.resource_path.ends_with("/battle_time_return.png"),
-		"返回图标使用原图并居中放在时间条上"
+		"返回图标使用原图并居中放在时间条上，保留原点击范围"
 	)
+	_check(ratio > 0.0 and ratio < 1.0 and is_equal_approx(main.battle_time_bar.remaining_ratio, ratio),
+		"提前结束的战斗在查看战场时保留剩余药液")
 	if "--capture" in OS.get_cmdline_user_args():
 		await RenderingServer.frame_post_draw
 		shell.internal_viewport.get_texture().get_image().save_png("/private/tmp/project-card-result-review.png")
@@ -73,7 +77,7 @@ func _check_result_review(main: Control) -> void:
 		main.battle_result_panel.visible and not return_button.is_visible_in_tree()
 		and main.battle_result_summary_label.text == summary and not saved_run.is_empty()
 		and FileAccess.get_file_as_string(SAVE_PATH) == saved_run,
-		"点击中线返回同一份结算，恢复眼睛且存档内容不变"
+		"点击中线返回同一份结算，隐藏返回图标且存档内容不变"
 	)
 
 

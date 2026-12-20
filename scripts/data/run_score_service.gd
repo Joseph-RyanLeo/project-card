@@ -6,6 +6,7 @@ const Library = preload("res://scripts/data/emblem_library_data.gd")
 const Inventory = preload("res://scripts/data/emblem_sticker_inventory.gd")
 const Save = preload("res://scripts/data/run_save_service.gd")
 const GRADE := [10, 20, 40, 80, 160]
+const RUNE_POINTS := [3, 12, 24] # 已刮符文 I～III 级基础分，贴纸品级分另计
 const SURFACE_POINTS := {
 	CardAppearance.Surface.SILVER: 5,
 	CardAppearance.Surface.GOLD: 10,
@@ -27,7 +28,7 @@ static func sticker_score(sticker: Dictionary) -> int:
 	return 0
 
 
-static func card_score(card: OwnedCard) -> Dictionary:
+static func card_score(card: OwnedCard, covered: Array = []) -> Dictionary:
 	var parts := {"grade": GRADE[int(card.card_data.rarity)], "surface": int(SURFACE_POINTS.get(card.surface_finish, 0)), "art": ART[int(card.art_finish)], "stickers": 0, "runes": 0, "pattern": 0}
 	for slots: Array in [card.emblem_slots, card.wound_slots, card.rune_stickers]:
 		for sticker: Dictionary in slots: parts.stickers += sticker_score(sticker)
@@ -35,7 +36,11 @@ static func card_score(card: OwnedCard) -> Dictionary:
 	var squad := SquadData.from_owned_card(card)
 	var slots := squad.get_visible_rune_slots()
 	for slot: Dictionary in slots:
-		if not slot.hidden: parts.runes += 3
+		if slot.hidden: continue
+		# 仅靠贴纸显现的槽按一级计一次，不泄露未刮的稀有度。
+		var level := maxi(1, card.revealed_rune_level(slot.rune_index))
+		parts.runes += RUNE_POINTS[level - 1]
+		if slot.rare == "宝石" and slot.rune_index not in covered: parts.runes += 500
 	var pattern := squad.get_rune_pattern_result()
 	if pattern.pattern_type == RunePatternResult.PatternType.THREE_OF_A_KIND: parts.pattern = 20
 	elif pattern.pattern_type == RunePatternResult.PatternType.PAIR: parts.pattern = 10
@@ -44,7 +49,7 @@ static func card_score(card: OwnedCard) -> Dictionary:
 	return {"instance_id": String(card.instance_id), "card_id": String(card.card_data.id), "name": card.card_data.display_name, "parts": parts, "total": total}
 
 
-static func calculate(cards: Array[OwnedCard], exhausted: Dictionary, inventory: Array, gold: int, outcome: String, day: int, results: Array, protection: int, event_score: int = 0) -> Dictionary:
+static func calculate(cards: Array[OwnedCard], exhausted: Dictionary, inventory: Array, gold: int, outcome: String, day: int, results: Array, protection: int, event_score: int = 0, covered_runes: Dictionary = {}) -> Dictionary:
 	var eligible := outcome != "abandoned" or day >= 3
 	var all_cards: Dictionary = {}
 	for card: OwnedCard in cards:
@@ -59,7 +64,7 @@ static func calculate(cards: Array[OwnedCard], exhausted: Dictionary, inventory:
 	var entries: Array[Dictionary] = []
 	var base := 0
 	for card: OwnedCard in all_cards.values():
-		var entry := card_score(card)
+		var entry := card_score(card, covered_runes.get(card.instance_id, []))
 		entry["exhausted"] = exhausted.has(String(card.instance_id))
 		var encoded := Save.new()._encode_collection_state({"cards": [card.capture_state()]})
 		entry["snapshot"] = encoded.cards[0] if not encoded.is_empty() else {}

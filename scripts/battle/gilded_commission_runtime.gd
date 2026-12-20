@@ -349,7 +349,6 @@ func _add_spell_growth(target: BattleSquadState, spell: OwnedCard, action: int, 
 
 
 func _double_rune_stats(state: BattleSquadState) -> void:
-	var c = _controller.get_ref()
 	if state.rune_base_multiplier > 1: return
 	var health := state.get_max_health()
 	var health_bonus := state.get_active_rune_stat_bonus(&"max_health")
@@ -358,7 +357,7 @@ func _double_rune_stats(state: BattleSquadState) -> void:
 	state.apply_max_health_increase(health, health_bonus, true)
 	state.current_armor += state.get_active_rune_stat_bonus(&"base_armor") - armor
 	state.refresh_cooldown_after_modifier_change()
-	c._apply_visible_fire_rune_reinforcement(state, true)
+	state.apply_dark_rune_reinforcement(true)
 
 
 func next_delay(now: float) -> float:

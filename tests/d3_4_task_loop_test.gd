@@ -25,6 +25,10 @@ func check(value: bool, message: String) -> bool:
 func dismiss_hints() -> void:
 	var hint = main.get_node_or_null("TaskHint")
 	if hint != null: hint.free()
+	# 逐批直算会跳过首战教学弹窗的退出信号。进入非战斗阶段时释放其暂停权。
+	if main.current_phase != main.GamePhase.BATTLE and main._task_hint_pause_requested:
+		main._task_hint_pause_requested = false
+		main._sync_battle_pause_owners()
 
 
 func open_supply() -> bool:
@@ -92,6 +96,8 @@ func play_day() -> bool:
 		if not check(maze.select_path(String(choice.path_id)), "从真实路径进入事件／商店"): return false
 		if maze.run.get_round_kind() == "shop":
 			shop_recruit()
+			# 商店可能买到单卡。等真实入藏结束再离店，避免跳过界面的输入锁。
+			if is_instance_valid(main._card_acquisition): await main._card_acquisition.finished
 			if not check(maze.leave_shop(true), "正式离店提交事务"): return false
 		else:
 			var accept: bool = choice.get("reward", "") in ["pack", "minion", "gold", "emblem"] and int(choice.get("cost", 0)) <= main.run_reward_state.gold
@@ -110,9 +116,12 @@ func play_day() -> bool:
 	if blocked: DirAccess.make_dir_absolute(main.run_save_path + ".tmp")
 	var batches := 0
 	while main.battle_controller.current_result == BattleController.Result.NONE and batches < 20000:
+		# 真实窗口的开场法术要等卡面演出回调，连续直算会阻塞该回调。
+		if main.battle_controller._opening_spell_active and not main.battle_controller._opening_spell_presentation_done:
+			await main.spell_cast_presentation_tween.finished
 		main.battle_controller.resolve_next_batch()
 		batches += 1
-	check(main.battle_controller.current_result != BattleController.Result.NONE, "真实战斗产生结果")
+	if not check(main.battle_controller.current_result != BattleController.Result.NONE, "真实战斗产生结果"): return false
 	if main.current_phase != main.GamePhase.RESULT: main._show_battle_result(main.battle_controller.current_result)
 	if blocked:
 		check(not main.profile_progress.profile.tasks.tutorial.completed and main.profile_progress.profile.points == before_points, "教程终点保存失败时不提前完成任务或发1000积分")
@@ -148,6 +157,7 @@ func _run() -> void:
 	check(not shell.slot_progress.purchase_catalog_task("supply_first"), "前置与余额不足不能购买M2")
 	check(not shell.slot_progress.select_catalog_tasks("", "tutorial"), "主线不能塞入支线位置")
 	check(shell.slot_progress.select_catalog_tasks("tutorial", ""), "选择免费M1教程资格")
+	shell._slot_progress_panel.next_run_seed = 1708 # 固定大厅抽签，复现四天教程和离店前的入藏顺序。
 	if not check(await shell.start_new_slot_run(), "通过真实大厅开启教程"): quit(1); return
 	await process_frame
 	main = shell.main_screen
@@ -188,6 +198,7 @@ func _run() -> void:
 	check(main.profile_progress.profile.points == before - 1000, "重复购买不重复扣分")
 	shell._close_task_shop()
 	check(main.profile_progress.select_catalog_tasks("supply_first", ""), "已购M2可携带")
+	shell._slot_progress_panel.next_run_seed = 47008 # 与楼层出口测试共用固定的八天路线。
 	if not check(await shell.start_new_slot_run(), "开启M2真实新局"): quit(1); return
 	main = shell.main_screen
 	await process_frame

@@ -24,7 +24,8 @@ void fragment() {
 		float band = sin(source.y * 39.0 - TIME * 5.0) * 0.045;
 		light = vec3(0.86 + band + noise_at(vec2(tick, 0.0)) * 0.1) * vec3(0.96, 0.98, 1.0);
 	} else if (signal_type == 2) {
-		light = texture(picture, (source - 0.5) * picture_scale + 0.5).rgb;
+		vec4 stage = texture(picture, (source - 0.5) * picture_scale + 0.5);
+		light = stage.rgb * stage.a;
 	}
 	if (use_crt) {
 		float scanline = 0.92 + 0.08 * cos(source.y * 124.0 * TAU);

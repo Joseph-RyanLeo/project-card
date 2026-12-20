@@ -1,3 +1,4 @@
+#include "res://shaders/pixel_shadow.gdshaderinc"
 #include "res://shaders/pixel_gold_foil.gdshaderinc"
 
 uniform sampler2D body_normal : hint_normal, filter_linear, repeat_disable;
@@ -93,6 +94,7 @@ vec4 pack_relief_color(vec4 source, vec2 uv, vec2 pointer_force) {
 	vec2 lighting_force = vec2(-light_xy.x, light_xy.y) / 0.85;
 	float flat_light = light_direction.z;
 	float diffuse_delta = dot(normal_value, light_direction) - flat_light;
+	vec2 pack_pixel = uv * vec2(textureSize(body_height, 0));
 	vec3 color = source.rgb;
 	if (is_extra_gold) {
 		// 额外金纹保留包装原色，同一条金属反光只在亮面向白色提亮。
@@ -100,7 +102,7 @@ vec4 pack_relief_color(vec4 source, vec2 uv, vec2 pointer_force) {
 	} else if (is_gold) {
 		color = pixel_gold_foil(PACK_GOLD, uv, lighting_force, 0.85);
 	}
-	color *= clamp(1.0 + diffuse_delta * 0.85, 0.6, 1.35);
+	color *= pixel_light(clamp(1.0 + diffuse_delta * 0.85, 0.6, 1.35), pack_pixel);
 	vec3 halfway = normalize(light_direction + vec3(0.0, 0.0, 1.0));
 	if (is_gold) {
 		float specular_delta = pow(max(dot(normal_value, halfway), 0.0), 42.0)
@@ -121,7 +123,7 @@ vec4 pack_relief_color(vec4 source, vec2 uv, vec2 pointer_force) {
 	float shoulder = use_body_height ? clamp(length(body.xy) * 2.0, 0.0, 1.0) : clamp(height_regions.g + height_regions.b, 0.0, 1.0) * min(body_strength, 1.0);
 	// 保留XY分量的长度：正中或浅坡处自然减弱，避免归一化近零向量造成明暗翻转。
 	float shoulder_facing = dot(body.xy, light_direction.xy);
-	color *= 1.0 + shoulder_facing * shoulder * support_shadow_strength;
+	color *= pixel_light(1.0 + shoulder_facing * shoulder * support_shadow_strength, pack_pixel);
 	float shoulder_reflection = max(shoulder_facing, 0.0) * shoulder * support_highlight_strength;
 	// 向柔和亮色混合，而非额外叠加发光能量；保留包装原色和印刷细节。
 	color = mix(color, max(color, vec3(0.9, 0.94, 1.0)), shoulder_reflection);

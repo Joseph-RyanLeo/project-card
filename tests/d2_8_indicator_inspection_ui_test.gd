@@ -64,8 +64,8 @@ func _test_sentries() -> void:
 	for region: String in ["front", "back"]:
 		var view: Control = maze._sentry_views[region]
 		var row: Control = main.front_row if region == "front" else main.back_row
-		check(view.size == view.get_indicator_size() and view.size == Vector2(30, 35), region + "根命中框保持图标大小")
-		check(view.get_parent() == maze._sentry_zones[region] and view.position == Vector2(row.size.x - 30, 0), region + "自由布局宿主保留右上角位置")
+		check(view.size == view.get_indicator_size() and view.size == Vector2(44, 49), region + "根命中框保持图标大小")
+		check(view.get_parent() == maze._sentry_zones[region] and view.position == Vector2(row.size.x - 44, 0), region + "自由布局宿主保留右上角位置")
 		var empty := row.get_global_rect().get_center()
 		await move(empty)
 		check(shell.internal_viewport.gui_get_hovered_control() != view, region + "空白区域不触发哨位悬停")
@@ -78,25 +78,23 @@ func _test_sentries() -> void:
 		check(main.celestial_indicators._data.is_empty(), "取消后部署保持不变")
 	check(maze.drop_sentry(maze.deployed[1].instance_id, "spells"), "后排哨位正式移动到法术区")
 	await process_frame
-	check(maze._sentry_views.spells.position == Vector2.ZERO and maze._sentry_views.spells.size == Vector2(30, 35), "法术区哨位保持左上角小命中框")
+	check(maze._sentry_views.spells.position == Vector2.ZERO and maze._sentry_views.spells.size == Vector2(44, 49), "法术区哨位保持左上角小命中框")
 	check(main.load_run_from_path(main.run_save_path), "真实磁盘恢复部署")
 	await process_frame
 	await process_frame
-	check(maze._sentry_views.front.size == Vector2(30, 35) and maze._sentry_views.spells.size == Vector2(30, 35), "读档后的容器布局不再撑大哨位")
+	check(maze._sentry_views.front.size == Vector2(44, 49) and maze._sentry_views.spells.size == Vector2(44, 49), "读档后的容器布局不再撑大哨位")
 
-func effective_z(node: CanvasItem) -> int:
-	var value := node.z_index
-	if node.z_as_relative:
-		var parent := node.get_parent() as CanvasItem
-		if parent != null: value += effective_z(parent)
-	return value
+func canvas_layer(node: CanvasItem) -> int:
+	# 暂停菜单已使用独立画布，跨画布的显示先后由 layer 决定。
+	var layer := node.get_canvas_layer_node()
+	return layer.layer if layer != null else 0
 
 func _test_layers(slot: Control) -> void:
 	main._on_escape_pause_menu_requested()
 	while main._escape_pause_menu.is_transitioning(): await process_frame
 	check(main._escape_pause_menu.is_menu_open() and paused and slot.pattern_label.visible, "暂停菜单打开，牌型保留在底层桌面")
 	for label: Control in [slot.pattern_label, slot.battle_status_label, slot.battle_action_label, slot.target_priority_badge]:
-		check(effective_z(label) < effective_z(main._escape_pause_menu), "小队标签层低于暂停菜单：" + label.name)
+		check(canvas_layer(label) < canvas_layer(main._escape_pause_menu), "小队标签层低于暂停菜单：" + label.name)
 	main._close_escape_pause_menu()
 	await process_frame
 	check(not paused, "关闭菜单恢复此前运行状态")
@@ -204,5 +202,5 @@ func _run() -> void:
 	print("指示物命中／检视动画专项：", assertions, "项断言，失败", failures)
 	main._close_card_inspection(true)
 	shell.queue_free()
-	await process_frame
+	await create_timer(0.12).timeout # 场景退出后留出混音周期，让后台音乐释放播放实例。
 	quit(1 if failures else 0)

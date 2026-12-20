@@ -131,13 +131,13 @@ func _test_armor_gain_and_echo_events() -> void:
 	echo_controller.effect_runtime.emit_trigger(BattleEffectDefinition.Trigger.ECHO, {"actor": drummer})
 	echo_controller.effect_runtime.process_due(echo_controller.elapsed_seconds)
 	_expect(
-		drummer.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT) == 0.0
-		and ally.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT) == 1.0,
-		"战鼓乐师回响只由自身行动触发，并强化同排相邻友军而不强化自己"
+		drummer.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT) == 2.0
+		and ally.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT) == 3.0,
+		"战鼓乐师与民兵各有2暗强化，回响只给相邻民兵再加1"
 	)
 	echo_controller.effect_runtime.emit_trigger(BattleEffectDefinition.Trigger.ECHO, {"actor": ally})
 	echo_controller.effect_runtime.process_due(echo_controller.elapsed_seconds)
-	_expect(ally.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT) == 1.0, "其他单位行动不会误触发战鼓乐师的来源绑定回响")
+	_expect(ally.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT) == 3.0, "其他单位行动不会误触发战鼓乐师的来源绑定回响")
 	_dispose(echo_controller)
 
 
@@ -147,20 +147,22 @@ func _test_other_and_adjacent_ally_death_events() -> void:
 		[_entry(_plain_enemy(), &"enemy_front", 0)], 24105
 	)
 	var poet := controller.player_states[1]
+	var fire_zeal := controller.player_states[0].get_zeal_layers()
+	_expect(fire_zeal == 4, "两枚火符文在诗人触发前持续提供4热诚")
 	controller.player_states[3].current_health = 0.0
 	controller._finalize_batch()
-	_expect(controller.player_states[0].get_zeal_layers() == 1 and controller.player_states[2].get_zeal_layers() == 1, "其他非衍生友军死亡后，诗人左右友军获得热诚+1")
+	_expect(controller.player_states[0].get_zeal_layers() == fire_zeal + 1 and controller.player_states[2].get_zeal_layers() == fire_zeal + 1, "其他非衍生友军死亡后，诗人左右友军获得热诚+1")
 	_expect(poet.modifiers.get_additive(BattleModifier.Stat.ACTION_VALUE) == 0 and poet.modifiers.get_additive(BattleModifier.Stat.BASE_ARMOR) == 0, "悲歌诗人不再获得旧数值与护甲成长")
 	var derived_state := controller.player_states[4]
 	derived_state.current_health = 0
 	controller._finalize_batch()
-	_expect(controller.player_states[0].get_zeal_layers() == 2 and controller.player_states[2].get_zeal_layers() == 2, "衍生物友军死亡也给诗人相邻友军热诚+1")
+	_expect(controller.player_states[0].get_zeal_layers() == fire_zeal + 2 and controller.player_states[2].get_zeal_layers() == fire_zeal + 2, "衍生物友军死亡也给诗人相邻友军热诚+1")
 	poet.current_health = 0
 	controller._finalize_batch()
-	_expect(controller.player_states[0].get_zeal_layers() == 2 and controller.player_states[2].get_zeal_layers() == 2, "沿用已确认边界：诗人自身死亡不触发")
+	_expect(controller.player_states[0].get_zeal_layers() == fire_zeal + 2 and controller.player_states[2].get_zeal_layers() == fire_zeal + 2, "沿用已确认边界：诗人自身死亡不触发")
 	controller.player_states[0].current_health = 0
 	controller._finalize_batch()
-	_expect(controller.player_states[2].get_zeal_layers() == 2, "诗人死亡后不继续监听友军死亡")
+	_expect(controller.player_states[2].get_zeal_layers() == fire_zeal + 2, "诗人死亡后不继续监听友军死亡")
 	_dispose(controller)
 
 
@@ -271,10 +273,10 @@ func _test_other_ally_action_reinforcement() -> void:
 	for _index: int in 6:
 		controller.effect_runtime.notify_action_after(ally)
 		controller.effect_runtime.process_due(controller.elapsed_seconds)
-	_expect(timid.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT) == 6.0, "胆怯的步兵累计同排其他友军的6次行动，不再封顶5强化")
+	_expect(timid.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT) == 8.0, "胆怯的步兵累计同排其他友军的6次行动，不再封顶5强化")
 	controller.effect_runtime.notify_action_after(timid)
 	controller.effect_runtime.process_due(controller.elapsed_seconds)
-	_expect(timid.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT) == 0.0, "胆怯的步兵自身行动后消费并清空本效果强化")
+	_expect(timid.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT) == 2.0, "单独派发行动后触发器只清空步兵自身效果，暗强化留到实际行动")
 	_dispose(controller)
 
 
@@ -354,7 +356,7 @@ func _test_old_wolf_neighbor_extra_execution() -> void:
 		and militia_popup.contains("老狼")
 		and militia_popup.contains("基础攻击力  3")
 		and militia_popup.contains("+1")
-		and not militia_popup.contains("强化  +2"),
+		and militia_popup.contains("暗符文"),
 		"民兵乡邻的两个+1分别保留来源并合入基础数值，结算仍只加+2"
 	)
 	second_wolf.current_health = 0.0
@@ -408,9 +410,10 @@ func _test_javelin_rush_action_switch() -> void:
 	controller.use_projectile_timing = true
 	var javelin_card := (_card("javelin_skirmisher") as CardData).duplicate(true) as CardData
 	javelin_card.emblem_slot_count = 1
-	javelin_card.runes.assign([CardData.ElementType.FIRE, CardData.ElementType.FIRE, CardData.ElementType.FIRE])
+	javelin_card.runes.assign([CardData.ElementType.DARK, CardData.ElementType.DARK, CardData.ElementType.DARK])
 	var javelin_owner := OwnedCard.new()
 	javelin_owner.initialize(javelin_card, &"javelin_with_ham_bread", 1)
+	javelin_owner.rune_revealed.fill(true)
 	javelin_owner.set_emblem_slot(0, {"emblem_id": &"火腿面包", "instance_id": &"javelin_ham_bread"})
 	var javelin_squad := SquadData.from_owned_card(javelin_owner)
 	var launches: Array[Dictionary] = []
@@ -451,17 +454,17 @@ func _test_javelin_rush_action_switch() -> void:
 		and int(launches[0]["action_type_at_launch"]) == CardData.ActionType.RANGED
 		and has_plus_nine_reinforcement
 		and launch_event.formula.reinforcement_modifier_sources.size() == 4
-		and contribution_names.has("火符文")
+		and contribution_names.has("暗符文")
 		and contribution_names.has("火腿面包")
-		and launch_popup.contains("标枪散兵 · 火符文")
+		and launch_popup.contains("标枪散兵 · 暗符文")
 		and launch_popup.contains("标枪散兵 · 火腿面包")
 		and launch_popup.contains("+3")
 		and is_zero_approx(controller.player_states[0].modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT)),
-		"标枪散兵突击不额外强化，三枚火符文+6与火腿面包+3合计+9并由本次远程行动消费"
+		"标枪散兵突击不额外强化，三枚暗符文+6与火腿面包+3合计+9并由本次远程行动消费"
 	)
 	_expect(
 		skirmisher.get_effective_action_type() == CardData.ActionType.MELEE
-		and skirmisher.get_target_weight() == 4
+		and skirmisher.get_target_weight() == 5
 		and source_card.action_type == CardData.ActionType.RANGED,
 		"远程弹道发射后只把战斗状态锁定为近战，不修改CardData"
 	)
@@ -469,6 +472,11 @@ func _test_javelin_rush_action_switch() -> void:
 	var health_before := float(enemy.current_health)
 	if launch_event != null:
 		controller.advance_time(maxf(launch_event.impact_time - controller.elapsed_seconds, 0.0) + 0.01)
+		# 暗追加在主弹命中后才发射，等待本次行动的派生弹道落地。
+		for launch: Dictionary in launches.duplicate():
+			var followup := launch.event as BattleEffectEvent
+			if followup.group_id == launch_event.group_id and followup.logical_layer > 0:
+				controller.advance_time(maxf(followup.impact_time - controller.elapsed_seconds, 0.0) + 0.01)
 	var derived_event_count := 0
 	var all_derived_events_use_same_reinforcement := true
 	if launch_event != null:
@@ -482,8 +490,8 @@ func _test_javelin_rush_action_switch() -> void:
 					derived_reinforcement += float(term.get("value", 0.0))
 			all_derived_events_use_same_reinforcement = (
 				all_derived_events_use_same_reinforcement
-		and is_equal_approx(derived_reinforcement, 9.0)
-		and resolved_event.formula.reinforcement_modifier_sources.size() == 4
+				and is_equal_approx(derived_reinforcement, 9.0)
+				and resolved_event.formula.reinforcement_modifier_sources.size() == 4
 			)
 	_expect(
 		float(enemy.current_health) < health_before
@@ -968,7 +976,7 @@ func _test_berserker_pending_base_value_growth() -> void:
 		"狂战先锋达到8点累计损失后，把永久数值成长归给实际行动来源单卡"
 	)
 	_expect(
-		state.get_display_action_value() == 4
+		state.get_action_value_without_reinforcement() == 4
 		and action_provider.base_value == 3
 		and is_equal_approx(state.battle_health_lost, 8.0),
 		"待写回成长立即参与本场行动值，但不修改共享CardData且治疗不倒扣累计量"
@@ -980,7 +988,7 @@ func _test_berserker_pending_base_value_growth() -> void:
 	controller.effect_runtime.process_due(controller.elapsed_seconds)
 	_expect(
 		controller.permanent_growth_ledger.get_entries().size() == 1
-		and state.get_display_action_value() == 4,
+		and state.get_action_value_without_reinforcement() == 4,
 		"本局永久成长记录在战斗结束后仍等待D2-5消费"
 	)
 	_dispose(controller)

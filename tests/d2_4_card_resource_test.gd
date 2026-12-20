@@ -108,10 +108,10 @@ func _test_real_battle_bindings() -> void:
 		false
 	)
 	_expect(controller.effect_runtime.bindings.size() == 3, "正式战斗按真实卡牌ID自动登记三条效果")
-	_expect(controller.player_states[0].get_zeal_layers() == -3, "玛格丽特热诚-4与显现暗符文+1同时生效")
+	_expect(controller.player_states[0].get_zeal_layers() == -4, "玛格丽特热诚-4，暗符文不提供热诚")
 	_expect(
-		controller.enemy_states[0].modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT) == 9.0,
-		"重装骑士把显现光符文+1护甲计入突击强化"
+		controller.enemy_states[0].modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT) == 11.0,
+		"重装骑士按9点护甲获得突击强化，另有暗符文强化2"
 	)
 	controller.queue_free()
 

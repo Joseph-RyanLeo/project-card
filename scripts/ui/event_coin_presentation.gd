@@ -51,6 +51,7 @@ const RETURN_STAGGER := 0.075 # 退回的金币逐枚起飞的间隔
 const RETURN_POP_SPREAD := Vector2(18, 7) # 已入包的金币重新跳出时的纵横散布
 const RETURN_POP_HEIGHT := 25.0 # 已入包的金币重新跳离包装的高度
 
+var _shadow_layer: Node2D
 var _origin := Vector2.ZERO
 var _target: Callable
 var _positions := PackedVector2Array()
@@ -77,6 +78,13 @@ func play(amount: int, origin: Vector2, target: Callable, spending: bool = false
 	_origin = origin
 	_target = target
 	_spending = spending
+	if not spending:
+		# 将桌面投影与同一帧画出的金币、光点、拖尾分开。
+		_shadow_layer = Node2D.new()
+		_shadow_layer.show_behind_parent = true
+		_shadow_layer.material = preload("res://shaders/pixel_shadow.tres")
+		_shadow_layer.draw.connect(_draw_shadows)
+		add_child(_shadow_layer)
 	_elapsed = 0.0 if spending else -REWARD_PAUSE
 	var emission_window := minf((amount - 1) * EMISSION_INTERVAL, PURCHASE_EMISSION_WINDOW if spending else MAX_EMISSION_WINDOW)
 	for index: int in amount:
@@ -117,6 +125,7 @@ func _process(delta: float) -> void:
 		_landed += 1
 		coin_landed.emit(_positions.size() - _landed)
 	queue_redraw()
+	if _shadow_layer: _shadow_layer.queue_redraw()
 	if _completed or _awaiting_payment or _landed < _positions.size(): return
 	if _spending:
 		_awaiting_payment = true
@@ -169,10 +178,6 @@ func _draw() -> void:
 		return
 	if _elapsed < 0.0 or not _target.is_valid(): return
 	var destination: Vector2 = _target.call()
-	for index: int in range(_landed, _positions.size()):
-		var coin_age := _elapsed - _emission_time(index)
-		if not _spending and coin_age >= 0.0 and _elapsed < _launches[index]:
-			_draw_coin_shadow(index, coin_age)
 	if not _spending and _elapsed < BURST_TIME: _draw_reward_burst(_elapsed / BURST_TIME)
 	for index: int in _launches.size():
 		var age := _elapsed - _launches[index]
@@ -240,13 +245,21 @@ func _shadow_width_scale(coin_age: float) -> float:
 	return float(COIN_FRAME_WIDTHS[_turn_frame_index(coin_age)]) / COIN_FRAME_SIZE.x
 
 
+func _draw_shadows() -> void:
+	if _elapsed < 0.0 or not _target.is_valid(): return
+	for index: int in range(_landed, _positions.size()):
+		var coin_age := _elapsed - _emission_time(index)
+		if coin_age >= 0.0 and _elapsed < _launches[index]:
+			_draw_coin_shadow(index, coin_age)
+
+
 func _draw_coin_shadow(index: int, coin_age: float) -> void:
 	var scatter := _scatter_progress(coin_age)
 	var ground := _origin.lerp(_positions[index], scatter)
 	var width := _shadow_width_scale(coin_age)
-	draw_set_transform(ground.round(), 0.0, Vector2(width, SHADOW_DEPTH))
-	draw_circle(Vector2.ZERO, SHADOW_RADIUS, Color(SHADOW_COLOR, SHADOW_COLOR.a * scatter))
-	draw_set_transform(Vector2.ZERO)
+	_shadow_layer.draw_set_transform(ground.round(), 0.0, Vector2(width, SHADOW_DEPTH))
+	_shadow_layer.draw_circle(Vector2.ZERO, SHADOW_RADIUS, Color(SHADOW_COLOR, SHADOW_COLOR.a * scatter))
+	_shadow_layer.draw_set_transform(Vector2.ZERO)
 
 
 func _turn_frame_index(coin_age: float) -> int:

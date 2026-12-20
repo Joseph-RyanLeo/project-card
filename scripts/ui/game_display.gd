@@ -15,7 +15,6 @@ const DESIGN_SIZE := Vector2i(1280, 720)
 const INTERNAL_RENDER_SIZE := Vector2i(1280, 720) # 1×内部渲染画幅
 const DISPLAY_MODE_POSITION := Vector2(1080, 8) # 显示模式入口放在右上，避开顶栏金币和生命槽
 const DISPLAY_FEEDBACK_POSITION := Vector2(650, 46) # 窗口切换提示的逻辑坐标，避开右侧资源板
-const INTEGER_SCALE_EPSILON: float = 0.0001 # 判断客户区是否为等比整数倍率时允许的浮点误差
 const CARD_ART_TUNER_SCENE: PackedScene = preload("res://scenes/tools/CardArtTuner.tscn")
 const BATTLE_LAB_SCENE: PackedScene = preload("res://scenes/tools/BattleLab.tscn")
 const ATTACK_EFFECT_LAB_SCENE: PackedScene = preload("res://scenes/tools/AttackEffectLab.tscn")
@@ -74,7 +73,8 @@ var _battle_lab: BattleLab
 var _attack_effect_lab: AttackEffectLab
 var _pack_effect_tuner: Control
 var _card_font_lab: Control
-var _dice_model_viewer: Control
+var _model_viewer: Control
+var _decor_editor: Control
 var _tuner_source: Control
 var _tuner_previous_process_mode: Node.ProcessMode
 var _tuner_previous_escape_input: bool
@@ -86,6 +86,8 @@ var start_menu: Control
 var _persistence_dialog: AcceptDialog
 var screen_transition: CanvasLayer
 var _collection_hover_surface: Control
+var _hover_prepare_pending := false
+static var _materials_warmed := false
 var last_startup_timings: Dictionary = {}
 var _gallery_panel: Control
 var _slot_progress_panel: Control
@@ -94,6 +96,8 @@ var slot_progress: RefCounted
 var _slot_checkpoint: Dictionary = {}
 var _entering_slot := false
 var _preferences := PREFERENCES_SCRIPT.new()
+const TabletopOutput = preload("res://scripts/ui/tabletop_output.gd")
+var _tabletop_output: TabletopOutput
 var _pixel_edge_aa_material := ShaderMaterial.new()
 var _crt_layer: CanvasLayer
 var _crt_material: ShaderMaterial
@@ -122,7 +126,7 @@ func _ready() -> void:
 	add_child(screen_transition)
 	design_canvas.size = Vector2(DESIGN_SIZE)
 	design_canvas.scale = Vector2.ONE
-	preload("res://scripts/ui/event_landing_dust.gd").warm_shader(design_canvas)
+	_warm_first_draw()
 	_preferences.path = run_slots.directory.path_join("game_preferences.cfg")
 	_preferences.load_settings()
 	_pixel_edge_aa_material.shader = PIXEL_EDGE_AA_SHADER
@@ -184,14 +188,53 @@ func _get_gamepad_menu() -> Control:
 		return main_screen._escape_pause_menu.active_overlay()
 	if is_instance_valid(main_screen) and is_instance_valid(main_screen.battle_reward_chest):
 		return main_screen.battle_reward_chest
-	for menu: Control in [_card_art_tuner, _card_texture_tuner, _battle_lab, _attack_effect_lab, _pack_effect_tuner, _card_font_lab, _dice_model_viewer, _rare_shop, _settings_panel, _task_panel, _gallery_panel, _slot_task_debug, _slot_progress_panel]:
+	for menu: Control in [_card_art_tuner, _card_texture_tuner, _battle_lab, _attack_effect_lab, _pack_effect_tuner, _card_font_lab, _model_viewer, _decor_editor, _rare_shop, _settings_panel, _task_panel, _gallery_panel, _slot_task_debug, _slot_progress_panel]:
 		if is_instance_valid(menu) and menu.is_visible_in_tree(): return menu
 	if is_instance_valid(start_menu) and start_menu.is_visible_in_tree():
 		return start_menu
 	return null
 
 
+func _warm_first_draw() -> void:
+	# 兼容渲染器在首次真正绘制时编译。只在启动时离屏画一次，复用正式纸页和烟尘材质。
+	if _materials_warmed or DisplayServer.get_name() == "headless": return
+	_materials_warmed = true
+	var probe := SubViewport.new()
+	probe.name = "FirstDraw"
+	probe.size = Vector2i(8, 8)
+	probe.own_world_3d = true
+	probe.gui_disable_input = true
+	probe.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(probe)
+	var smoke := ColorRect.new()
+	smoke.size = Vector2(probe.size)
+	var ink := ShaderMaterial.new()
+	ink.shader = preload("res://scripts/ui/event_landing_dust.gd").SMOKE_SHADER
+	smoke.material = ink
+	probe.add_child(smoke)
+	var camera := Camera3D.new()
+	camera.position = Vector3(0.5, 2, 0.5)
+	camera.rotation.x = -PI * 0.5
+	probe.add_child(camera)
+	var curl := CollectionPageCurl.new()
+	probe.add_child(curl)
+	var paper := ColorRect.new()
+	paper.size = Vector2.ONE
+	curl.setup(paper, ColorRect.new(), true, 1, null, null)
+	var leaf := preload("res://scripts/ui/book_leaf_3d.gd").new()
+	probe.add_child(leaf)
+	leaf.bind(curl, 0)
+	leaf.pose()
+	RenderingServer.frame_post_draw.connect(probe.queue_free, CONNECT_ONE_SHOT)
+
+
 func _connect_main_screen() -> void:
+	_tabletop_output = TabletopOutput.new()
+	_tabletop_output.name = "TabletopOutput"
+	add_child(_tabletop_output)
+	move_child(_tabletop_output, render_container.get_index())
+	_tabletop_output.attach(main_screen, internal_viewport)
+	_tabletop_output.fit(render_container)
 	main_screen.visibility_changed.connect(_apply_crt_preference)
 	main_screen.visibility_changed.connect(_layout_render_container)
 	main_screen.profile_stage_changed.connect(_refresh_slot_progress_panel, CONNECT_DEFERRED)
@@ -200,7 +243,7 @@ func _connect_main_screen() -> void:
 	main_screen._escape_pause_menu.main_menu_requested.connect(change_screen.bind(return_to_start_menu), CONNECT_DEFERRED)
 	main_screen._escape_pause_menu.abandon_requested.connect(_abandon_slot_run, CONNECT_DEFERRED)
 	main_screen._escape_pause_menu.find_child("ReturnToMainMenuButton", true, false).visible = start_menu != null
-	_prepare_collection_hover.call_deferred()
+	queue_collection_hover()
 
 
 func get_collection_hover_surface() -> Control:
@@ -212,11 +255,20 @@ func get_collection_hover_surface() -> Control:
 	return _collection_hover_surface
 
 
-func _prepare_collection_hover() -> void:
+func queue_collection_hover() -> void:
+	if _hover_prepare_pending: return
 	if is_instance_valid(_collection_hover_surface) and is_instance_valid(_collection_hover_surface.get("card")): return
+	_hover_prepare_pending = true
+	_prepare_collection_hover.call_deferred()
+
+
+func _prepare_collection_hover() -> void:
+	_hover_prepare_pending = false
 	if not is_instance_valid(main_screen): return
-	if not main_screen.startup_complete: await main_screen.startup_completed
-	if not is_instance_valid(main_screen): return
+	if not main_screen.startup_complete:
+		if not main_screen.startup_completed.is_connected(queue_collection_hover):
+			main_screen.startup_completed.connect(queue_collection_hover, CONNECT_ONE_SHOT)
+		return
 	for slot: Control in main_screen._get_collection_card_slots():
 		var view := slot.get_child(0) as CardView if slot.get_child_count() > 0 else null
 		if view != null and view.get_owned_card() != null:
@@ -310,6 +362,8 @@ func _create_run_screen(path: String, restore: bool, staged: bool) -> bool:
 	main_screen.name = "Main"
 	main_screen.short_maze_enabled = true
 	main_screen.initialize_maze_run_on_ready = not restore
+	if not restore and _slot_progress_panel is ARCADE_HUB_SCRIPT:
+		main_screen.maze_seed = _slot_progress_panel.next_run_seed
 	main_screen.frame_budgeted_startup = staged
 	main_screen.run_save_path = path
 	main_screen.profile_progress.restore_state(slot_progress.capture_state())
@@ -325,8 +379,7 @@ func _create_run_screen(path: String, restore: bool, staged: bool) -> bool:
 	var success: bool = main_screen.load_run_from_path(path) if restore else main_screen.save_run_to_path(path) == OK
 	last_startup_timings["restore_or_save_ms"] = (Time.get_ticks_usec() - began) / 1000.0
 	if not success:
-		main_screen.free()
-		main_screen = null
+		_dispose_run_screen()
 		return false
 	slot_progress = main_screen.profile_progress
 	_connect_main_screen()
@@ -335,9 +388,17 @@ func _create_run_screen(path: String, restore: bool, staged: bool) -> bool:
 	return true
 
 
-func _slot_entry_failed(message: String) -> bool:
-	if is_instance_valid(main_screen): main_screen.free()
+func _dispose_run_screen() -> void:
+	if is_instance_valid(_collection_hover_surface): _collection_hover_surface.release_collection()
+	if is_instance_valid(main_screen):
+		# 先让共用桌面、卡牌和子视口退出场景，再统一释放它们引用的材质。
+		design_canvas.remove_child(main_screen)
+		main_screen.queue_free()
 	main_screen = null
+
+
+func _slot_entry_failed(message: String) -> bool:
+	_dispose_run_screen()
 	slot_progress = null
 	_slot_checkpoint.clear()
 	_entering_slot = false
@@ -350,9 +411,7 @@ func start_new_slot_run(staged: bool = false, tasks: Array[String] = []) -> bool
 	var before: Dictionary = slot_progress.capture_state()
 	if not tasks.is_empty() and not slot_progress.select_catalog_tasks(tasks[0], tasks[1]): return false
 	_entering_slot = true
-	if is_instance_valid(main_screen):
-		main_screen.free()
-		main_screen = null
+	_dispose_run_screen()
 	var success := await _create_run_screen(run_slots.get_slot_path(run_slots.selected_slot), false, staged)
 	_entering_slot = false
 	if not success:
@@ -368,8 +427,7 @@ func return_to_start_menu() -> void:
 	if not _save_active_run(): return
 	if is_instance_valid(main_screen):
 		main_screen._escape_pause_menu.close_menu()
-		main_screen.free()
-		main_screen = null
+		_dispose_run_screen()
 	get_tree().paused = false
 	_close_slot_task_debug()
 	_close_task_shop()
@@ -676,17 +734,16 @@ func _layout_render_container() -> void:
 	if not in_game: render_scale = Vector2.ONE * minf(render_scale.x, render_scale.y)
 	render_container.scale = render_scale
 	render_container.position = (size - render_container.size * render_scale) * 0.5
+	if is_instance_valid(_tabletop_output) and not _tabletop_output.is_queued_for_deletion():
+		_tabletop_output.fit(render_container)
 	# 外层窗口控件与逻辑画布保持相同位置和倍率，2K 时也不会压住资源板。
 	display_mode_option.get_parent().position = render_container.position + DISPLAY_MODE_POSITION * render_scale
 	display_mode_option.get_parent().scale = render_scale
 	display_mode_feedback.position = render_container.position + DISPLAY_FEEDBACK_POSITION * render_scale
 	display_mode_feedback.scale = render_scale
-	render_container.texture_filter = (
-		CanvasItem.TEXTURE_FILTER_NEAREST
-		if not in_game or _is_uniform_integer_scale(render_scale)
-		else CanvasItem.TEXTURE_FILTER_LINEAR
-	)
+	# 关闭边缘抗锯齿时保留原色。只有边缘着色器需要线性插值来混合跨格像素。
 	var use_edge_aa := in_game and _preferences.pixel_edge_aa and not render_scale.is_equal_approx(render_scale.round())
+	render_container.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if use_edge_aa else CanvasItem.TEXTURE_FILTER_NEAREST
 	render_container.material = _pixel_edge_aa_material if use_edge_aa else null
 	_crt_material.set_shader_parameter("output_scale", render_scale.y)
 
@@ -732,18 +789,6 @@ func _set_resume_palette(amount: float) -> void:
 		_apply_crt_preference()
 
 
-static func _is_uniform_integer_scale(render_scale: Vector2) -> bool:
-	if render_scale.x <= 0.0 or render_scale.y <= 0.0:
-		return false
-	return (
-		absf(render_scale.x - render_scale.y) <= INTEGER_SCALE_EPSILON
-		and absf(render_scale.x - roundf(render_scale.x))
-		<= INTEGER_SCALE_EPSILON
-		and absf(render_scale.y - roundf(render_scale.y))
-		<= INTEGER_SCALE_EPSILON
-	)
-
-
 func _sync_display_mode_from_actual_window() -> void:
 	if _window_transition_in_progress:
 		return
@@ -757,7 +802,7 @@ func _sync_display_mode_from_actual_window() -> void:
 
 
 func is_developer_tool_open() -> bool:
-	return is_card_texture_tuner_open() or is_card_art_tuner_open() or is_battle_lab_open() or is_attack_effect_lab_open() or is_pack_effect_tuner_open() or is_card_font_lab_open() or is_instance_valid(_dice_model_viewer)
+	return is_card_texture_tuner_open() or is_card_art_tuner_open() or is_battle_lab_open() or is_attack_effect_lab_open() or is_pack_effect_tuner_open() or is_card_font_lab_open() or is_instance_valid(_model_viewer) or is_instance_valid(_decor_editor)
 
 
 func open_developer_tool(tool: StringName, source: Control = null) -> void:
@@ -768,7 +813,9 @@ func open_developer_tool(tool: StringName, source: Control = null) -> void:
 		&"attack_effect_lab": open_attack_effect_lab(source)
 		&"pack_effect_tuner", &"pack_relief_preview": open_pack_effect_tuner(source, tool == &"pack_relief_preview")
 		&"card_font_lab": open_card_font_lab(source)
-		&"dice_model_viewer": open_dice_model_viewer(source)
+		&"dice_model_viewer": _open_model_viewer(preload("res://scenes/tools/DiceModelViewer.tscn"), source)
+		&"indicator_gallery": _open_model_viewer(preload("res://scenes/tools/IndicatorGallery.tscn"), source)
+		&"event_decor_editor": open_decor_editor(source)
 
 
 func _on_settings_tool_requested(tool: StringName) -> void:
@@ -949,19 +996,40 @@ func is_card_font_lab_open() -> bool:
 	return is_instance_valid(_card_font_lab)
 
 
-func open_dice_model_viewer(source: Control = null) -> void:
+func open_decor_editor(source: Control = null) -> void:
 	if is_developer_tool_open(): return
 	_suspend_tuner_source(source)
-	_dice_model_viewer = preload("res://scenes/tools/DiceModelViewer.tscn").instantiate()
-	_dice_model_viewer.close_requested.connect(change_screen.bind(close_dice_model_viewer), CONNECT_DEFERRED)
-	design_canvas.add_child(_dice_model_viewer)
+	_decor_editor = preload("res://scenes/tools/EventDecorEditor.tscn").instantiate()
+	if source != null and source.maze_controller != null:
+		var maze: Node = source.maze_controller
+		_decor_editor.start_key = preload("res://scripts/data/event_decor.gd").current(maze.run,source.is_smith_tutorial())
+		_decor_editor.saved.connect(func():
+			if is_instance_valid(maze._event_table): maze._event_table.refresh_decor())
+	_decor_editor.close_requested.connect(change_screen.bind(close_decor_editor), CONNECT_DEFERRED)
+	design_canvas.add_child(_decor_editor)
 
 
-func close_dice_model_viewer() -> void:
-	if not is_instance_valid(_dice_model_viewer): return
-	design_canvas.remove_child(_dice_model_viewer)
-	_dice_model_viewer.queue_free()
-	_dice_model_viewer = null
+func close_decor_editor() -> void:
+	if not is_instance_valid(_decor_editor): return
+	design_canvas.remove_child(_decor_editor)
+	_decor_editor.queue_free()
+	_decor_editor = null
+	_restore_tuner_source()
+
+
+func _open_model_viewer(scene: PackedScene, source: Control) -> void:
+	if is_developer_tool_open(): return
+	_suspend_tuner_source(source)
+	_model_viewer = scene.instantiate()
+	_model_viewer.close_requested.connect(change_screen.bind(_close_model_viewer), CONNECT_DEFERRED)
+	design_canvas.add_child(_model_viewer)
+
+
+func _close_model_viewer() -> void:
+	if not is_instance_valid(_model_viewer): return
+	design_canvas.remove_child(_model_viewer)
+	_model_viewer.queue_free()
+	_model_viewer = null
 	_restore_tuner_source()
 
 

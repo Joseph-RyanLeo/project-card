@@ -290,8 +290,8 @@ func _check_drag_and_alpha(definition: CardData) -> void:
 		check(left.get_data() == right.get_data(), "真实渲染：不同隐藏元素在虚影与描述淡出状态下画面完全相同")
 		image.save_png("/private/tmp/project-card-hidden-alpha-proof.png")
 		var scraped: Array[Vector2i] = []
-		for y: int in range(7, 16):
-			for x: int in range(7, 16):
+		for y: int in range(28, 64):
+			for x: int in range(28, 64):
 				scraped.append(Vector2i(x, y))
 		owned.record_rune_scrape_pixels(0, scraped)
 		views[0].refresh_rune_scrape_cover(0)

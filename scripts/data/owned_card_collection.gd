@@ -40,6 +40,7 @@ func create_card(card_data: CardData, instance_rng: RandomNumberGenerator = null
 		_cards.size(),
 		instance_rng
 	)
+	owned_card.roll_rare_runes(instance_rng)
 	owned_card.acquisition_source = (source if not source.is_empty() else acquisition_context).duplicate(true)
 	owned_card.recruited_by = recruiting_hero
 	_bind_equipment_growth(owned_card)

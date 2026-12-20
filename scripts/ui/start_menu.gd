@@ -46,6 +46,7 @@ func _ready() -> void:
 	_slot_buttons.resize(RunSlotService.SLOT_COUNT)
 	_slot_badges.resize(RunSlotService.SLOT_COUNT)
 	for index: int in RunSlotService.SLOT_COUNT:
+		_previews.append({})
 		_build_machine(index)
 	_actions = Control.new()
 	_actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -100,9 +101,12 @@ func _build_machine(index: int) -> void:
 
 func _draw_slot_cartridges(index: int, loadout: Dictionary) -> void:
 	var dock := _slot_decorations[index].get_node("CartridgeSlots")
-	for child: Node in dock.get_children():
-		child.free()
+	var previous: Dictionary = _previews[index].get("cartridges", {})
 	for kind: String in Monitor.SLOTS:
+		var current := dock.get_node_or_null(kind)
+		if current != null:
+			if previous.get(kind, "") == loadout.get(kind, ""): continue
+			current.free()
 		var bounds: Rect2 = Monitor.SLOTS[kind]
 		var holder := Control.new()
 		holder.name = kind
@@ -138,23 +142,23 @@ func _action(title: String, node_name: String, at: Vector2, callback: Callable) 
 
 
 func refresh() -> void:
-	_previews.clear()
 	for index: int in RunSlotService.SLOT_COUNT:
-		var preview := slots.preview_slot(index)
-		_previews.append(preview)
-		_draw_slot_cartridges(index, preview.get("cartridges", {}))
-		_slot_buttons[index].tooltip_text = "存档 %d · %s" % [index + 1, preview.description]
-		match preview.stage:
-			"empty":
-				_machines[index].show_signal(Monitor.PictureSignal.SNOW)
-			"active":
-				# 当前关卡预览图统一用扭曲矿脉，续局加载时直接保留这一张。
-				_machines[index].show_signal(Monitor.PictureSignal.STAGE)
-			"error":
-				_machines[index].show_signal(Monitor.PictureSignal.ERROR)
-			_:
-				_machines[index].show_signal(Monitor.PictureSignal.WHITE)
+		_refresh_slot(index)
 	_sync_selection()
+
+
+func _refresh_slot(index: int) -> void:
+	var preview := slots.preview_slot(index)
+	# 大厅会借走机身，回到选档时即使存档没变，新机身也要第一次装上卡带。
+	if preview == _previews[index] and _slot_decorations[index].has_node("CartridgeSlots/hero"): return
+	_draw_slot_cartridges(index, preview.get("cartridges", {}))
+	_previews[index] = preview
+	_slot_buttons[index].tooltip_text = "存档 %d · %s" % [index + 1, preview.description]
+	match preview.stage:
+		"empty": _machines[index].show_signal(Monitor.PictureSignal.SNOW)
+		"active": _machines[index].show_stage(preview.pack)
+		"error": _machines[index].show_signal(Monitor.PictureSignal.ERROR)
+		_: _machines[index].show_signal(Monitor.PictureSignal.WHITE)
 
 
 func _sync_selection() -> void:
@@ -301,14 +305,15 @@ func _reset_visuals() -> void:
 func _request_delete() -> void:
 	if _busy or not slots.has_slot(slots.selected_slot): return
 	_delete_target = slots.selected_slot
-	_delete_dialog.dialog_text = "确定删除存档 %d？本局、积分、发现、解锁与收藏将全部清除。" % (_delete_target + 1)
+	_delete_dialog.dialog_text = "确定删除存档 %d？本局、声望、发现、解锁与收藏将全部清除。" % (_delete_target + 1)
 	Style.popup_for_display(_delete_dialog, Vector2i(550, 206))
 
 
 func _delete_selected() -> void:
 	var error := slots.delete_slot(_delete_target)
+	if _delete_target >= 0: _refresh_slot(_delete_target)
 	_delete_target = -1
-	refresh()
+	_sync_selection()
 	if error != OK:
 		show_error("删除失败（错误码 %d）" % error)
 

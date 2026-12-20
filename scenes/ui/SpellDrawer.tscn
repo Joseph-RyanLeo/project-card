@@ -1,0 +1,16 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/table_piece.gd" id="1_layer"]
+[ext_resource type="PackedScene" path="res://assets/ui/battle_kit/spell.glb" id="2_model"]
+[ext_resource type="PackedScene" path="res://assets/ui/battle_kit/spell_right.glb" id="3_right"]
+
+[node name="SpellDrawer" type="TextureRect"]
+offset_right = 195.0
+offset_bottom = 324.0
+mouse_filter = 2
+script = ExtResource("1_layer")
+asset = ExtResource("2_model")
+right_asset = ExtResource("3_right")
+elevation = 0.42
+surface = 0.92
+edge_cut = 5.0

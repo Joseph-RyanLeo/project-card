@@ -11,7 +11,7 @@ const SCRAPER_POSITION := Vector2(738, 79) # 刮刀独立占据商品区最右�
 const OFFER_LANE_GAP := 10.0 # 移动商品离刮刀栏的最小空隙
 const OFFER_GROUP_GAP := 8 # 相邻商品组的常规间距，空间不足时收紧
 const STICKER_FLIGHT_SECONDS: float = 0.30 # 贴纸从卡面飞往环绕点的时长
-const SALE_REGION := Rect2(626, 40, 246, 267) # 工具箱打开时保持原亮度的右侧出售区域
+const SALE_REGION := Rect2(628, 40, 244, 267) # 工具箱打开时保持原亮度的右侧出售区域
 const SALE_STICKER_SCALE: float = 4.0 # 待售纹章与元素贴纸使用原生图案4倍显示
 const BEADS: Texture2D = preload("res://assets/ui/shop_event_20261020/rarity_beads.png")
 const BEAD_X: Array[int] = [0, 16, 32, 47] # 用户原图I～IV级13×13玻璃珠的裁切起点
@@ -19,7 +19,7 @@ const EXCHANGE_CENTERS: Array[Vector2] = [Vector2(317, 87), Vector2(331, 87), Ve
 const Refresh = preload("res://scripts/ui/shop_refresh_button.gd")
 const STICKER_CENTERS: Array[Vector2] = [Vector2(658, 121), Vector2(658, 157), Vector2(658, 192), Vector2(658, 226), Vector2(830, 121), Vector2(830, 157), Vector2(830, 192), Vector2(830, 226)] # 原稿八个点的中心位置，纹章与元素共用
 var main: Control
-var _background: TextureRect
+var _background: Art.Tray
 var _header: Control
 var _refresh: Refresh
 var _service_action: Button
@@ -43,7 +43,7 @@ func initialize(owner_main: Control) -> void:
 	main = owner_main
 	size = Art.BOARD_SIZE
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_background = Art.art(self, "shop_board.png", Vector2.ZERO)
+	_background = Art.tray(self, main.get_node("WorldContent/WoodWorld"), true)
 	_header = Header.new()
 	_header.main = main
 	add_child(_header)
@@ -116,7 +116,13 @@ func initialize(owner_main: Control) -> void:
 	main._shop_card_service_panel.add_child(_sale_root)
 	_sale_background = TextureRect.new()
 	_sale_background.name = "SaleRegionBackground"
-	_sale_background.texture = Art.atlas("service_board.png", SALE_REGION)
+	var region := AtlasTexture.new()
+	region.atlas = _background.texture
+	region.region = Rect2(SALE_REGION.position * 2, SALE_REGION.size * 2)
+	_sale_background.texture = region
+	_sale_background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_sale_background.size = SALE_REGION.size
+	_sale_background.material = _background.material
 	_sale_background.position = SALE_REGION.position
 	_sale_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sale_background.visible = false
@@ -155,7 +161,7 @@ func initialize(owner_main: Control) -> void:
 
 func sync_page() -> void:
 	var serving: bool = main._shop_card_service_panel.visible
-	_background.texture = load(Art.DIR + ("service_board.png" if serving else "shop_board.png"))
+	_background.serve(serving)
 	_refresh.set_caption("刷新%d" % main.ordinary_shop_service.refresh_price())
 	main.ordinary_shop_status.tooltip_text = main.ordinary_shop_status.text
 

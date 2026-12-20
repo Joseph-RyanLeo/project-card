@@ -6,7 +6,7 @@ uniform float scanline_strength : hint_range(0.0, 1.0) = 0.42; // 扫描线与�
 uniform float output_scale = 1.0; // 游戏逻辑像素到窗口像素的显示倍率
 uniform vec2 curvature = vec2(0.0); // 横向与纵向的曲面变形，由显示壳同步给鼠标坐标换算
 uniform sampler2D resume_preview : filter_nearest, repeat_disable; // 放大后显像管最后一帧
-uniform float resume_reveal : hint_range(0.0, 1.0) = 1.0; // 从矿洞预览切换到稳定局内画面的进度
+uniform float resume_reveal : hint_range(0.0, 1.0) = 1.0; // 从关卡预览切换到稳定局内画面的进度
 uniform float resume_palette : hint_range(0.0, 1.0) = 0.0; // 从锁定九色到恢复原画面色彩的混合权重
 uniform float reveal_seam_width : hint_range(0.0, 0.08, 0.001) = 0.026; // 过渡接缝最多占屏幕宽度的比例
 uniform float reveal_seam_saturation : hint_range(0.0, 1.0) = 0.22; // 接缝保留底图色彩的比例
@@ -54,11 +54,18 @@ vec3 closest_resume_color(vec3 rgb) {
 	return closest;
 }
 
+// 曲面变换只移动采样点。兼容渲染器的屏幕拷贝即使标有 nearest 也可能按小数坐标插值。
+vec3 signal_pixel(vec2 uv) {
+	ivec2 extent = textureSize(game_screen, 0);
+	ivec2 pixel = clamp(ivec2(uv * vec2(extent)), ivec2(0), extent - ivec2(1));
+	return texelFetch(game_screen, pixel, 0).rgb;
+}
+
 vec3 gameplay_signal(vec2 uv, vec2 pixel_size, float pixel_row) {
 	// crt_projection.gd 使用同一公式把可见的指针位置换回原画布。
 	vec2 centered = uv * 2.0 - 1.0;
 	vec2 source_uv = (centered * (1.0 + curvature * centered.yx * centered.yx) + 1.0) * 0.5;
-	vec3 original = texture(game_screen, source_uv).rgb;
+	vec3 original = signal_pixel(source_uv);
 	vec3 picture = original;
 	if (scanline_strength > 0.0) {
 		float amount = pow(scanline_strength, SCANLINE_STRENGTH_CURVE);
@@ -66,10 +73,10 @@ vec3 gameplay_signal(vec2 uv, vec2 pixel_size, float pixel_row) {
 		float phase = TAU * (pixel_row - 0.5) / period;
 		vec2 source_step = pixel_size * max(1.0, output_scale);
 		vec3 neighbors = (
-			texture(game_screen, source_uv + vec2(source_step.x, 0.0)).rgb
-			+ texture(game_screen, source_uv - vec2(source_step.x, 0.0)).rgb
-			+ texture(game_screen, source_uv + vec2(0.0, source_step.y)).rgb
-			+ texture(game_screen, source_uv - vec2(0.0, source_step.y)).rgb
+			signal_pixel(source_uv + vec2(source_step.x, 0.0))
+			+ signal_pixel(source_uv - vec2(source_step.x, 0.0))
+			+ signal_pixel(source_uv + vec2(0.0, source_step.y))
+			+ signal_pixel(source_uv - vec2(0.0, source_step.y))
 		) * 0.25;
 		vec3 spill = max(neighbors - max(original, vec3(0.48)), vec3(0.0)) * SPILL_GAIN;
 		// 围绕原画面的亮度交替增减，使纯色区域的横纹柔和并保持平均亮度。

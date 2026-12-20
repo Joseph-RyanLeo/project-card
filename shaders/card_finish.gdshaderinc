@@ -59,14 +59,13 @@ vec3 holographic_finish(vec3 base, vec2 uv, vec2 force, float strength, float de
 	return base * (1.0 - strength * 0.07) + rainbow * (beam * 0.4 + texture_light) * strength;
 }
 
-vec3 fractured_finish(vec3 base, vec2 uv, vec2 force, float strength, float density, float brightness, float saturation, float hue_degrees) {
-	// Voronoi 每个晶片有固定中心和固定法线，不按时间重新抽取闪点。
-	vec2 p = uv * vec2(density, density * 1.2);
+// 最近和次近的晶核距离之差表示离裂缝的远近。卡面碎闪和涂层碎片共用同一划分。
+float finish_shard(vec2 p, out vec2 shard, out vec2 shard_center) {
 	vec2 cell = floor(p);
 	float nearest = 10.0;
 	float second = 10.0;
-	vec2 shard = cell;
-	vec2 shard_center = cell;
+	shard = cell;
+	shard_center = cell;
 	for (int y = -1; y <= 1; y++) {
 		for (int x = -1; x <= 1; x++) {
 			vec2 candidate = cell + vec2(float(x), float(y));
@@ -82,13 +81,22 @@ vec3 fractured_finish(vec3 base, vec2 uv, vec2 force, float strength, float dens
 			}
 		}
 	}
+	return second - nearest;
+}
+
+vec3 fractured_finish(vec3 base, vec2 uv, vec2 force, float strength, float density, float brightness, float saturation, float hue_degrees) {
+	// Voronoi 每个晶片有固定中心和固定法线，不按时间重新抽取闪点。
+	vec2 p = uv * vec2(density, density * 1.2);
+	vec2 shard;
+	vec2 shard_center;
+	float gap = finish_shard(p, shard, shard_center);
 	vec2 slope = (vec2(finish_hash(shard + 13.0), finish_hash(shard + 91.0)) - 0.5) * 1.5;
 	// 保留每块晶片的身份，仅让片内法线轻微弯曲，鼠标扫过时出现细小渐变。
 	vec2 local_slope = (p - shard_center) * 0.12;
 	vec3 normal = normalize(vec3(slope + local_slope, 1.0));
 	vec3 light = normalize(vec3(force.x * 0.95, -force.y * 0.95, 1.0));
 	float reflection = pow(max(dot(normal, light), 0.0), 36.0);
-	float edge = smoothstep(0.0, 0.055, second - nearest);
+	float edge = smoothstep(0.0, 0.055, gap);
 	float hue = finish_hash(shard + 7.0) + force.x * 0.15 + hue_degrees / 360.0;
 	vec3 color = mix(vec3(1.0), finish_spectrum(hue), saturation);
 	return base * (1.0 - strength * (0.04 + (1.0 - edge) * 0.06))

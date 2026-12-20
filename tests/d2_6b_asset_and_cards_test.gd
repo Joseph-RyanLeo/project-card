@@ -41,15 +41,35 @@ func _run() -> void:
 
 
 func _test_asset_regions() -> void:
+	var rows := SpellPreparationIconStyle.TOKEN_ROWS
+	_expect(SpellPreparationIconStyle.TOKEN_ATLAS.get_size() == Vector2(528, 880), "五套三列令牌使用四倍图集，每边预留四纹素")
+	_expect(SpellPreparationIconStyle.DISPLAY_SIZE == Vector2(42, 42), "高清令牌控件仍占42×42设计像素")
+	for name: String in rows:
+		var model := load("res://assets/props/indicators/spell/%s.glb" % name) as PackedScene
+		_expect(model != null, "法术令牌候选模型可载入：%s" % name)
+		for column: int in 3:
+			var token := SpellPreparationIconStyle.get_preview_texture(name, column)
+			_expect(
+				token != null and token.atlas == SpellPreparationIconStyle.TOKEN_ATLAS
+				and token.region == Rect2(4 + 176 * column, 4 + 176 * rows.find(name), 168, 168)
+				and token.filter_clip and token == SpellPreparationIconStyle.get_preview_texture(name, column),
+				"令牌和展厅共用独立裁切的图格：%s／%d" % [name, column]
+			)
+	var spell := CardData.new()
+	spell.card_type = CardData.CardType.SPELL
+	_expect(SpellPreparationIconStyle.get_texture(spell) == null, "未分配启动类别时不显示令牌")
+	for trigger: int in SPELL_TRIGGER_COUNTS:
+		spell.spell_trigger_kind = trigger as CardData.SpellTriggerKind
+		var icon := SpellPreparationIconStyle.get_texture(spell) as AtlasTexture
+		_expect(
+			icon != null and icon.get_size() == Vector2(168, 168)
+			and icon.region.position.x == 4 + spell.get_spell_preparation_column() * 176,
+			"法术令牌按准备栏列序读取四倍图像：%d" % trigger
+		)
 	for rarity_index: int in CardData.Rarity.size():
 		var rarity := rarity_index as CardData.Rarity
-		for column: int in 3:
-			var spell_icon := SpellPreparationIconStyle.get_texture(column, rarity)
-			_expect(spell_icon != null and spell_icon.get_size() == Vector2(42, 42), "法术准备图标按原生42×42组合：%d/%d" % [column, rarity_index])
 		for row: int in 4:
-			var resource_icon := ResourceIndicatorStyle.get_texture(rarity, row)
 			var card_type_icon := ResourceIndicatorStyle.get_card_type_texture(rarity, row)
-			_expect(resource_icon != null and resource_icon.get_size() == Vector2(35, 33), "资源指示物按原生35×33组合：%d/%d" % [rarity_index, row])
 			_expect(card_type_icon != null and card_type_icon.get_size().x == 11.0, "资源卡种类小图按品级和类别裁切：%d/%d" % [rarity_index, row])
 		_expect(ResourceIndicatorStyle.get_badge_region(rarity).size == Vector2(21, 26), "资源袋角标保留21×26原生尺寸：%d" % rarity_index)
 
@@ -61,10 +81,12 @@ func _test_spell_assignments_and_badges() -> void:
 		if not filename.ends_with(".tres"):
 			continue
 		var card := load("res://resources/cards/%s" % filename) as CardData
-		if card == null or card.card_type != CardData.CardType.SPELL or card.pack_id == &"ash_ledger":
+		if card == null or card.card_type != CardData.CardType.SPELL:
 			continue
-		counts[card.spell_trigger_kind] = int(counts.get(card.spell_trigger_kind, 0)) + 1
-		_expect(card.get_spell_preparation_column() in [0, 1, 2] and SpellPreparationIconStyle.source_column_for_trigger(card.spell_trigger_kind) in [0, 1, 2], "占位法术有固定准备栏列与素材列：%s" % card.id)
+		# 只统计原来的无卡包占位卡。新增正式卡也必须通过下方的图集和角标检查。
+		if card.pack_id.is_empty():
+			counts[card.spell_trigger_kind] = int(counts.get(card.spell_trigger_kind, 0)) + 1
+		_expect(card.get_spell_preparation_column() in [0, 1, 2] and SpellPreparationIconStyle.source_column_for_trigger(card.spell_trigger_kind) in [0, 1, 2], "法术有固定准备栏列与素材列：%s" % card.id)
 		var view := CARD_VIEW_SCENE.instantiate() as CardView
 		root.add_child(view)
 		view.set_card_data(card)

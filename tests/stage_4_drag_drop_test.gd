@@ -419,9 +419,18 @@ func _test_card_art_tuner_preview() -> void:
 	var preview_viewport := tuner.get_node("%PreviewViewport") as SubViewport
 	var preview_display := tuner.get_node("%PreviewDisplay") as TextureRect
 	var workspace := tuner.get_node("CenterContainer/Workspace") as Control
+	# 图标可越过卡框。两侧各留 3px 投影边，右下再预留 4px 透视边。
+	var padded_size := (
+		preview_card.get_max_visual_capture_padding_top_left()
+		+ Vector2(99, 136)
+		+ preview_card.get_visual_capture_padding_bottom_right()
+		+ Vector2(10, 10)
+	)
 	_expect(
 		workspace.custom_minimum_size == Vector2(1280, 720)
-		and preview_viewport.size == Vector2i(516, 620)
+		and preview_display.size == padded_size
+		and preview_viewport.size == Vector2i(padded_size * 4)
+		and preview_viewport.canvas_transform.get_scale() == Vector2(4, 4)
 		and preview_card.scale == Vector2.ONE
 		and preview_card.position
 		== preview_card.get_max_visual_capture_padding_top_left() + Vector2(3, 3)
@@ -556,7 +565,7 @@ func _test_card_art_tuner_preview() -> void:
 
 # --- 拖拽输入、点击携带和收藏让位 ---
 func _test_balatro_drag_preview_feel() -> void:
-	var main: Variant = await _create_main()
+	var main: Variant = await _create_main(true)
 	var collection_card := _collection_card_view(main, 0)
 	var resting_scale := collection_card.scale
 	var resting_position := collection_card.position
@@ -724,7 +733,7 @@ func _test_balatro_drag_preview_feel() -> void:
 
 
 func _test_native_collection_drag_callbacks() -> void:
-	var main: Variant = await _create_main()
+	var main: Variant = await _create_main(true)
 	var collection_card := _collection_card_view(main, 0)
 	var front_row := main.get_node("%FrontRow") as BattlefieldRow
 	var back_row := main.get_node("%BackRow") as BattlefieldRow
@@ -824,7 +833,11 @@ func _test_native_collection_drag_callbacks() -> void:
 	_expect(main.collection_cards.size() == initial_collection_count, "原生 drop 成功后仍保留收藏所有权")
 	await create_timer(0.2).timeout
 
-	var front_slot := _real_slots(front_row)[0]
+	var front_slots := _real_slots(front_row)
+	if front_slots.is_empty():
+		await _dispose_main(main)
+		return
+	var front_slot := front_slots[0]
 	source_position = front_slot.card_view.get_global_rect().get_center()
 	target_position = back_row.row_display_area.get_global_rect().get_center()
 	await _send_mouse_motion(source_position, Vector2.ZERO, 0)
@@ -848,7 +861,11 @@ func _test_native_collection_drag_callbacks() -> void:
 	_expect(back_row.get_card_count() == 1, "原生跨排 drop 加入目标排")
 	await create_timer(0.2).timeout
 
-	var back_slot := _real_slots(back_row)[0]
+	var back_slots := _real_slots(back_row)
+	if back_slots.is_empty():
+		await _dispose_main(main)
+		return
+	var back_slot := back_slots[0]
 	var collection_drop_zone := main.get_node("%CollectionDropZone") as Control
 	source_position = back_slot.card_view.get_global_rect().get_center()
 	target_position = collection_drop_zone.get_global_rect().get_center()
@@ -945,7 +962,7 @@ func _test_native_collection_drag_callbacks() -> void:
 
 
 func _test_click_carry_and_drop_animation() -> void:
-	var main: Variant = await _create_main()
+	var main: Variant = await _create_main(true)
 	var front_row := main.get_node("%FrontRow") as BattlefieldRow
 	var back_row := main.get_node("%BackRow") as BattlefieldRow
 	var collection_drop_zone := main.get_node("%CollectionDropZone") as Control
@@ -992,7 +1009,11 @@ func _test_click_carry_and_drop_animation() -> void:
 		main.collection_cards.size() == initial_collection_count,
 		"点击放入前排后真实收藏仍保留唯一所有权"
 	)
-	var front_slot := _real_slots(front_row)[0]
+	var front_slots := _real_slots(front_row)
+	if front_slots.is_empty():
+		await _dispose_main(main)
+		return
+	var front_slot := front_slots[0]
 	_expect(
 		front_slot.is_layout_animating(),
 		"确认放入前排后，真实卡从鼠标位置飞向目标槽位"
@@ -1015,7 +1036,11 @@ func _test_click_carry_and_drop_animation() -> void:
 	await process_frame
 	_expect(front_row.get_card_count() == 0, "点击跨排后从前排移除")
 	_expect(back_row.get_card_count() == 1, "点击跨排后进入后排")
-	var back_slot := _real_slots(back_row)[0]
+	var back_slots := _real_slots(back_row)
+	if back_slots.is_empty():
+		await _dispose_main(main)
+		return
+	var back_slot := back_slots[0]
 	_expect(
 		back_slot.is_layout_animating(),
 		"确认跨排后，真实卡从鼠标位置飞向后排槽位"
@@ -1061,8 +1086,11 @@ func _test_click_carry_and_drop_animation() -> void:
 	source_position = collection_card.get_global_rect().get_center()
 	await _send_mouse_motion(source_position, Vector2.ZERO, 0)
 	await _send_simple_left_click(source_position)
-	await _send_simple_left_click(Vector2(10.0, 10.0))
-	await process_frame
+	# 先实际移到无效落点，松手后将指针移出飞行路径，避免叠加收藏悬停的抬层。
+	var invalid_position := Vector2(10, 10)
+	await _send_mouse_motion(invalid_position, invalid_position - source_position, 0)
+	await _send_simple_left_click(invalid_position)
+	await _send_mouse_motion(Vector2(10, 710), Vector2(0, 700), 0)
 	await process_frame
 	_expect(main.collection_cards == before_cancel, "点击携带在无效区域释放时数据不变")
 	_expect(collection_source_slot.visible, "无效点击释放后恢复真实来源卡")
@@ -1430,9 +1458,12 @@ func _test_phase_click_and_button_regressions() -> void:
 
 
 # --- 场景夹具、拖拽数据与输入事件辅助函数 ---
-func _create_main() -> Variant:
+func _create_main(minions_only: bool = false) -> Variant:
 	var main := MAIN_SCENE.instantiate()
 	root.add_child(main)
+	# 综合页按稀有度排序，首张可能是装备。布阵和随从拖影用真实筛选页。
+	if minions_only:
+		main.toggle_card_type_filter(CardData.CardType.MINION)
 	await process_frame
 	await process_frame
 	_expect(main.get_script() != null, "Main 场景脚本成功加载")

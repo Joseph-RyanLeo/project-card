@@ -59,6 +59,23 @@ func _run() -> void:
 	var original: Dictionary = shell.slot_progress.run.candidates.duplicate(true)
 	check(panel._cells.size() == 90 and panel.find_child("PreviousCandidatesButton", true, false) == null and panel.find_child("NextCandidatesButton", true, false) == null, "所有候选连续排列，删除翻页按钮")
 	var first = panel._cells[ids[0]]
+	var loaded := 0
+	for cell: Control in panel._cells.values():
+		if is_instance_valid(cell.view): loaded += 1
+	check(loaded == 20, "90张候选首屏只构建三行可见卡和一行缓冲，共20张")
+	panel._scroll.scroll_vertical = int(panel._scroll.get_v_scroll_bar().max_value)
+	await frames()
+	var last = panel._cells[ids.back()]
+	check(is_instance_valid(last.view) and String(last.view.get_owned_card().instance_id) == ids.back() and not is_instance_valid(panel._cells[ids[45]].view), "直接拖到最下方加载对应实例，不创建跳过的中间行")
+	for term: String in [cards[5].card_data.display_name, cards[6].card_data.display_name]:
+		panel._search.text = term
+		panel._search.text_changed.emit(term)
+	check(panel._scroll.scroll_vertical == 0 and panel._visible_ids().has(ids[46]), "从底部连续筛选时立即回到顶部并更新结果")
+	await process_frame
+	check(not is_instance_valid(panel._cells[ids[45]].view) and is_instance_valid(panel._cells[ids[46]].view) and String(panel._cells[ids[46]].view.get_owned_card().instance_id) == ids[46], "同帧多次筛选只载入最终结果，排版后对应正确实例")
+	panel._search.clear()
+	panel._search.text_changed.emit("")
+	await frames()
 	check(first.view.scale == Vector2.ONE and first.view.card_size == Vector2(99, 136), "静止卡面原生99×136，逻辑1倍，无1.12缩放")
 	await motion(first.view.get_global_rect().position + first.view.card_size * Vector2(0.8, 0.3))
 	await create_timer(0.25).timeout

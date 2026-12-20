@@ -113,7 +113,8 @@ func _run() -> void:
 	maze.refresh()
 	await process_frame
 	for variant: int in 4:
-		check(SentryStyle.get_texture(variant).get_size() == Vector2(44, 49), "哨位四款裁掉留白并按44×49显示")
+		check(SentryStyle.DISPLAY_SIZE == Vector2(44, 49) and SentryStyle.get_texture(variant).get_size() == SentryStyle.DISPLAY_SIZE * 4,
+			"哨位四款使用四倍正交图并按44×49显示")
 	var sentry_id: String = maze.stock[0].instance_id
 	check(maze._place_sentry_in_stock(sentry_id, Vector2(91, 100)), "哨位可在库存自由重放")
 	check(maze.stock[0].stock_position == [69.0, 75.5], "自由位置以图标中心对齐落点并保存")

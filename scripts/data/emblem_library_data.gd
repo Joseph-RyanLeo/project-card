@@ -4,6 +4,7 @@ extends RefCounted
 ## 统一提供纹章、贴纸和伤势的玩家提示，目录另保留内部审阅字段。
 
 const CardDataScript = preload("res://scripts/data/card_data.gd")
+const LineupMarkers = preload("res://scripts/data/lineup_markers.gd")
 const StatusIndicatorStyleScript = preload("res://scripts/ui/status_indicator_style.gd")
 const CATALOG_PATH := "res://data/emblem_wound_catalog.json"
 
@@ -228,6 +229,9 @@ const STYX_EFFECTS := {
 
 
 static func get_tooltip(emblem_id: StringName) -> String:
+	if LineupMarkers.EMBLEMS.has(emblem_id):
+		var tier := int(LineupMarkers.EMBLEMS[emblem_id])
+		return String(emblem_id) + "\n进入关卡时随机获得一枚%s纹章。" % ("任意品级" if tier < 0 else "%d级" % (tier + 1))
 	if STYX_EFFECTS.has(emblem_id): return String(emblem_id) + "\n" + STYX_EFFECTS[emblem_id]
 	var display_name := ""
 	for definition: Dictionary in DEFINITIONS:
@@ -243,6 +247,7 @@ static func get_tooltip(emblem_id: StringName) -> String:
 
 
 static func get_wound_tooltip(wound_id: StringName) -> String:
+	if wound_id == LineupMarkers.WOUND: return "随机伤势\n进入关卡时从全部伤势中随机获得一种。"
 	if STYX_EFFECTS.has(wound_id): return String(wound_id) + "\n" + STYX_EFFECTS[wound_id]
 	var display_name := String(StatusIndicatorStyleScript.ALIASES.get(wound_id, String(wound_id)))
 	var entry := _find_catalog_entry(display_name, "伤势")

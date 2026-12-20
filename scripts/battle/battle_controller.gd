@@ -13,6 +13,8 @@ const ForestRuntime = preload("res://scripts/battle/spirit_stained_forest_runtim
 var forest: ForestRuntime
 const StyxRuntime = preload("res://scripts/battle/styx_tomb_runtime.gd")
 var styx: StyxRuntime
+const RareRuntime = preload("res://scripts/battle/rare_rune_runtime.gd")
+var rare := RareRuntime.new(self)
 var ironwall: IronwallContent
 var silvermoon: SilvermoonContent
 var crystal_dragon: CrystalDragon
@@ -289,15 +291,17 @@ func _finish_opening_spell_phase(auto_run: bool) -> void:
 		hero_runtime.opening_passives()
 		if not _enemy_first_rush: hero_runtime.opening_rush()
 	# 先放入战前已获强化，再结算突击窗口；突击内的即时行动会正常读取并消费这批强化。
-	_apply_visible_fire_rune_reinforcement()
+	for state: BattleSquadState in get_all_states():
+		state.apply_dark_rune_reinforcement()
 	if hero_runtime != null: hero_runtime.try_lone_star()
+	rare.opening()
 	if not _enemy_first_rush: _apply_native_opening_rush()
 	if not effect_runtime.bindings.is_empty():
 		var continuous_event := effect_runtime.emit_trigger(BattleEffectDefinition.Trigger.CONTINUOUS)
 		# 排空持续触发及其子事件后再排突击；同一时刻其他独立事件保留在队列中。
 		effect_runtime.process_due_for_root(elapsed_seconds, continuous_event.root_event_id)
 		if not _enemy_first_rush:
-			effect_runtime.emit_trigger(BattleEffectDefinition.Trigger.RUSH)
+			effect_runtime.emit_trigger(BattleEffectDefinition.Trigger.RUSH, {"opening":true})
 			effect_runtime.process_due(elapsed_seconds)
 	if _enemy_first_rush:
 		for side: int in [BattleSquadState.Side.ENEMY, BattleSquadState.Side.PLAYER]:
@@ -307,9 +311,10 @@ func _finish_opening_spell_phase(auto_run: bool) -> void:
 			actors.sort_custom(_is_actor_before)
 			for actor: BattleSquadState in actors:
 				if not actor.alive or actor.current_health <= 0.0: continue
-				var rush := effect_runtime.emit_trigger(BattleEffectDefinition.Trigger.RUSH, {"actor": actor})
+				var rush := effect_runtime.emit_trigger(BattleEffectDefinition.Trigger.RUSH, {"actor": actor, "opening":true})
 				effect_runtime.process_due_for_root(elapsed_seconds, rush.root_event_id)
 				_finalize_batch()
+	rare.after_rush()
 	_finalize_batch()
 	_opening_resolving = false
 	if styx != null: styx.opening = false
@@ -337,17 +342,22 @@ func _apply_native_opening_rush(side: int = -1) -> void:
 			var charges := int(owned.progress_by_source.get(EventPotionRules.FORBIDDEN_PROTECTION, 0))
 			if charges > 0: state.grant_protection(StringName("forbidden:%s" % owned.instance_id), charges)
 		if _has_slave_shackles(state): state.apply_sleep(&"slave_shackles", 30.0)
-		if state.alive and state.current_health > 0.0 and state.equipped_card_is(&"blood_oath_whip"):
-			_apply_native_rush_with_repeat(state, _apply_blood_oath_rush.bind(state))
-		if crystal_dragon != null and state.equipped_card_is(CrystalDragon.CORE):
-			_apply_native_rush_with_repeat(state, crystal_dragon.grant_core_last_wish.bind(state))
-		if forest != null: forest.rush(state)
-		if styx != null: styx.rush(state)
+		if not state.delayed_rush: _native_unit_rush(state)
 	if side != BattleSquadState.Side.ENEMY:
 		for entry: Dictionary in _story_opening_damage:
 			var state: BattleSquadState = entry.state
 			if state.alive and state.current_health > 0: state.apply_damage_exact(float(entry.amount))
 		_story_opening_damage.clear()
+
+
+func _native_unit_rush(state: BattleSquadState) -> void:
+	if state.alive and state.current_health > 0.0 and state.equipped_card_is(&"blood_oath_whip"):
+		_apply_native_rush_with_repeat(state, _apply_blood_oath_rush.bind(state))
+	if crystal_dragon != null and state.equipped_card_is(CrystalDragon.CORE):
+		_apply_native_rush_with_repeat(state, crystal_dragon.grant_core_last_wish.bind(state))
+	if forest != null: forest.rush(state)
+	if styx != null: styx.rush(state)
+	rare.copy_rush(state)
 
 
 func _apply_blood_oath_rush(state: BattleSquadState) -> bool:
@@ -616,7 +626,8 @@ func prepare_battle_preview(player_formation: Array[Dictionary], enemy_formation
 	if _uses_pack(&"styx_tomb", []):
 		styx = StyxRuntime.new()
 		styx.initialize(self, frost_summons)
-	_apply_visible_fire_rune_reinforcement()
+	for state: BattleSquadState in get_all_states():
+		state.apply_dark_rune_reinforcement()
 	if not effect_runtime.bindings.is_empty():
 		effect_runtime.emit_trigger(BattleEffectDefinition.Trigger.CONTINUOUS)
 		effect_runtime.process_due(elapsed_seconds)
@@ -645,6 +656,7 @@ func _initialize_battle_state(player_formation: Array[Dictionary], enemy_formati
 	fatigue_start_seconds = BattleRules.FATIGUE_START_SECONDS
 	lethal_response_depth = 0
 	hero_runtime = null
+	rare = RareRuntime.new(self)
 	twisted_vein = null
 	crystal_dragon = null
 	battle_resource_board = null
@@ -943,13 +955,14 @@ func _sync_emblem_registration_visibility() -> void:
 			state.grant_runtime_race(instance_id, runtime_race as CardData.RaceType)
 
 
-func _apply_emblem_rush_effects(entering_state: BattleSquadState = null, side: int = -1) -> void:
+func _apply_emblem_rush_effects(entering_state: BattleSquadState = null, side: int = -1, delayed := false) -> void:
 	# 开战和复活沿用RUSH窗口；每次只处理本次入场者的纹章实例。
 	for registration: Dictionary in _emblem_registrations:
 		var state := registration.get("state") as BattleSquadState
 		if state == null or (side >= 0 and state.side != side) or (entering_state != null and state != entering_state) or not _is_emblem_registration_visible(registration):
 			continue
-		_apply_emblem_rush(state, registration, entering_state == null)
+		if entering_state == null and state.delayed_rush: continue
+		_apply_emblem_rush(state, registration, entering_state == null or delayed)
 
 
 func _apply_emblem_rush(state: BattleSquadState, registration: Dictionary, include_reinforcement: bool) -> bool:
@@ -983,6 +996,7 @@ func _apply_wound_rush_effects(entering_state: BattleSquadState = null, side: in
 		var state := registration.get("state") as BattleSquadState
 		if state == null or (side >= 0 and state.side != side) or (entering_state != null and state != entering_state) or not state.get_unmasked_active_injuries().has(registration.get("instance_id", &"")):
 			continue
+		if entering_state == null and state.delayed_rush: continue
 		var amount := int((registration.get("definition", {}) as Dictionary).get("rush_reinforcement", 0))
 		if amount <= 0:
 			continue
@@ -996,42 +1010,6 @@ func _replay_wound_rush(state: BattleSquadState, registration: Dictionary, amoun
 
 func _add_wound_reinforcement(target: BattleSquadState, registration: Dictionary, amount: int) -> void:
 	_add_status_reinforcement(target, registration, amount, "突击", "突击强化")
-
-
-func _apply_visible_fire_rune_reinforcement(only_state: BattleSquadState = null, add_to_tracked: bool = false) -> void:
-	for state: BattleSquadState in get_all_states():
-		if state.squad_data == null or (only_state != null and state != only_state):
-			continue
-		var visible_slot_index := 0
-		for slot: Dictionary in state.get_active_rune_slots():
-			visible_slot_index += 1
-			if int(slot.get("element", -1)) != CardData.ElementType.FIRE:
-				continue
-			var card := slot.get("card") as CardData
-			var owner := state.squad_data.get_owned_card(card)
-			var rune_index := int(slot.get("rune_index", -1))
-			var key := state._rune_slot_key(card, rune_index)
-			var tracked := state.fire_rune_reinforcement_sources.has(key)
-			if tracked and not add_to_tracked: continue
-			var modifier := BattleModifier.new()
-			modifier.stat = BattleModifier.Stat.REINFORCEMENT
-			modifier.mode = BattleModifier.Mode.ADD
-			modifier.value = 2.0 if tracked else 2.0 * state.rune_base_multiplier
-			modifier.source_instance_id = int(state.fire_rune_reinforcement_sources[key]) if tracked else -3000000 - state.runtime_id * 10 - visible_slot_index
-			modifier.effect_id = &"visible_fire_rune"
-			modifier.source_runtime_id = state.runtime_id
-			modifier.contribution_sources.append({
-				"role": "强化",
-				"amount": modifier.value,
-				"source_name": "火符文",
-				"source_card_name": card.display_name if card != null else "未知卡牌",
-				"source_card_id": String(card.id) if card != null else "",
-				"source_owned_card_instance_id": String(owner.instance_id) if owner != null else "",
-				"trigger_name": "开战",
-				"source_status": "resolved",
-			})
-			state.modifiers.add_modifier(modifier)
-			state.track_fire_rune_reinforcement(card, rune_index, modifier.source_instance_id)
 
 
 func _add_status_reinforcement(
@@ -1187,6 +1165,7 @@ func clear_battle() -> void:
 	if silvermoon != null: silvermoon.cleanup()
 	silvermoon = null
 	hero_runtime = null
+	rare = RareRuntime.new(self)
 	twisted_vein = null
 	crystal_dragon = null
 	battle_resource_board = null
@@ -1308,6 +1287,7 @@ func revive_state_at_original_position(
 	if retrigger_rush:
 		_apply_emblem_rush_effects(state)
 		_apply_wound_rush_effects(state)
+		rare.copy_rush(state)
 	# 普通复活先排空持续效果复检，再触发突击；法术指定不重触突击时略过该步。
 	if continuous_event != null:
 		effect_runtime.process_due_for_root(elapsed_seconds, continuous_event.root_event_id)
@@ -2041,8 +2021,8 @@ func _transfer_defeated_star(source: BattleSquadState) -> void:
 		break
 
 
-func get_effective_target_weight(state: BattleSquadState) -> int:
-	var base_weight := state.get_target_weight()
+func get_effective_target_weight(state: BattleSquadState, active_slots: Variant = null) -> int:
+	var base_weight := state.get_target_weight(active_slots)
 	if base_weight <= 0:
 		return 0
 	var penalty := 1 if is_back_row(state.row_key) and get_front_cover_ratio(state) > BattleRules.FRONT_COVER_THRESHOLD else 0
@@ -2086,7 +2066,8 @@ func get_front_cover_ratio(back_state: BattleSquadState) -> float:
 		return 0.0
 	var intervals: Array[Vector2] = []
 	var front_key := _front_row_for_side(back_state.side)
-	for state: BattleSquadState in get_all_states():
+	var allies := player_states if back_state.side == BattleSquadState.Side.PLAYER else enemy_states
+	for state: BattleSquadState in allies:
 		if state.side != back_state.side or state.row_key != front_key or not state.alive or state.current_health <= 0.0:
 			continue
 		var left := maxf(back_state.logical_left, state.logical_left)
@@ -2132,6 +2113,7 @@ func _create_states(formation: Array[Dictionary], side: int) -> Array[BattleSqua
 				else:
 					var npc_owned := OwnedCard.new()
 					npc_owned.initialize(card, StringName("%s:npc:%d:%d" % [battle_instance_id, _next_state_runtime_id, squad.horizontal_cards.find(card)]), 0, _random)
+					if card.pack_id != &"crystal_dragon_boss": npc_owned.roll_rare_runes(_random, true)
 					npc_owned.rune_revealed.fill(true)
 					squad.bind_owned_card(card, npc_owned)
 			for equipped: OwnedCard in squad.get_equipped_items():
@@ -2390,21 +2372,22 @@ func _sync_wound_registration_visibility() -> void:
 			state.modifiers.set_source_instance_active(source_id, active)
 
 
-func _get_next_cooldown() -> float:
-	var next_time := INF
-	for state: BattleSquadState in get_all_states():
-		if state.alive and state.current_health > 0.0 and not state.is_banished and not state.is_sleeping(elapsed_seconds):
-			next_time = minf(next_time, maxf(state.remaining_cooldown, 0.0))
-	return next_time
-
-
 func _get_next_event_delay() -> float:
 	_sync_emblem_registration_visibility()
 	_sync_wound_registration_visibility()
 	for state: BattleSquadState in get_all_states():
-		state.sync_fire_rune_reinforcement_activity()
+		state.sync_dark_rune_reinforcement_activity()
 		_check_crystallization_threshold(state)
-	var next_time := _get_next_cooldown()
+	# 结晶可能改变状态，等上述同步全部完成后，一次遍历取各队的三类时限。
+	var next_time := INF
+	for state: BattleSquadState in get_all_states():
+		if not state.alive: continue
+		if state.current_health > 0.0 and not state.is_banished and not state.is_sleeping(elapsed_seconds):
+			next_time = minf(next_time, maxf(state.remaining_cooldown, 0.0))
+		if is_finite(state.moon_restore_time):
+			next_time = minf(next_time, maxf(state.moon_restore_time - elapsed_seconds, 0.0))
+		for source: Variant in state.sleep_source_until:
+			next_time = minf(next_time, maxf(float(state.sleep_source_until[source]) - elapsed_seconds, 0.0))
 	for entry: Dictionary in _story_timed_stuns:
 		next_time = minf(next_time, maxf(float(entry.at) - elapsed_seconds, 0.0))
 	for entry: Dictionary in _prepared_spell_schedule:
@@ -2412,9 +2395,6 @@ func _get_next_event_delay() -> float:
 		if _elapsed_spell_attempted.has(spell.instance_id):
 			continue
 		next_time = minf(next_time, maxf(float(entry.release_time) - elapsed_seconds, 0.0))
-	for state: BattleSquadState in get_all_states():
-		if state.alive and is_finite(state.moon_restore_time):
-			next_time = minf(next_time, maxf(state.moon_restore_time - elapsed_seconds, 0.0))
 	for registration: Dictionary in _emblem_registrations:
 		var state := registration.get("state") as BattleSquadState
 		var tick_time := float(registration.get("next_time", INF))
@@ -2428,10 +2408,6 @@ func _get_next_event_delay() -> float:
 		# 致命伤写入后可能仍在等死亡链确认；与伤势结算的生存条件保持一致，不能反复选中已跳过的到期事件。
 		if wound_state != null and wound_state.alive and wound_state.current_health > 0.0 and wound_state.get_unmasked_active_injuries().has(wound_status.get("instance_id", &"")):
 			next_time = minf(next_time, maxf(float(wound_status.get("next_time", INF)) - elapsed_seconds, 0.0))
-	for state: BattleSquadState in get_all_states():
-		if state.alive:
-			for until_value: Variant in state.sleep_source_until.values():
-				next_time = minf(next_time, maxf(float(until_value) - elapsed_seconds, 0.0))
 	var next_effect_time := effect_runtime.get_next_event_time_seconds()
 	if is_finite(next_effect_time):
 		next_time = minf(next_time, maxf(next_effect_time - elapsed_seconds, 0.0))
@@ -2449,6 +2425,7 @@ func _get_next_event_delay() -> float:
 	if ironwall != null: next_time = minf(next_time, ironwall.next_delay(elapsed_seconds))
 	if gilded != null: next_time = minf(next_time, gilded.next_delay(elapsed_seconds))
 	if forest != null: next_time = minf(next_time, forest.next_delay())
+	if rare.pending: next_time = minf(next_time, maxf(0.0, RareRuntime.CHECK_TIME - elapsed_seconds))
 	if styx != null: next_time = minf(next_time, styx.next_delay())
 	return next_time
 
@@ -2471,7 +2448,7 @@ func _resolve_ready_batch() -> void:
 	_sync_emblem_registration_visibility()
 	_sync_wound_registration_visibility()
 	for state: BattleSquadState in get_all_states():
-		state.sync_fire_rune_reinforcement_activity()
+		state.sync_dark_rune_reinforcement_activity()
 	_expire_emblem_shadows()
 	while not _story_timed_stuns.is_empty() and float(_story_timed_stuns.front().at) <= elapsed_seconds + COOLDOWN_EPSILON:
 		var entry: Dictionary = _story_timed_stuns.pop_front()
@@ -2485,6 +2462,7 @@ func _resolve_ready_batch() -> void:
 	effect_runtime.process_due(elapsed_seconds)
 	if silvermoon != null: silvermoon.process_due()
 	if styx != null: styx.process_due()
+	rare.process_due()
 	if twisted_vein != null: twisted_vein.process_due()
 	if ironwall != null: ironwall.process_due()
 	_resolve_due_prepared_spells()
@@ -2556,6 +2534,7 @@ func _resolve_ready_batch() -> void:
 
 	if styx != null:
 		for action: Dictionary in actions: styx.action_finished(action.base_event)
+	for action: Dictionary in actions: rare.ranged_finished(action.base_event)
 	if silvermoon != null:
 		for action: Dictionary in actions: silvermoon.on_action_complete(action)
 	if forest != null:
@@ -2644,6 +2623,9 @@ func _resolve_projectile_impact(event: BattleEffectEvent) -> void:
 		)
 	if not followups.is_empty():
 		_launch_registered_projectiles(followups)
+	if action.has("ranged_remaining"):
+		action.ranged_remaining -= 1
+		if action.ranged_remaining == 0: rare.ranged_finished(action.base_event)
 	if styx != null and action.has("rite_remaining"):
 		action.rite_remaining -= 1
 		if action.rite_remaining == 0: styx.action_finished(action.base_event)
@@ -2676,6 +2658,9 @@ func _register_projectile(event: BattleEffectEvent, action: Dictionary, next_gro
 		styx.rite[event.source] = event
 		action["rite_remaining"] = 0
 	if action.has("rite_remaining"): action.rite_remaining += 1
+	if event.is_base_action and event.action_type == CardData.ActionType.RANGED and not event.source.first_ranged_done:
+		action["ranged_remaining"] = 0
+	if action.has("ranged_remaining"): action.ranged_remaining += 1
 	if ironwall != null and event.is_base_action: ironwall.on_action_launched(action)
 	event.waits_for_death_chain = event.waits_for_death_chain or bool(action.get("waits_for_death_chain", false))
 	event.launch_sequence = _next_projectile_launch_sequence
@@ -3346,6 +3331,7 @@ func execute_immediate_action(
 		_resolve_effect_layer(layer_events)
 		carriers.assign(layer_events)
 	if styx != null: styx.action_finished(base_event)
+	rare.ranged_finished(base_event)
 	if silvermoon != null: silvermoon.on_action_complete(action)
 	if forest != null: forest.on_action_completed(action)
 	_finish_dragon_action(actor)
@@ -3500,6 +3486,7 @@ func _build_action(
 		"group_id": _take_group_id(),
 		"action_value_delta": action_value_delta + concussion_bonus,
 		"action_value_source": wound_action_source,
+		"pistol": action_options.get("pistol", false),
 		"native_only": native_only,
 		"action_scale": float(action_options.get("action_scale", 1.0)),
 		"equipment_repeat": bool(action_options.get("equipment_repeat", false)),
@@ -3639,7 +3626,11 @@ func _make_value_event(action: Dictionary, target: BattleSquadState, element_mul
 			additions.append({"name": "门板的玩具", "value": toy_bonus})
 		var formula_base := float(actor.get_action_base_value())
 		var multipliers := _action_multipliers(actor)
-		if bool(action.get("native_only", false)):
+		if action.get("pistol", false):
+			formula_base = 1.0
+			additions.clear()
+			multipliers.clear()
+		elif bool(action.get("native_only", false)):
 			var owned := actor.squad_data.get_action_source_instance()
 			formula_base = clampf((owned.get_base_stat_with_permanent_growth(&"base_value") if owned != null else actor.get_action_source().base_value) + actor.runtime_permanent_action_growth, 0, CardData.MAXIMUM_BASE_VALUE)
 			additions.clear()
@@ -3669,9 +3660,9 @@ func _make_value_event(action: Dictionary, target: BattleSquadState, element_mul
 		event.formula.base_value_sources = _capture_action_base_sources(actor)
 		event.formula.pattern_multiplier_sources = _capture_pattern_sources(actor, pattern)
 		event.formula.element_multiplier_sources = _capture_element_sources(actor)
-		if bool(action.get("native_only", false)):
+		if action.get("pistol", false) or bool(action.get("native_only", false)):
 			event.formula.base_value_sources.assign([{
-				"source_name": "月影原生与永久攻击力", "source_card_name": actor.get_action_source().display_name, "amount": formula_base, "source_status": "resolved",
+				"source_name": "手铳" if action.get("pistol", false) else "月影原生与永久攻击力", "source_card_name": actor.get_action_source().display_name, "amount": formula_base, "source_status": "resolved",
 			}])
 			event.formula.action_value_modifier_sources.clear()
 			event.formula.reinforcement_modifier_sources.clear()
@@ -3980,6 +3971,7 @@ func _consume_reinforcement_for_action(actor: BattleSquadState, action: Dictiona
 func _apply_wound_echo_effects(actor: BattleSquadState) -> void:
 	if actor == null:
 		return
+	rare.echo(actor)
 	if styx != null: styx.echo(actor)
 	if actor.alive and actor.current_health > 0.0 and actor.equipped_card_is(&"pain_whip"):
 		_emit_wound_damage(actor, actor, 2.0, &"苦痛之鞭", "pain_whip_echo", _take_group_id(), true)
@@ -4091,7 +4083,7 @@ func _build_fire_events(action: Dictionary, carrier: BattleEffectEvent, count: i
 
 
 func _build_straight_bonus_events(action: Dictionary, carrier: BattleEffectEvent, layer: int) -> Array[BattleEffectEvent]:
-	if carrier.resource_target != null or bool(action.get("is_mining", false)):
+	if not carrier.can_trigger_element_chain or carrier.resource_target != null or bool(action.get("is_mining", false)):
 		return []
 	# 连星一次性选择五类追加效果；返回事件不会作为下一元素层载体。
 	var config := BattleRules.STRAIGHT_BONUS_CONFIG
@@ -4535,6 +4527,11 @@ func _apply_effect_event(event: BattleEffectEvent) -> void:
 		effect_resolved.emit(event)
 		return
 	if silvermoon != null and silvermoon.before_hit(event):
+		event.missed = true
+		event.effective_amount = 0.0
+		effect_resolved.emit(event)
+		return
+	if event.is_damage() and rare.reflect(event):
 		event.missed = true
 		event.effective_amount = 0.0
 		effect_resolved.emit(event)
@@ -5177,6 +5174,7 @@ func _apply_blood_oath_glory(actor: BattleSquadState, defeated: BattleSquadState
 func _finalize_batch() -> void:
 	if _finalizing_deaths or current_result != Result.NONE: return
 	_finalizing_deaths = true
+	rare.check_missions()
 	while true:
 		if styx != null:
 			styx.flush_damage()
@@ -5250,6 +5248,20 @@ func capture_last_wish_state(state: BattleSquadState) -> void:
 	var captured := _make_value_event(snapshot, null, 1.0, 0, true)
 	state.death_action_snapshot = snapshot
 	state.death_action_snapshot["action_formula_snapshot"] = captured.formula
+
+
+func trigger_living_last_wishes(neighbor: BattleSquadState) -> void:
+	var original := neighbor.death_neighbors
+	var old_action := neighbor.death_action_snapshot
+	var old_value := neighbor.death_action_value
+	capture_last_wish_state(neighbor)
+	if styx != null: styx.last_wish(neighbor, false)
+	if forest != null: forest.last_wish(neighbor)
+	trigger_last_wishes(neighbor)
+	effect_runtime.process_due(elapsed_seconds)
+	neighbor.death_neighbors = original
+	neighbor.death_action_snapshot = old_action
+	neighbor.death_action_value = old_value
 
 
 func trigger_last_wishes(state: BattleSquadState) -> void:
@@ -5613,6 +5625,7 @@ func _check_battle_result() -> void:
 
 func _finish_battle(result: Result) -> void:
 	current_result = result
+	rare.finish()
 	_resolve_rune_engraver_progress()
 	if current_result == Result.PLAYER_VICTORY:
 		effect_runtime.emit_trigger(
@@ -5904,6 +5917,7 @@ func execute_targeted_healing(actor: BattleSquadState, target: BattleSquadState)
 		_launch_registered_projectiles([event])
 	else:
 		effect_runtime.emit_trigger(BattleEffectDefinition.Trigger.ECHO, {"actor": actor, "action": action})
+		rare.echo(actor)
 		effect_runtime.process_due(elapsed_seconds)
 		_resolve_arrived_event(event)
 		var carriers: Array[BattleEffectEvent] = [event]
@@ -5929,13 +5943,13 @@ func summon_content_minion(source: BattleSquadState, definition: CardData, origi
 	if not has_summon_space(source, SquadData.SINGLE_UNIT_COUNT): return null
 	var owned := OwnedCard.new()
 	owned.initialize(definition, StringName("%s:summon:%d" % [battle_instance_id, _next_state_runtime_id]), 0, _random)
-	# 战斗召唤没有刮开操作，符文按生成时确定的内容直接显现。
-	owned.rune_revealed.fill(true)
 	if original != null:
 		var copied := original.capture_state()
 		copied.instance_id = owned.instance_id
 		copied.companion_source_id = &""
 		if not owned.restore_state(copied): return null
+	else:
+		BattleRules.roll_summon_runes(owned, _random)
 	return summon_content_squad(source, SquadData.from_owned_card(owned), vacated_index)
 
 
@@ -5966,7 +5980,7 @@ func summon_content_squad(source: BattleSquadState, squad: SquadData, vacated_in
 	_register_card_effects(created, created.get_effect_source())
 	_register_formation_wounds(created)
 	mining_actions_remaining_by_runtime_id[created.runtime_id] = _mining_uses_from_card(definition)
-	_apply_visible_fire_rune_reinforcement()
+	created.apply_dark_rune_reinforcement()
 	recalculate_logical_layout()
 	effect_runtime.recheck_continuous_conditions()
 	if hero_runtime != null: hero_runtime.apply_supernova_on_join(created, elapsed_seconds)
@@ -6028,7 +6042,7 @@ func replace_forest_forms(state: BattleSquadState, from_id: StringName, definiti
 	_register_formation_wounds(state)
 	if previous_effect_source != state.get_effect_source():
 		_register_card_effects(state, state.get_effect_source())
-	_apply_visible_fire_rune_reinforcement(state)
+	state.apply_dark_rune_reinforcement()
 	recalculate_logical_layout()
 	states_changed.emit()
 	return departed.size()

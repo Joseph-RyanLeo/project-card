@@ -1,6 +1,8 @@
 shader_type canvas_item;
 render_mode unshaded;
 
+#include "res://shaders/pixel_shadow.gdshaderinc"
+
 #include "res://shaders/card_projection.gdshaderinc"
 
 uniform vec2 sheet_size;
@@ -95,6 +97,7 @@ void fragment() {
 	float sheet_rim = smoothstep(-1.7, -0.4, sheet_edge);
 	float sheet_inner_glint = soft_line(sheet_edge + 2.4, 0.85);
 	float shadow = 0.025 * (1.0 - pocket) + sheet_rim * 0.26 + outer_weld * 0.28 + weld_dot * 0.12;
+	shadow = mix(shadow, pixel_shadow(shadow, pixel), smoothstep(0.03, 0.24, shadow));
 	float sheen = 0.012 + sheet_inner_glint * 0.12 + inner_rim * 0.19 + opening_glint * 0.21;
 	float sweep = (glare + crease_glint) * sweep_visibility;
 	sheen += sweep;

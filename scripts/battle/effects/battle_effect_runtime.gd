@@ -331,6 +331,7 @@ func _handle_trigger(event: BattleRuntimeEvent) -> void:
 			continue
 		if not selected_bindings.is_empty() and not selected_bindings.has(binding.binding_id): continue
 		if binding.source != null and binding.source.state != null and binding.source.state.is_banished: continue
+		if event.trigger == BattleEffectDefinition.Trigger.RUSH and event.payload.get("opening", false) and binding.source != null and binding.source.state != null and binding.source.state.delayed_rush: continue
 		if not _binding_matches_event_actor(binding, event):
 			continue
 		var effect_tag := StringName("effect:%s" % binding.definition.effect_id)

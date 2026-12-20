@@ -15,6 +15,7 @@ var definition: Dictionary = {}
 var face_up: bool = false:
 	set(value):
 		face_up = value
+		if value and tarot_back: material = null
 		queue_redraw()
 var artwork: Texture2D
 var back_artwork: Texture2D
@@ -69,6 +70,7 @@ func _art_path() -> String:
 
 func prepare_back_projection() -> void:
 	var art := Control.new()
+	art.material = material
 	art.size = CARD_SIZE
 	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	art.draw.connect(_draw_back.bind(art))
@@ -79,7 +81,7 @@ func prepare_back_projection() -> void:
 	# 底板、塔罗和逆位变换先合成一次，再用检视卡的着色器投影整张牌。
 	_back_projection.setup_art(art, Vector2.ZERO)
 	_back_projection.effect.set_shader_parameter("use_flash", false)
-	_back_projection.viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_back_projection.viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	_back_projection.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_back_projection.set_process(false)
 	_back_projection.hide()

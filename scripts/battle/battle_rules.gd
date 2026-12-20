@@ -17,6 +17,7 @@ const FATIGUE_DAMAGE_PER_STACK: int = 1 # 每层疲劳在每次结算时造成�
 const LOGICAL_ROW_WIDTH: float = 832.0 # 每排用于投影、邻接和遮挡的逻辑宽度
 const LOGICAL_SQUAD_GAP: float = 18.0 # 逻辑小队之间的固定间距，不能读取动画坐标
 const FRONT_COVER_THRESHOLD: float = 0.5 # 后排宽度被前排实体覆盖超过该比例才降低权重
+const SUMMON_RUNE_WEIGHTS := [50, 30, 15, 5] # 战斗中新召唤的临时随从显现 0、1、2、3 枚符文的权重
 
 const ATTACK_TYPE_MULTIPLIERS: Dictionary = {
 	CardData.ActionType.MELEE: {"armored": 0.7, "unarmored": 1.5},
@@ -95,6 +96,23 @@ const PATTERN_MULTIPLIERS: Dictionary = {
 	RunePatternResult.PatternType.FIVE_OF_A_KIND: 3.0,
 	RunePatternResult.PatternType.STRAIGHT: 3.0,
 } # 九种 Demo 牌型唯一的基础倍率表
+
+
+static func roll_summon_runes(owned: OwnedCard, rng: RandomNumberGenerator) -> void:
+	# 双方新召唤物只有一级。单卡和整队复制体保留原实例快照，不走这里。
+	owned.rare_runes.clear()
+	owned.rune_scrape_masks.fill("")
+	var count := rng.rand_weighted(PackedFloat32Array(SUMMON_RUNE_WEIGHTS))
+	set_random_revealed_runes(owned, rng, count)
+
+
+static func set_random_revealed_runes(owned: OwnedCard, rng: RandomNumberGenerator, count: int) -> void:
+	owned.rune_revealed.fill(false)
+	var slots: Array[int] = []
+	for index: int in owned.rune_revealed.size():
+		slots.append(index)
+	for index: int in mini(count, slots.size()):
+		owned.rune_revealed[slots.pop_at(rng.randi_range(0, slots.size() - 1))] = true
 
 
 static func get_pattern_multiplier(pattern_type: RunePatternResult.PatternType) -> float:

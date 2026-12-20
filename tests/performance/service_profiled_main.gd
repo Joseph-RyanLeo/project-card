@@ -37,8 +37,8 @@ func _record_run_diagnostic(kind: String, detail: Dictionary = {}, force: bool =
 	super._record_run_diagnostic(kind, detail, force)
 	record_service_step("diagnostic", began)
 
-func save_run_to_path(path: String) -> Error:
+func save_run_to_path(path: String, commit_discoveries: bool = false) -> Error:
 	var began := Time.get_ticks_usec()
-	var result := super.save_run_to_path(path)
+	var result := super.save_run_to_path(path, commit_discoveries)
 	record_service_step("save", began)
 	return result

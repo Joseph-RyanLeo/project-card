@@ -34,23 +34,30 @@ func _run() -> void:
 		)
 	check(CoverStyle.is_cover_pixel(Vector2i(11, 11)), "覆盖圆心属于可刮除实际面积")
 	check(not CoverStyle.is_cover_pixel(Vector2i(0, 0)), "PNG透明角落不计入擦除面积")
-	check(CoverStyle.get_opaque_pixel_count() == 409, "CPU覆盖面积与23×23原图409个不透明像素一致")
+	check(CoverStyle.get_opaque_pixel_count() == 409 * 16, "四倍检视下409个原画不透明像素展开成6544个可刮像素")
 	var owned := OwnedCardScript.new()
 	var card_data := load("res://resources/cards/heavy_knight.tres") as CardData
 	owned.initialize(card_data, &"cover_save_test", 0)
-	var first := [Vector2i(11, 11), Vector2i(0, 0)] as Array[Vector2i]
-	check(owned.record_rune_scrape_pixels(0, first) == 1, "擦除只记录原图不透明覆盖像素")
-	check(owned.record_rune_scrape_pixels(0, [Vector2i(11, 11)]) == 0, "重复擦同一像素不会重复计数")
+	var first := [Vector2i(46, 46), Vector2i(0, 0)] as Array[Vector2i]
+	var fresh: Array[Vector2i] = []
+	check(owned.record_rune_scrape_pixels(0, first, fresh) == 1 and fresh == [Vector2i(46, 46)], "只记录和返回实际擦除的不透明像素")
+	check(owned.record_rune_scrape_pixels(0, [Vector2i(46, 46)], fresh) == 0 and fresh.is_empty(), "重复擦同一像素不会重复计数或扬起碎屑")
 	var mask := CoverStyle.create_mask_image(owned.get_rune_scrape_mask_bytes(0))
-	check(mask.get_pixel(11, 11).r > 0.5 and mask.get_pixel(0, 0).r < 0.5, "着色器遮罩只透明化真实擦除像素")
-	var scraped: Array[Vector2i] = []
-	for y: int in CoverStyle.SIZE:
-		for x: int in CoverStyle.SIZE:
-			if CoverStyle.is_cover_pixel(Vector2i(x, y)):
-				scraped.append(Vector2i(x, y))
-	var threshold := ceili(float(CoverStyle.get_opaque_pixel_count()) * CoverStyle.SCRAPE_COMPLETE_RATIO)
-	check(CoverStyle.is_complete(threshold), "恰好达到70%原图覆盖像素即可通过揭晓阈值")
-	check(not CoverStyle.is_complete(threshold - 1), "低于70%一个像素时不能揭晓")
+	check(mask.get_pixel(46, 46).r > 0.5 and mask.get_pixel(0, 0).r < 0.5, "着色器遮罩只透明化真实擦除像素")
+	check(mask.get_size() == Vector2i(92, 92) and mask.get_pixel(45, 46).r == 0.0, "同一原画像素内的相邻检视像素各自独立")
+	var legacy := PackedByteArray()
+	legacy.resize(67)
+	legacy[33] = 1 # 旧 23×23 位图的第 264 位，原图圆心 (11, 11)
+	owned.rune_scrape_masks[1] = Marshalls.raw_to_base64(legacy)
+	check(OwnedCardScript.is_rune_scrape_mask_valid(owned.rune_scrape_masks[1]) and owned.get_rune_scraped_pixel_count(1) == 16, "旧档刮痕面积等比展开")
+	check(owned.has_rune_scraped_pixel(1, Vector2i(44, 44)) and owned.has_rune_scraped_pixel(1, Vector2i(47, 47)) and not owned.has_rune_scraped_pixel(1, Vector2i(48, 47)), "旧档圆心刮痕位置不漂移")
+	check(owned.record_rune_scrape_pixels(1, [Vector2i(48, 47)]) == 1 and owned.get_rune_scraped_pixel_count(1) == 17, "旧档继续按单个检视像素刮擦")
+	legacy[0] = 1
+	check(not OwnedCardScript.is_rune_scrape_mask_valid(Marshalls.raw_to_base64(legacy)), "仍拒绝旧档透明角落的越界擦痕")
+	var threshold := 5236 # 6544 个有效像素的 80% 向上取整
+	check(not CoverStyle.is_complete(4581), "原先的70%不再提前揭晓")
+	check(CoverStyle.is_complete(threshold), "恰好达到80%检视覆盖像素即可通过揭晓阈值")
+	check(not CoverStyle.is_complete(threshold - 1), "低于80%一个像素时不能揭晓")
 	owned.rune_revealed[0] = true
 	var snapshot := owned.capture_state()
 	var restored := OwnedCardScript.new()
@@ -85,7 +92,7 @@ func _run() -> void:
 		"旧版存档只清除免费擦痕：保留已经揭晓的槽和底层符文"
 	)
 	if migrated_card != null:
-		migrated_card.record_rune_scrape_pixels(0, [Vector2i(11, 11)])
+		migrated_card.record_rune_scrape_pixels(0, [Vector2i(46, 46)])
 		migrated_card.rune_revealed[0] = true
 		old_state["cards"] = [migrated_card.capture_state()]
 		var checkpoint := SaveService.new().create_checkpoint(

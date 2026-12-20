@@ -10,6 +10,7 @@ display_name = "小骨怪"
 pack_id = &"spirit_stained_forest"
 content_effect = &"forest_bone_creature"
 base_value = 2
+cooldown_seconds = 5.0
 max_health = 1
 armor = 3
 runes = Array[int]([0, 1, 2])

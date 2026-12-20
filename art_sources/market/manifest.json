@@ -1,0 +1,1144 @@
+[
+  {
+    "id": "market_freight",
+    "label": "铁角大木箱",
+    "file": "market_freight.glb",
+    "bytes": 429360,
+    "sha256": "d1baaf82a81b19a754345adf767b496bbe02a7a2825306a994c7116026d4daf7",
+    "mesh_objects": 1,
+    "triangles": 6384,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.08,
+      2.08,
+      1.587561
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_crate",
+    "label": "中号货箱",
+    "file": "market_crate.glb",
+    "bytes": 426864,
+    "sha256": "dac45f4ff1fcb55d3f66efb4aae2523d791a8aa91a6f18447e8551d49384eb2e",
+    "mesh_objects": 1,
+    "triangles": 6384,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.33,
+      1.33,
+      1.140856
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_parcel",
+    "label": "小货箱",
+    "file": "market_parcel.glb",
+    "bytes": 245972,
+    "sha256": "2ac9307169b54dda7b070325a26722a6969dea4b38c9643b9c83b0f26d1c7b39",
+    "mesh_objects": 1,
+    "triangles": 3648,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      0.8,
+      0.8,
+      0.684894
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_barrels",
+    "label": "三叠酒桶",
+    "file": "market_barrels.glb",
+    "bytes": 1235864,
+    "sha256": "aa21defd15ba1e72496345fd4084d6f6217712e23a1e238705ddac47fe667c94",
+    "mesh_objects": 1,
+    "triangles": 19860,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.13,
+      1.142474,
+      2.101339
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_stock",
+    "label": "开盖百货箱",
+    "file": "market_stock.glb",
+    "bytes": 676096,
+    "sha256": "90e82c0a8c1de88dbc472a74888bced4bf196f03d5dd76e0cb599b945e062e24",
+    "mesh_objects": 1,
+    "triangles": 10520,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.87,
+      1.787919,
+      1.733961
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Enamel glass",
+      "Merchant gold",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_treasury",
+    "label": "蓝金宝箱",
+    "file": "market_treasury.glb",
+    "bytes": 669092,
+    "sha256": "219058950b7f096df7fc820bae6f93e2ecdbf22525b047211169558c60fadadc",
+    "mesh_objects": 1,
+    "triangles": 10372,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.3,
+      2.159071,
+      1.484542
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Cut jewel",
+      "Dry paint",
+      "Merchant gold",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_sacks",
+    "label": "补丁布袋",
+    "file": "market_sacks.glb",
+    "bytes": 325420,
+    "sha256": "4a4de66a454574cb5ea665e71704251c6824fc9ea9a6afc195d8f575aa84bd58",
+    "mesh_objects": 1,
+    "triangles": 6252,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.82,
+      1.258135,
+      1.774622
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_coins",
+    "label": "星印金币",
+    "file": "market_coins.glb",
+    "bytes": 275208,
+    "sha256": "7d16f8f2e56b46a8451d6ade99140333430179415d88ed5136ffbfc241d5408e",
+    "mesh_objects": 1,
+    "triangles": 4000,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.74,
+      1.286619,
+      0.719267
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Merchant gold",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_bullion",
+    "label": "金锭堆",
+    "file": "market_bullion.glb",
+    "bytes": 14000,
+    "sha256": "3b7b5dd10973abc1b3c2c3addf9e78b20c31519fc719e3e855251495fe70310f",
+    "mesh_objects": 1,
+    "triangles": 180,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.47,
+      1.129175,
+      0.700884
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Merchant gold"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_ruby",
+    "label": "绯红圆瓶",
+    "file": "market_ruby.glb",
+    "bytes": 302028,
+    "sha256": "eb7a498c41e8ed377e32eb1c06f8401f6baa5e657beeccafac08c86e282b25f9",
+    "mesh_objects": 1,
+    "triangles": 5656,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      0.88,
+      0.88,
+      1.162283
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Clear glass",
+      "Dry paint",
+      "Enamel glass",
+      "Merchant gold"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_amethyst",
+    "label": "紫晶方瓶",
+    "file": "market_amethyst.glb",
+    "bytes": 116604,
+    "sha256": "489ae3f363fc9224c004308def3187d5b59adbecf045a04e888112ceaf61ad8f",
+    "mesh_objects": 1,
+    "triangles": 1772,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      0.57,
+      0.569442,
+      1.230605
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Clear glass",
+      "Dry paint",
+      "Enamel glass",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_lime",
+    "label": "翡翠药瓶",
+    "file": "market_lime.glb",
+    "bytes": 118328,
+    "sha256": "73cde01a90eb31a75f8853e1dc2d4e6258453c62b379e4aec2a5c5d6c44dc86b",
+    "mesh_objects": 1,
+    "triangles": 1772,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      0.77,
+      0.77,
+      0.999521
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Clear glass",
+      "Dry paint",
+      "Enamel glass",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_tide",
+    "label": "缚绳蓝瓶",
+    "file": "market_tide.glb",
+    "bytes": 592152,
+    "sha256": "5475956243de05f03d3ece5a8036b560df32f98dc1424af74f63c67c6bb3d171",
+    "mesh_objects": 1,
+    "triangles": 9868,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      0.86,
+      0.941873,
+      1.063175
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Clear glass",
+      "Dry paint",
+      "Enamel glass",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_sun",
+    "label": "琥珀试剂",
+    "file": "market_sun.glb",
+    "bytes": 161896,
+    "sha256": "dd173d71ee50cb7776e9613b6ae93cfa68a099ffedabfc1a385a76785df4c3d6",
+    "mesh_objects": 1,
+    "triangles": 2676,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      0.36,
+      0.365514,
+      1.02696
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Clear glass",
+      "Dry paint",
+      "Enamel glass",
+      "Merchant gold"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_mortar",
+    "label": "草药研钵",
+    "file": "market_mortar.glb",
+    "bytes": 370488,
+    "sha256": "76e6bfd49c496f364bfbac3b7ad1094cf5d3df27ed7c49a9382ede99691669fd",
+    "mesh_objects": 1,
+    "triangles": 6736,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.46,
+      1.119167,
+      1.100116
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_quartz",
+    "label": "紫水晶簇",
+    "file": "market_quartz.glb",
+    "bytes": 200496,
+    "sha256": "1c068c95e62a7e3b732536f348b486e7c12909109afe0260fa2002da85cea1a6",
+    "mesh_objects": 1,
+    "triangles": 3166,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.2,
+      1.153218,
+      0.882337
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Cut jewel",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_tome",
+    "label": "紫金法典",
+    "file": "market_tome.glb",
+    "bytes": 97920,
+    "sha256": "c4cc3f969d087ab647ec43a291e742672f935184c3fbc55259874d5850e9bc9e",
+    "mesh_objects": 1,
+    "triangles": 1364,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.58,
+      1.749203,
+      0.647688
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Cut jewel",
+      "Dry paint",
+      "Merchant gold"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_oath",
+    "label": "紫晶誓约",
+    "file": "market_oath.glb",
+    "bytes": 138948,
+    "sha256": "a72500b4d2e15d79c0bd6be461417f29249520073be86bb2ad7fa405dbf5cedf",
+    "mesh_objects": 1,
+    "triangles": 2076,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.52,
+      1.777293,
+      1.329538
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Cut jewel",
+      "Dry paint",
+      "Merchant gold",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_swift",
+    "label": "银羽短锋",
+    "file": "market_swift.glb",
+    "bytes": 122800,
+    "sha256": "246f1855aa4846bc46294e3f5092c3e02a0886adf2d55ffa27b4ca79d5cf9758",
+    "mesh_objects": 1,
+    "triangles": 1848,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      0.93,
+      1.474994,
+      0.960535
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Merchant gold",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_moon",
+    "label": "赤柄双月",
+    "file": "market_moon.glb",
+    "bytes": 186532,
+    "sha256": "5863c0f47aaa92cb9e625d71718d335b6469630ed3051681d0dc3ea1e6227fe8",
+    "mesh_objects": 1,
+    "triangles": 3120,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.43,
+      1.256296,
+      1.12559
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Merchant gold",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_meteor",
+    "label": "铁流星",
+    "file": "market_meteor.glb",
+    "bytes": 221188,
+    "sha256": "33aac7037c4cf8b2450ee1f558bf5f00a02eebefe36dd1665cd150c7cf2140bf",
+    "mesh_objects": 1,
+    "triangles": 3284,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.26,
+      1.776407,
+      1.274462
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Merchant gold",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_spire",
+    "label": "蓝缎银星",
+    "file": "market_spire.glb",
+    "bytes": 127340,
+    "sha256": "2ce5acccb7eb3221247112b2a492fe1c18a35e8a6fc0bed9b2b3a1a96c2ac703",
+    "mesh_objects": 1,
+    "triangles": 1892,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.46,
+      1.944689,
+      1.409625
+    ],
+    "bottom_z_m": -0.0,
+    "materials": [
+      "Dry paint",
+      "Merchant gold",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_lion",
+    "label": "金狮盾徽",
+    "file": "market_lion.glb",
+    "bytes": 163196,
+    "sha256": "6c839e7b33206271518f278db6a6201f7e55aed5a3042e3ff4c68adc13fa6361",
+    "mesh_objects": 1,
+    "triangles": 2332,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.4,
+      1.406305,
+      1.204701
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Merchant gold"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_case",
+    "label": "羽翎皮筒",
+    "file": "market_case.glb",
+    "bytes": 666420,
+    "sha256": "8905150950b7210d7c6128b6e17a3b86b5e18415d6b71318b7fad9f64fedf7da",
+    "mesh_objects": 1,
+    "triangles": 10504,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.27,
+      1.436601,
+      1.486829
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Merchant gold"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_flight",
+    "label": "成束羽翎",
+    "file": "market_flight.glb",
+    "bytes": 195948,
+    "sha256": "521de95aab44a857911b12ea16c04857d3375ccbacd60c47b2565a41346cd182",
+    "mesh_objects": 1,
+    "triangles": 2832,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.53,
+      1.334936,
+      0.656058
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_helm",
+    "label": "蓝翎盔饰",
+    "file": "market_helm.glb",
+    "bytes": 524856,
+    "sha256": "303fdc023a2c16af02410485a11c8326e5ca1f0b78d6cd277c7f27588f3ee8be",
+    "mesh_objects": 1,
+    "triangles": 9400,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.12,
+      1.180157,
+      1.245881
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Merchant gold",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_signet",
+    "label": "红宝石戒",
+    "file": "market_signet.glb",
+    "bytes": 133488,
+    "sha256": "4f89d07b5fc2976ef4910f9f71d5f52a6240382ab949d8328e82c25f55c24cd9",
+    "mesh_objects": 1,
+    "triangles": 1872,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      0.88,
+      0.657409,
+      1.156373
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Cut jewel",
+      "Merchant gold"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_carpet",
+    "label": "赤金方毯",
+    "file": "market_carpet.glb",
+    "bytes": 315920,
+    "sha256": "c7da4cca7faf244bf1469665216d7e1be3ac98d31012fffc2a4537a8edc6c88b",
+    "mesh_objects": 1,
+    "triangles": 6040,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      3.85,
+      3.263768,
+      0.152665
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_roll",
+    "label": "紫绒卷毯",
+    "file": "market_roll.glb",
+    "bytes": 316320,
+    "sha256": "8e92376a1c5f79663f8a3f7ebe9b691dea7c81384eb016152baf5bf49f1c4203",
+    "mesh_objects": 1,
+    "triangles": 6074,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.26,
+      1.958524,
+      1.000073
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_snow",
+    "label": "雪狼皮毯",
+    "file": "market_snow.glb",
+    "bytes": 108516,
+    "sha256": "de9490f76506cd94c3c2bf83277b3e0b7ac7891cb835c46eb3b906b58449dbe0",
+    "mesh_objects": 1,
+    "triangles": 2546,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.1,
+      2.419885,
+      0.599315
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_umber",
+    "label": "棕熊皮毯",
+    "file": "market_umber.glb",
+    "bytes": 120748,
+    "sha256": "812d3576162739b9ce306b4837a447fc0d96762af6f39f06d467cf7ce09c7b42",
+    "mesh_objects": 1,
+    "triangles": 2914,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.25,
+      2.525101,
+      0.551741
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_chart",
+    "label": "藏宝图",
+    "file": "market_chart.glb",
+    "bytes": 158656,
+    "sha256": "a7ccacf5773d3402391b6bc006fdeaf5a827c1a0a4fa70df59e90a9d1c69132f",
+    "mesh_objects": 1,
+    "triangles": 2400,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.05,
+      2.028749,
+      0.35542
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_seal",
+    "label": "火漆密卷",
+    "file": "market_seal.glb",
+    "bytes": 284308,
+    "sha256": "fb3f833f1e71c3092a27e94b77d5a5518a8aa68333990c6f409fe5bae97dcf2c",
+    "mesh_objects": 1,
+    "triangles": 5192,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.25,
+      1.939233,
+      0.913839
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_notes",
+    "label": "束绳卷轴",
+    "file": "market_notes.glb",
+    "bytes": 261860,
+    "sha256": "1fd6354ce5ec76413673cb16992ebd5e33f200097bcd242a5e3007e6904ac3a5",
+    "mesh_objects": 1,
+    "triangles": 4816,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.15,
+      1.582533,
+      0.716619
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_counter",
+    "label": "商人柜台",
+    "file": "market_counter.glb",
+    "bytes": 573592,
+    "sha256": "2d0ee4379ab381e0f2ed1192e125c7fe8c4111e43b5cbd210cab7f461d8669fb",
+    "mesh_objects": 1,
+    "triangles": 8684,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      3.29,
+      2.565209,
+      2.383731
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Merchant gold",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_stool",
+    "label": "圆木凳",
+    "file": "market_stool.glb",
+    "bytes": 82620,
+    "sha256": "3bebd0f7937b40baa8d77056f3f3d4e226def7f8650ca20039cd56d8cf0b5c35",
+    "mesh_objects": 1,
+    "triangles": 1584,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.04,
+      1.034444,
+      1.062007
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_bucket",
+    "label": "提环木桶",
+    "file": "market_bucket.glb",
+    "bytes": 327068,
+    "sha256": "0bae3412ae7de557e7f71453ae6ba8f6bd763412752da7146476a6650425541b",
+    "mesh_objects": 1,
+    "triangles": 4926,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.1,
+      1.101063,
+      0.948303
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_hawser",
+    "label": "盘绳",
+    "file": "market_hawser.glb",
+    "bytes": 309396,
+    "sha256": "cab34d6c01ccf0b28c797081f48c85786c0f8435b5181db27205f06af2185243",
+    "mesh_objects": 1,
+    "triangles": 4916,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.02,
+      1.641976,
+      0.760058
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_lantern",
+    "label": "提环方灯",
+    "file": "market_lantern.glb",
+    "bytes": 132136,
+    "sha256": "b79fc3dbcbdf00834b06a212df8b18011477133607c79e5bab30601cd8df4445",
+    "mesh_objects": 1,
+    "triangles": 1940,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      0.86,
+      0.86,
+      1.703039
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Lamplight",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_emissive_strength",
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_hook",
+    "label": "金色吊灯",
+    "file": "market_hook.glb",
+    "bytes": 162836,
+    "sha256": "d20bd83fdf1df4aa7c250856e66f3ca4c03c989cdb12174b85336f0700d6ac87",
+    "mesh_objects": 1,
+    "triangles": 2344,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.06,
+      0.645289,
+      1.924509
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Lamplight",
+      "Merchant gold",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_emissive_strength",
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_wax",
+    "label": "双烛台",
+    "file": "market_wax.glb",
+    "bytes": 378844,
+    "sha256": "e6f9010ff8312acfdb4ab62f3f6b780932a2d8919e6aa39577532b07acf53fb2",
+    "mesh_objects": 1,
+    "triangles": 7052,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.14,
+      1.14,
+      1.483004
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Firelight",
+      "Lamplight",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_emissive_strength",
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_hearth",
+    "label": "炭火盆",
+    "file": "market_hearth.glb",
+    "bytes": 471936,
+    "sha256": "6edb420e686d38bc77b76490f73e1255a8a471ea485c2dfaa3d4677861f94c7e",
+    "mesh_objects": 1,
+    "triangles": 7606,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.37,
+      1.37,
+      1.758861
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Firelight",
+      "Lamplight",
+      "Polished",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_emissive_strength",
+      "KHR_materials_specular"
+    ]
+  },
+  {
+    "id": "market_banner",
+    "label": "商队挂旗",
+    "file": "market_banner.glb",
+    "bytes": 387308,
+    "sha256": "a2c00b698cc2071428f26428d60df513d9a0afcb0b317b66c942a1a2286ad43c",
+    "mesh_objects": 1,
+    "triangles": 5720,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.01,
+      0.931735,
+      2.38803
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Merchant gold",
+      "Polished",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ]
+  }
+]

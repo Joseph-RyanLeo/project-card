@@ -1,0 +1,7 @@
+[gd_resource type="AtlasTexture" load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/card_ui/equipment/source/equipment_indicator_bases.png" id="1_base"]
+
+[resource]
+atlas = ExtResource("1_base")
+region = Rect2(0, 0, 30, 30)

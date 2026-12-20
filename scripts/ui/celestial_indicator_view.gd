@@ -5,12 +5,11 @@ extends EquipmentIndicator
 var indicator_data: CelestialIndicator
 
 func get_indicator_size() -> Vector2:
-	return CelestialIndicatorStyle.get_texture(indicator_data.kind).get_size() if indicator_data != null else Vector2(30, 30)
+	return CelestialIndicatorStyle.get_display_size(indicator_data.kind) if indicator_data != null else Vector2(30, 30)
 
 func _ready() -> void:
 	super()
-	_indicator_visual.texture = CelestialIndicatorStyle.get_texture(indicator_data.kind)
-	_indicator_shadow.texture = _indicator_visual.texture
+	CelestialIndicatorStyle.bind_visual(_indicator_visual, CelestialIndicatorStyle.get_texture(indicator_data.kind), _indicator_shadow)
 	_update_cursor_and_tooltip()
 
 func build_drag_data(at_position: Vector2) -> Dictionary:
@@ -19,6 +18,7 @@ func build_drag_data(at_position: Vector2) -> Dictionary:
 	return {
 		"kind": &"celestial_indicator", "indicator": indicator_data,
 		"source_slot": source_slot, "source_view": self,
+		"texture": _indicator_visual.texture, "display_size": size,
 		"grab": at_position - _indicator_visual.position,
 		"lifted_grab": at_position + Vector2(0, HOVER_LIFT_OFFSET),
 		"scale": get_global_transform_with_canvas().get_scale(),

@@ -1,11 +1,10 @@
 extends TextureRect
 
-const InspectionItemDrag = preload("res://scripts/ui/inspection_item_drag.gd")
 const RuneStyle = preload("res://scripts/ui/rune_sticker_style.gd")
 
 signal action_mode_requested
 
-## 固定工具位；由正式库存数量控制拖拽，成功移除后Main扣减库存。
+## 固定工具位，点击后由 Main 接管手持刮刀。
 var enabled := false
 var blade_point := Vector2.ZERO # 刀头中心，按实际显示比例从素材命中定义换算
 var blade_rect := Rect2() # 刀头可刮区域，排除刀柄
@@ -40,25 +39,13 @@ func _get_drag_data(at_position: Vector2) -> Variant:
 	return null
 
 
-func _build_drag_data(grab_position: Vector2, install_preview: bool) -> Dictionary:
-	var source_transform := get_global_transform_with_canvas()
+func build_held_hits(held_scale: Vector2) -> Dictionary:
+	# 刀尖跟随指针，命中范围只取手持图的实际倍率，不继承工具箱缩放。
 	var blade_offsets := PackedVector2Array()
 	for point: Vector2 in RuneStyle.SCRAPER_HEAD:
-		blade_offsets.append(source_transform.basis_xform(point - grab_position))
-	var preview := TextureRect.new()
-	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	preview.texture = texture
-	preview.size = size
-	preview.stretch_mode = stretch_mode
-	preview.texture_filter = texture_filter
-	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var data := {
-		"kind": &"sticker_scraper",
-		"source_type": &"inspection_library",
-		"tip_offset": source_transform.basis_xform(blade_point - grab_position),
-		"hit_rect_offset": source_transform.basis_xform(blade_rect.position - grab_position),
-		"hit_rect_size": source_transform.basis_xform(blade_rect.size),
+		blade_offsets.append((point - blade_point) * held_scale)
+	return {
+		"hit_rect_offset": (blade_rect.position - blade_point) * held_scale,
+		"hit_rect_size": blade_rect.size * held_scale,
 		"blade_offsets": blade_offsets,
-		"preview_texture": texture,
 	}
-	return InspectionItemDrag.build(self, preview, grab_position, Vector2.ZERO, data, install_preview)

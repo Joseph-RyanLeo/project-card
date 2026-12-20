@@ -5,6 +5,11 @@ enum TaskArt { OWNED, INSERTED, FOR_SALE }
 
 const BODY := preload("res://assets/ui/arcade/monitor.png")
 const MINE := preload("res://assets/ui/arcade/twisted_vein.png")
+const STAGE_PICTURES := {
+	ShortMazeRunState.MINE: MINE,
+	ShortMazeRunState.FOREST: preload("res://assets/ui/arcade/spirit_stained_forest.png"),
+	ShortMazeRunState.TOMB: preload("res://assets/ui/arcade/styx_tomb.png"),
+}
 const SCREEN_SHADER := preload("res://shaders/arcade_screen.gdshader")
 const FocusOutline := preload("res://scripts/ui/focus_outline.gd")
 const TASK_ATLAS := preload("res://assets/ui/arcade/tasks.png")
@@ -43,6 +48,10 @@ func _ready() -> void:
 	add_child(_glass)
 	flash(0.0)
 	show_signal(PictureSignal.ERROR)
+
+
+func show_stage(pack_id: String, use_crt: bool = true) -> void:
+	show_signal(PictureSignal.STAGE, STAGE_PICTURES.get(pack_id, MINE), use_crt)
 
 
 func show_signal(kind: PictureSignal, stage_picture: Texture2D = MINE, use_crt: bool = true) -> void:

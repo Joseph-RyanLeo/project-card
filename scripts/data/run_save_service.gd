@@ -276,6 +276,7 @@ func _encode_collection_state(collection_state: Dictionary) -> Dictionary:
 			"art_finish": Appearance.ART_KEYS[int(state.get("art_finish", 0))],
 			"resolved_action_type": int(state.get("resolved_action_type", -1)),
 			"resolved_runes": _json_safe(state.get("resolved_runes", [])),
+			"rare_runes": _json_safe(state.get("rare_runes", [])),
 			"equipment_durability": int(state.get("equipment_durability", 0)),
 			"spell_durability": int(state.get("spell_durability", -1)),
 			"permanent_growth": _json_safe(state.get("permanent_growth", {})),
@@ -403,6 +404,8 @@ func _decode_collection_state(
 			for mask_value: Variant in encoded_rune_scrape_masks:
 				if not mask_value is String or not OwnedCard.is_rune_scrape_mask_valid(mask_value as String):
 					return _failure("save_rune_scrape_mask_invalid")
+		if not OwnedCard.valid_rare_runes(encoded.get("rare_runes", []), expected_saved_runes):
+			return _failure("save_rare_runes_invalid")
 		if encoded_resolved_runes.size() != expected_saved_runes:
 			return _failure("save_resolved_rune_count_invalid")
 		for rune_value: Variant in encoded_resolved_runes:
@@ -511,6 +514,7 @@ func _decode_collection_state(
 			"art_finish": art_finish,
 			"resolved_action_type": int(encoded.get("resolved_action_type", -1)),
 			"resolved_runes": _decode_int_array(encoded_resolved_runes),
+			"rare_runes": encoded.get("rare_runes", []).duplicate(true),
 			"equipment_durability": int(encoded.get("equipment_durability", card_data.equipment_durability)),
 			"spell_durability": int(encoded.get("spell_durability", -1)),
 			"permanent_growth": _decode_number_dictionary(

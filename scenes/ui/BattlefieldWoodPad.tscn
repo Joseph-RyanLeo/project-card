@@ -1,0 +1,16 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/table_piece.gd" id="1_layer"]
+[ext_resource type="PackedScene" path="res://assets/ui/battle_kit/case.glb" id="2_model"]
+
+[node name="BattlefieldWoodPad" type="TextureRect"]
+z_index = -70
+offset_left = 189.0
+offset_right = 1091.0
+offset_bottom = 739.0
+mouse_filter = 2
+script = ExtResource("1_layer")
+asset = ExtResource("2_model")
+elevation = 0.22
+surface = 1.68
+edge_cut = 10.0

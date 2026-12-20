@@ -55,6 +55,11 @@ func _run() -> void:
 	normal.surface_finish = Appearance.Surface.FRACTURED
 	normal.art_finish = Appearance.Art.OVERFRAME
 	check(main._shop_card_sale_price(normal) == 19, "基础1＋纹章1＋贴纸1＋刮开1－伤势1，再追加16＝19")
+	normal.rare_runes.assign([{"name":"王冠","level":3}, {"name":"宝剑","level":2}])
+	check(main._shop_card_sale_price(normal) == 26, "贴纸下三级仍加8，未刮二级不加价")
+	normal.rune_revealed.fill(true)
+	check(main._shop_card_sale_price(normal) == 31, "三槽独立加8、4、1，贴纸另计")
+	normal.rare_runes.clear()
 	normal.emblem_slots.fill({})
 	normal.rune_stickers.fill({})
 	normal.rune_revealed.fill(false)

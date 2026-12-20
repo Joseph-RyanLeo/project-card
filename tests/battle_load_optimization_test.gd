@@ -24,6 +24,30 @@ func _run() -> void:
 	root.add_child(main)
 	await process_frame
 	await process_frame
+	main.battle_log_panel.hide()
+	var entry := BattleLogEntry.new()
+	entry.group_id = 15
+	entry.add_direct_effect_line("第一条")
+	main._append_battle_log_entry(entry)
+	await process_frame
+	check(main._battle_log_entries.size() == 1 and main.battle_log_text.text.is_empty(), "收起日志时只更新数据")
+	main.battle_log_panel.show()
+	check(main.battle_log_text.text == "第一条", "展开时立即同步隐藏期间的记录")
+	entry.add_direct_effect_line("第二条")
+	main._queue_battle_log_refresh()
+	await process_frame
+	check(main.battle_log_text.text == "第一条\n第二条", "同组追加仍在可见时更新")
+	var hit := BattleEffectEvent.new()
+	hit.group_id = entry.group_id
+	hit.effect_kind = BattleEffectEvent.EffectKind.DAMAGE
+	hit.exact_amount = 2.0
+	main._append_battle_effect(hit)
+	main.battle_log_panel.hide()
+	await process_frame
+	main.battle_log_panel.show()
+	check(main.battle_log_text.text.contains("[url=formula:15:0]2点"), "关闭期间待处理的命中链接在重新打开时可以检视")
+	main.battle_log_panel.hide()
+	main._clear_battle_log()
 	for row: BattlefieldRow in [main.front_row, main.back_row, main.enemy_front_row, main.enemy_back_row]: row.clear_squads()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 719

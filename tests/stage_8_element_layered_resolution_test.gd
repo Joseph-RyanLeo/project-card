@@ -154,7 +154,7 @@ func _test_straight_and_same_element_two_pair() -> void:
 	same_pair.resolve_next_batch()
 	_expect(
 		same_pair_base.size() == 1
-		and is_equal_approx(same_pair_base[0].exact_amount, 54.0)
+		and is_equal_approx(same_pair_base[0].exact_amount, 30.0)
 		and same_pair.active_continuous_effects.size() == 1
 		and int(same_pair.active_continuous_effects[0]["ticks_remaining"]) == 3
 		and is_equal_approx(float(same_pair.active_continuous_effects[0]["element_multiplier"]), 0.20),
@@ -456,7 +456,7 @@ func _test_water_dark_light_wood_targets() -> void:
 	_expect(water_targets.size() <= 4 and water_targets.duplicate().all(func(value): return water_targets.count(value) == 1), "五水左右各最多两个且同层不重复")
 	await _dispose(spread)
 
-	var dark := await _controller_for_element(CardData.ElementType.DARK, 5, CardData.ActionType.MELEE, 4102, 7, 40)
+	var dark := await _controller_for_element(CardData.ElementType.DARK, 5, CardData.ActionType.MELEE, 4102, 7, 85) # 五暗基础强化+10，主击76.5，首个追加击杀
 	var dark_events: Array[BattleEffectEvent] = []
 	dark.effect_resolved.connect(func(event: BattleEffectEvent) -> void:
 		if event.element_type == CardData.ElementType.DARK: dark_events.append(event)
@@ -582,6 +582,7 @@ func _test_wood_centerline_projection() -> void:
 func _wood_projection_fixture(front_count: int, back_squads: Array, front_side: int = BattleSquadState.Side.PLAYER) -> Dictionary:
 	var controller := BattleController.new()
 	test_root.add_child(controller)
+	controller.effect_runtime.initialize(controller, 901)
 	var front_row: StringName = &"player_front" if front_side == BattleSquadState.Side.PLAYER else &"enemy_front"
 	var back_row: StringName = &"player_back" if front_side == BattleSquadState.Side.PLAYER else &"enemy_back"
 	var front_states: Array[BattleSquadState] = []
@@ -651,7 +652,7 @@ func _test_combinations_and_layering() -> void:
 	)
 	fire_water.resolve_next_batch()
 	fire_water.advance_time(1.0)
-	var fire_water_expected := (10.0 + 6.0) * BattleRules.get_pattern_multiplier(RunePatternResult.PatternType.FULL_HOUSE) * 1.5 * 0.20 * 0.40
+	var fire_water_expected := 10.0 * BattleRules.get_pattern_multiplier(RunePatternResult.PatternType.FULL_HOUSE) * 1.5 * 0.20 * 0.40
 	_expect(not chained_water.is_empty() and is_equal_approx(chained_water[0].exact_amount, fire_water_expected), "3火+2水让副元素跟随每次真实DOT并继续乘火、水倍率")
 	await _dispose(fire_water)
 
@@ -727,7 +728,7 @@ func _test_formula_popup_ui() -> void:
 	main._on_battle_log_meta_hover_started("formula:8801:0")
 	var popup_end: Vector2 = main.formula_popup.position + main.formula_popup.size
 	var viewport_size: Vector2 = main.get_viewport_rect().size
-	var compact_size: Vector2 = main._measure_formula_popup_size(main._format_formula_popup(event.formula))
+	var compact_size: Vector2 = main._measure_formula_popup_size(main._format_formula_popup(event.formula), viewport_size)
 	var detailed_formula := BattleFormulaData.create(
 		"远程伤害",
 		CardData.ActionType.RANGED,
@@ -739,7 +740,7 @@ func _test_formula_popup_ui() -> void:
 		[{"name": "暗元素追加倍率", "value": 0.5}, {"name": "战场环境倍率", "value": 1.1}],
 		[{"name": "装备加成", "value": 2.0}, {"name": "祝福加成", "value": 1.0}]
 	)
-	var detailed_size: Vector2 = main._measure_formula_popup_size(main._format_formula_popup(detailed_formula))
+	var detailed_size: Vector2 = main._measure_formula_popup_size(main._format_formula_popup(detailed_formula), viewport_size)
 	_expect(main.formula_popup.visible and main.formula_popup_text.text.contains("基础攻击力") and main.formula_popup_text.text.contains("牌型倍率") and main.formula_popup_text.text.contains("本次进入小数累计"), "日志完整结果短语悬停显示公式弹窗")
 	_expect(main.battle_log_text.meta_underlined, "日志中的完整结果链接始终显示下划线")
 	_expect(compact_size.y < 238.0 and detailed_size.y > compact_size.y, "公式弹窗按实际行数收缩并随详细条目自动增高")
@@ -772,16 +773,20 @@ func _test_formula_popup_ui() -> void:
 	for speed_index: int in range(main.BATTLE_SPEED_MULTIPLIERS.size()):
 		main.set_battle_speed(speed_index)
 		var flight_tween := beam_segment.get_meta("flight_tween", null) as Tween
+		if not flight_tween or not flight_tween.is_valid():
+			speed_changes_safe = false
+			break
+		# Tween 没有倍速读取接口。用同一个 5 毫秒步长验证各档的实际播放进度。
+		var before := flight_tween.get_total_elapsed_time()
+		flight_tween.custom_step(0.005)
 		speed_changes_safe = (
 			speed_changes_safe
 			and BattleAttackTrailRenderer.is_flight_root(beam_segment)
 			and not BattleAttackTrailRenderer.is_flight_root(impact_node)
 			and is_instance_valid(impact_node)
-			and flight_tween != null
-			and flight_tween.is_valid()
 			and is_equal_approx(
-				flight_tween.get_speed_scale(),
-				main.BATTLE_SPEED_MULTIPLIERS[speed_index]
+				flight_tween.get_total_elapsed_time() - before,
+				main.BATTLE_SPEED_MULTIPLIERS[speed_index] * 0.005
 			)
 		)
 	main.set_battle_speed(1)
@@ -839,10 +844,10 @@ func _test_formula_popup_ui() -> void:
 		"三种随机弹道速度曲线保持相同总时间与终点，并分别形成前、中、后段速度峰值"
 	)
 	_expect(
-		BattleAttackEffectProfiles.get_profile(&"ranged_attack")["mask_kind"] == &"soul_ribbon"
+		BattleAttackEffectProfiles.get_profile(&"ranged_attack")["mask_kind"] == &"pixel_action"
 		and BattleAttackEffectProfiles.get_profile(&"wood_pierce")["mask_kind"] == &"wood_thorns"
 		and BattleAttackEffectProfiles.get_profile(&"light_reflect")["mask_kind"] == &"soul_ribbon",
-		"远程与光折射使用灵魂光带，木穿刺保留独立原画"
+		"远程使用像素行动，光折射保留灵魂光带，木穿刺保留独立原画"
 	)
 	var full_house_actor := _state(
 		_squad_with_runes([

@@ -1,6 +1,8 @@
 shader_type canvas_item;
 render_mode unshaded;
 
+#include "res://shaders/pixel_shadow.gdshaderinc"
+
 #include "res://shaders/card_layer_flash.gdshaderinc"
 
 uniform sampler2D badge_texture : source_color, filter_nearest;
@@ -61,7 +63,7 @@ void fragment() {
 			vec2 finish_position = layer_origin + draw_origin + badge_uv * draw_size;
 			outline = card_outline_flash(finish_position, base, left_pixel, right_pixel, up_pixel, down_pixel);
 		}
-		base.rgb *= mix(1.0, 0.65 + diffuse * 0.4, light_strength);
+		base.rgb *= pixel_light(mix(1.0, 0.65 + diffuse * 0.4, light_strength), badge_uv * draw_size);
 		// 浮雕表面高光按原图亮度调节；描边另外跟随整卡光带。
 		float luminance = dot(base.rgb, vec3(0.299, 0.587, 0.114));
 		base.rgb += vec3(specular * light_strength * 0.16 * smoothstep(0.06, 0.5, luminance)) + outline;
@@ -69,7 +71,8 @@ void fragment() {
 		vec2 shadow_uv = badge_uv - offset / max(draw_size, vec2(1.0));
 		vec2 padded_shadow_uv = (shadow_uv * source_size + vec2(1.0))
 			/ vec2(textureSize(shadow_texture, 0));
-		shadow_alpha = texture(shadow_texture, padded_shadow_uv).a * shadow_opacity;
+		// 点阵固定在卡面，移动时连续采样轮廓，避免跨过阈值时整点闪跳。
+		shadow_alpha = texture(shadow_texture, padded_shadow_uv).a * pixel_shadow(shadow_opacity, badge_uv * draw_size);
 	}
 	float alpha = base.a + shadow_alpha * (1.0 - base.a);
 	vec3 color = (base.rgb * base.a + vec3(0.025, 0.02, 0.035) * shadow_alpha * (1.0 - base.a))

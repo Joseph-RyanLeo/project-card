@@ -65,7 +65,7 @@
       "V": 16
     },
     "sticker_bonus": 1,
-    "revealed_rune_bonus": 1,
+    "revealed_rune_bonuses": [1, 4, 8],
     "wound_penalty": 1,
     "minimum_price": 1,
     "_外观说明": "先按品级、耐久、贴纸、符文、伤势和最低卖价计算，再追加两维外观金币；外观加价不按耐久折算。",

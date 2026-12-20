@@ -71,7 +71,7 @@ static func make_tile(main_view: Control, item: Dictionary) -> Control:
 	else:
 		for indicator: CelestialIndicator in main_view.celestial_indicators.items:
 			if indicator.instance_id != id: continue
-			icon.texture = CelestialIndicatorStyle.get_texture(indicator.kind)
+			CelestialIndicatorStyle.bind_visual(icon, CelestialIndicatorStyle.get_texture(indicator.kind))
 			tile.tooltip_text = CelestialIndicator.NAMES[indicator.kind]
 			break
 	if icon.texture == null:

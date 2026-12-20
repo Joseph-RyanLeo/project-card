@@ -18,7 +18,7 @@ func _run() -> void:
 	root.size = Vector2i(1280, 720)
 	BattleAttackEffectProfiles.reload_profiles(false)
 	_expect(
-		BattleAttackEffectProfiles.MASK_IDS == [&"soul_ribbon", &"water_flow", &"wood_thorns", &"dark_slash", &"water_shockwave"]
+		BattleAttackEffectProfiles.MASK_IDS == [&"soul_ribbon", &"water_flow", &"wood_thorns", &"dark_slash", &"water_shockwave", &"pixel_action"]
 		and not FileAccess.file_exists("res://assets/effects/battle_trail_energy.png")
 		and not FileAccess.file_exists("res://assets/effects/battle_trail_projectile.png"),
 		"两种旧尾迹的样式入口和素材已删除"
@@ -45,6 +45,15 @@ func _run() -> void:
 		lab.effect_layer.get_child_count() > 0,
 		"打开页面后无需点击即可播放实时预览"
 	)
+	var pixel_visual := preload("res://scripts/battle/pixel_action_visual.gd")
+	_expect(lab.effect_layer.get_child(-1).get_script() == pixel_visual, "打开页面自动播放像素行动组合")
+	for key: StringName in [&"pixel_launch", &"pixel_path", &"pixel_impact"]:
+		var option := lab._numeric_controls[key].option as OptionButton
+		_expect(option.is_visible_in_tree() and option.item_count == 15, "%s 可跨类型组合全部十五款" % key)
+		option.select(14)
+		option.item_selected.emit(14)
+		_expect(lab._drafts[lab._current_profile_id][key] == 14, "选款修改对应草稿并立即重播")
+	lab._on_mask_selected(BattleAttackEffectProfiles.MASK_IDS.find(&"soul_ribbon"))
 	var warp_controls := lab._numeric_controls[&"warp_strength"] as Dictionary
 	var warp_slider := warp_controls["slider"] as HSlider
 	warp_slider.value = 0.275

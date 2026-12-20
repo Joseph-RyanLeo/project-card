@@ -1,0 +1,228 @@
+{
+  "enemies": [
+    {
+      "path_id": "forest_1_0",
+      "kind": "battle",
+      "hint": "泥滩上的脚印消失在芦苇丛里。",
+      "first_day": 1,
+      "last_day": 1,
+      "front": ["forest_mud_scout", "forest_fugitive"],
+      "back": ["forest_reed_darter"]
+    },
+    {
+      "path_id": "forest_1_1",
+      "kind": "battle",
+      "hint": "树根下传来细碎的骨头碰撞声。",
+      "first_day": 1,
+      "last_day": 1,
+      "front": ["forest_twisted_treant", "forest_fugitive"],
+      "back": ["forest_carrion_slime"]
+    },
+    {
+      "path_id": "forest_1_2",
+      "kind": "battle",
+      "hint": "林间小径上，村民呆立不动。",
+      "first_day": 1,
+      "last_day": 1,
+      "front": ["forest_hollow_villager", "forest_hollow_woodcutter"],
+      "back": ["forest_hollow_archer"]
+    },
+    {
+      "path_id": "forest_2_0",
+      "kind": "battle",
+      "hint": "溪水里露出一串气泡。",
+      "first_day": 2,
+      "last_day": 2,
+      "front": ["forest_mud_scout", "forest_stream_hunter"],
+      "back": ["forest_reed_darter", "forest_moss_carrier"]
+    },
+    {
+      "path_id": "forest_2_1",
+      "kind": "battle",
+      "hint": "荚果垂在树枝上，几乎要碰到行人的头顶。",
+      "first_day": 2,
+      "last_day": 2,
+      "front": ["forest_ambusher", "forest_twisted_treant"],
+      "back": ["forest_carrion_slime", "forest_hollow_archer"]
+    },
+    {
+      "path_id": "forest_2_2",
+      "kind": "battle",
+      "hint": "被遗弃的营火旁还留着余温。",
+      "first_day": 2,
+      "last_day": 2,
+      "front": ["forest_bandit", {"cards": ["forest_fugitive"], "equipment": "forest_great_club"}],
+      "back": ["forest_hollow_archer", "forest_hollow_priest"]
+    },
+    {
+      "path_id": "forest_3_0",
+      "kind": "battle",
+      "hint": "浅滩上有人放下鱼篓，举起了吹箭。",
+      "first_day": 3,
+      "last_day": 3,
+      "front": [{"cards": ["forest_mud_scout"], "equipment": "forest_bubble_helmet"}, "forest_moss_carrier", "forest_stream_hunter"],
+      "back": ["forest_reed_darter"]
+    },
+    {
+      "path_id": "forest_3_1",
+      "kind": "battle",
+      "hint": "苍白的虚影从扭曲的树干中飘出。",
+      "first_day": 3,
+      "last_day": 3,
+      "front": ["forest_twisted_treant", "forest_twisted_treant"],
+      "back": ["forest_weakened_spirit", "forest_carrion_slime"]
+    },
+    {
+      "path_id": "forest_3_2",
+      "kind": "battle",
+      "hint": "倒伏的树木挡住了村口。",
+      "first_day": 3,
+      "last_day": 3,
+      "front": ["forest_hollow_villager", {"cards": ["forest_hollow_woodcutter"], "equipment": "forest_great_club"}],
+      "back": ["forest_hollow_mage", "forest_hollow_priest"]
+    },
+    {
+      "path_id": "forest_4_0",
+      "kind": "battle",
+      "hint": "脚下的树根正在收紧。",
+      "first_day": 4,
+      "last_day": 4,
+      "front": ["forest_rooted_treant", "forest_ambusher", "forest_twisted_treant"],
+      "back": ["forest_vine_caller"],
+      "spells": ["forest_ground_spikes"]
+    },
+    {
+      "path_id": "forest_4_1",
+      "kind": "battle",
+      "hint": "有两拨人盯上了你们的行囊。",
+      "first_day": 4,
+      "last_day": 4,
+      "front": [{"cards": ["forest_bandit"], "equipment": "forest_blowpipe"}, "forest_fugitive", "forest_bandit"],
+      "back": ["forest_hollow_archer", "forest_reed_darter"]
+    },
+    {
+      "path_id": "forest_4_2",
+      "kind": "battle",
+      "hint": "溪流两岸同时响起蛙鸣。",
+      "first_day": 4,
+      "last_day": 4,
+      "front": ["forest_mud_scout", {"cards": ["forest_stream_hunter"], "equipment": "forest_slime_salve"}, "forest_moss_carrier"],
+      "back": ["forest_reed_darter", "forest_reed_darter"]
+    },
+    {
+      "path_id": "forest_5_0",
+      "kind": "battle",
+      "hint": "拾骨者守在倒下的树傀旁。",
+      "first_day": 5,
+      "last_day": 5,
+      "front": ["forest_bone_picker", "forest_twisted_treant", "forest_twisted_treant"],
+      "back": ["forest_carrion_slime", "forest_curse_elemental"],
+      "spells": ["forest_borrowed_bones"]
+    },
+    {
+      "path_id": "forest_5_1",
+      "kind": "battle",
+      "hint": "村里的钟声把空洞者引向小径。",
+      "first_day": 5,
+      "last_day": 5,
+      "front": ["forest_hollow_villager", {"cards": ["forest_hollow_woodcutter", "forest_bandit"]}],
+      "back": ["forest_hollow_mage", "forest_hollow_priest", "forest_hollow_archer"]
+    },
+    {
+      "path_id": "forest_5_2",
+      "kind": "battle",
+      "hint": "浅水里，成片的卵团开始颤动。",
+      "first_day": 5,
+      "last_day": 5,
+      "front": ["forest_stream_hunter", "forest_mud_scout", "forest_moss_carrier"],
+      "back": ["forest_reed_darter"],
+      "spells": ["forest_rapid_breeding"]
+    },
+    {
+      "path_id": "forest_6_0",
+      "kind": "battle",
+      "hint": "一阵脚步在密林深处来回激荡。",
+      "first_day": 6,
+      "last_day": 6,
+      "front": ["forest_ambusher", "forest_echo_treant", "forest_twisted_treant"],
+      "back": ["forest_vine_caller", "forest_carrion_slime"],
+      "spells": ["forest_ground_spikes"]
+    },
+    {
+      "path_id": "forest_6_1",
+      "kind": "battle",
+      "hint": "巫医的吟唱从浮萍下传来。",
+      "first_day": 6,
+      "last_day": 6,
+      "front": ["forest_mud_scout", "forest_stream_hunter", "forest_moss_carrier"],
+      "back": ["forest_duckweed_shaman", "forest_reed_darter"]
+    },
+    {
+      "path_id": "forest_6_2",
+      "kind": "battle",
+      "hint": "盗匪正从一群虚灵身后绕过来。",
+      "first_day": 6,
+      "last_day": 6,
+      "front": [{"cards": ["forest_bandit"], "equipment": "forest_bubble_helmet"}, "forest_fugitive", "forest_bandit"],
+      "back": ["forest_weakened_spirit", "forest_curse_elemental", "forest_hollow_mage"]
+    },
+    {
+      "path_id": "forest_7_0",
+      "kind": "battle",
+      "hint": "水面映出一圈圈护盾。",
+      "first_day": 7,
+      "last_day": 7,
+      "front": [{"cards": ["forest_stream_hunter"], "equipment": "forest_great_club"}, "forest_moss_carrier", "forest_stream_hunter"],
+      "back": ["forest_duckweed_shaman", "forest_reed_darter"],
+      "spells": ["forest_stream_song"]
+    },
+    {
+      "path_id": "forest_7_1",
+      "kind": "battle",
+      "hint": "林间的回声踩着同一个节拍。",
+      "first_day": 7,
+      "last_day": 7,
+      "front": ["forest_rooted_treant", {"cards": ["forest_echo_treant"], "equipment": "forest_bark_armor"}, "forest_bone_picker"],
+      "back": ["forest_twisted_treant", "forest_vine_caller", "forest_twisted_treant"],
+      "spells": ["forest_borrowed_bones"]
+    },
+    {
+      "path_id": "forest_7_2",
+      "kind": "battle",
+      "hint": "最后一座村落只剩下空壳。",
+      "first_day": 7,
+      "last_day": 7,
+      "front": [{"cards": ["forest_hollow_woodcutter"], "equipment": "forest_rune_club"}, "forest_hollow_villager", "forest_ambusher"],
+      "back": ["forest_hollow_priest", "forest_hollow_archer", "forest_hollow_mage"]
+    },
+    {
+      "path_id": "forest_8_0",
+      "kind": "battle",
+      "hint": "酋长佩着护符，踏入溪流中央。",
+      "first_day": 8,
+      "last_day": 8,
+      "front": ["forest_stream_hunter", {"cards": ["forest_chief"], "equipment": "forest_chief_amulet"}, "forest_moss_carrier"],
+      "back": ["forest_duckweed_shaman", "forest_reed_darter", "forest_mud_scout"],
+      "spells": ["forest_stream_song"]
+    },
+    {
+      "path_id": "forest_8_1",
+      "kind": "battle",
+      "hint": "集魂者身边的空洞者同时抬起了头。",
+      "first_day": 8,
+      "last_day": 8,
+      "front": ["forest_hollow_villager", {"cards": ["forest_hollow_woodcutter"], "equipment": "forest_great_club"}, "forest_hollow_villager"],
+      "back": ["forest_hollow_archer", "forest_soul_collector", "forest_hollow_priest", "forest_hollow_mage"]
+    },
+    {
+      "path_id": "forest_8_2",
+      "kind": "battle",
+      "hint": "溪流尽头，酋长召来整个族群。",
+      "first_day": 8,
+      "last_day": 8,
+      "front": ["forest_mud_scout", {"cards": ["forest_chief"], "equipment": "forest_bubble_helmet"}, "forest_stream_hunter"],
+      "back": ["forest_reed_darter", "forest_duckweed_shaman", "forest_moss_carrier"],
+      "spells": ["forest_rapid_breeding"]
+    }
+  ]
+}

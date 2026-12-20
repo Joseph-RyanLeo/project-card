@@ -77,6 +77,8 @@ func setup(game_viewport: SubViewport, get_gameplay_screen: Callable, get_menu: 
 
 
 func _ready() -> void:
+	# _input 仍接收首次摇杆或按键，鼠标操作期间无需每帧轮询。
+	set_process(false)
 	_window = get_window()
 	_window.focus_exited.connect(_cancel_gamepad_actions)
 	Input.joy_connection_changed.connect(_on_connection_changed)
@@ -131,6 +133,7 @@ func _input(event: InputEvent) -> void:
 func _activate(device: int) -> void:
 	if _active: return
 	_active = true
+	set_process(true)
 	_device = device
 	_previous_mouse_mode = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
@@ -141,7 +144,6 @@ func _activate(device: int) -> void:
 
 
 func _process(delta: float) -> void:
-	if not _active: return
 	if not _window.has_focus() or not (get_parent() as Control).is_visible_in_tree():
 		_cancel_gamepad_actions()
 		return
@@ -427,7 +429,7 @@ func _sync_focus(screen: Control, menu: Control) -> void:
 		_next_focus_retry = 0
 	if not is_instance_valid(context) or _is_world_moving(screen): return
 	if _usable(_focus_item):
-		if world < 0 or not _focus_item is CardView or not _world_cover_bounds(screen).has_point(_focus_rect(_focus_item).get_center()):
+		if world < 0 or not _focus_item is CardView or not _world_cover_bounds(screen.world_cover_panel()).has_point(_focus_rect(_focus_item).get_center()):
 			return
 		_focus_item = null
 	var now := Time.get_ticks_msec()
@@ -488,10 +490,8 @@ func _targets(screen: Control, menu: Control) -> Array[Dictionary]:
 		return entries
 	if not screen.startup_complete or screen.is_page_turning() or screen._inspection_closing: return entries
 	var shop: Control = screen.ordinary_shop_panel if screen.ordinary_shop_open else null
-	var maze_panel: Control = screen.maze_controller._panel if screen.maze_controller != null else null
-	var cover: Control = shop if _usable(shop) else maze_panel
-	if screen.battle_result_panel.visible: cover = screen.battle_result_panel
-	var cover_bounds := _world_cover_bounds(screen)
+	var cover: Control = screen.world_cover_panel()
+	var cover_bounds := _world_cover_bounds(cover)
 	if not screen._viewing_result_battlefield:
 		for slot: Control in screen._get_collection_card_slots():
 			_add_world_card(entries, slot.get_child(0) as CardView, &"collection", cover_bounds)
@@ -527,10 +527,8 @@ func _add_buttons(entries: Array[Dictionary], parent: Control, area: StringName)
 			_add_target(entries, node, area)
 
 
-func _world_cover_bounds(screen: Control) -> Rect2:
-	for panel: Control in [screen.battle_result_panel, screen.ordinary_shop_panel, screen.maze_controller._panel if screen.maze_controller != null else null]:
-		if is_instance_valid(panel) and panel.is_visible_in_tree(): return _focus_rect(panel)
-	return Rect2()
+func _world_cover_bounds(panel: Control) -> Rect2:
+	return _focus_rect(panel) if panel != null else Rect2()
 
 
 func _add_world_card(entries: Array[Dictionary], card: CardView, area: StringName, cover: Rect2) -> void:
@@ -887,6 +885,7 @@ func _exit_tree() -> void:
 func _cancel_gamepad_actions() -> void:
 	if not _active: return
 	_active = false
+	set_process(false)
 	_cancel_shop_offer_hold()
 	_cancel_right_trigger()
 	_rt_down = false

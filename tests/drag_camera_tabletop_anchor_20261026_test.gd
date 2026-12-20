@@ -10,6 +10,7 @@ func _run() -> void:
 	await create_timer(0.4).timeout
 	var maze: ShortMazeController = main.maze_controller
 	maze.new_run(1707)
+	maze.run.skip_first_day_shop = false # 沿用首日有商店的旧档路线，验证进店后两种携带手势。
 	check(maze.choose_talent("sentry_guard"), "正式日初完成天赋选择")
 	main.front_row.clear_squads()
 	main.back_row.clear_squads()
@@ -27,6 +28,11 @@ func _run() -> void:
 	main.set_world_view(main.WorldView.BATTLEFIELDS, false)
 	for gesture: String in ["点按", "长按"]:
 		await verify_board_anchor(main.ordinary_shop_panel, owned, gesture, "商店板")
+	main._toggle_ordinary_shop()
+	if is_instance_valid(main._shop_open_tween) and main._shop_open_tween.is_running():
+		await main._shop_open_tween.finished
+	check(not main.ordinary_shop_open and not main.ordinary_shop_panel.visible
+		and maze.run.get_round_kind() == "battle", "离店收起商店板并继续战斗选路")
 	shell.queue_free()
 	await process_frame
 	await process_frame

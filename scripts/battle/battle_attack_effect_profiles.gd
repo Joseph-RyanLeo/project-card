@@ -6,7 +6,9 @@ extends RefCounted
 
 const SAVE_PATH := "user://battle_attack_effects.cfg"
 const FILE_FORMAT := "project_card_attack_effects"
-const FILE_VERSION: int = 3
+const FILE_VERSION: int = 4
+const PIXEL_ACTIONS: Array[StringName] = [&"melee_attack", &"ranged_attack", &"magic_attack", &"heal_action", &"defense_action"] # 每类连续三款，已保存的编号按此顺序解释
+const STYLES_PER_ACTION := 3 # 各行动在发出、路径、命中阶段分别拥有的款数
 const PROFILE_IDS: Array[StringName] = [
 	&"melee_attack",
 	&"ranged_attack",
@@ -31,8 +33,8 @@ const PROFILE_NAMES := {
 	&"light_reflect": "光·折射",
 	&"fire_burn": "火·灼烧",
 }
-const MASK_IDS: Array[StringName] = [&"soul_ribbon", &"water_flow", &"wood_thorns", &"dark_slash", &"water_shockwave"]
-const MASK_NAMES := {&"soul_ribbon": "灵魂光带", &"water_flow": "像素水流", &"wood_thorns": "手绘木穿刺", &"dark_slash": "手绘暗斩击", &"water_shockwave": "水流冲击波（原画）"}
+const MASK_IDS: Array[StringName] = [&"soul_ribbon", &"water_flow", &"wood_thorns", &"dark_slash", &"water_shockwave", &"pixel_action"]
+const MASK_NAMES := {&"soul_ribbon": "灵魂光带", &"water_flow": "像素水流", &"wood_thorns": "手绘木穿刺", &"dark_slash": "手绘暗斩击", &"water_shockwave": "水流冲击波（原画）", &"pixel_action": "像素行动组合"}
 
 # 只替换外观参数，保留当前行动的播放时间与变速强度，沿用既有命中时序。
 const SOUL_RIBBON_PRESET := {
@@ -56,6 +58,9 @@ const SOUL_RIBBON_PRESET := {
 
 # 调试器按此顺序生成所有数值控件；min/max/step 同时负责保存前的安全钳制。
 const NUMERIC_FIELDS: Array[Dictionary] = [
+	{"key": &"pixel_launch", "label": "发出", "min": 0, "max": 14, "choice": true, "style": &"pixel_action", "introduced": 4},
+	{"key": &"pixel_path", "label": "路径", "min": 0, "max": 14, "choice": true, "style": &"pixel_action", "introduced": 4},
+	{"key": &"pixel_impact", "label": "命中", "min": 0, "max": 14, "choice": true, "style": &"pixel_action", "introduced": 4},
 	{"key": &"duration", "label": "播放时间", "min": 0.10, "max": 2.00, "step": 0.01, "suffix": " 秒"},
 	{"key": &"speed_variation_strength", "label": "变速强度", "min": 0.0, "max": 1.0, "step": 0.01, "suffix": ""},
 	{"key": &"beam_height", "label": "尾迹高度", "min": 8.0, "max": 160.0, "step": 1.0, "suffix": " px"},
@@ -122,11 +127,16 @@ static var _loaded: bool = false
 
 static func get_profile(profile_id: StringName) -> Dictionary:
 	_ensure_loaded()
-	return (_profiles.get(profile_id, get_default_profile(profile_id)) as Dictionary).duplicate(true)
+	# Dictionary.get 的默认实参会立即求值。命中已有配置时不再为每发弹道重建并校验全部字段。
+	if not _profiles.has(profile_id):
+		return get_default_profile(profile_id)
+	return (_profiles[profile_id] as Dictionary).duplicate(true)
 
 
 static func get_default_profile(profile_id: StringName) -> Dictionary:
 	var profile := _COMMON_DEFAULTS.duplicate(true)
+	var first_style := maxi(0, PIXEL_ACTIONS.find(profile_id)) * STYLES_PER_ACTION
+	profile.merge({"pixel_launch": first_style, "pixel_path": first_style, "pixel_impact": first_style})
 	match profile_id:
 		&"water_spread":
 			profile.merge({"mask_kind": &"water_flow", "beam_height": 112.0, "pixel_size": 2.0, "arc_height": 0.0, "end_padding": 0.0, "flow_speed": 2.04, "flow_frequency": 5.1, "flow_strength": 0.55, "warp_speed": -0.80, "warp_frequency": 4.0, "twirl_frequency": 3.0, "warp_strength": 0.14}, true)
@@ -139,15 +149,15 @@ static func get_default_profile(profile_id: StringName) -> Dictionary:
 		&"light_reflect":
 			profile.merge({"mask_kind": &"soul_ribbon", "arc_height": -60.0, "flow_speed": 3.24, "flow_frequency": 9.6, "flow_strength": 0.360, "warp_speed": -1.50, "warp_frequency": 8.0, "twirl_frequency": 8.0, "warp_strength": 0.06}, true)
 		&"melee_attack":
-			profile.merge({"mask_kind": &"soul_ribbon", "arc_height": 60.0, "warp_frequency": 4.0, "twirl_frequency": 3.0, "warp_strength": 0.12}, true)
+			profile.merge({"mask_kind": &"pixel_action", "arc_height": 60.0, "warp_frequency": 4.0, "twirl_frequency": 3.0, "warp_strength": 0.12}, true)
 		&"ranged_attack":
-			profile.merge({"mask_kind": &"soul_ribbon", "arc_height": -30.0, "flow_speed": 3.36, "flow_frequency": 7.2, "flow_strength": 0.360, "warp_speed": -1.40, "warp_frequency": 6.0, "twirl_frequency": 5.0, "warp_strength": 0.05}, true)
+			profile.merge({"mask_kind": &"pixel_action", "arc_height": -30.0, "flow_speed": 3.36, "flow_frequency": 7.2, "flow_strength": 0.360, "warp_speed": -1.40, "warp_frequency": 6.0, "twirl_frequency": 5.0, "warp_strength": 0.05}, true)
 		&"magic_attack":
-			profile.merge({"mask_kind": &"soul_ribbon", "arc_height": 78.0, "flow_speed": 2.16, "flow_frequency": 6.9, "flow_strength": 0.528, "warp_speed": -0.80, "warp_frequency": 5.0, "twirl_frequency": 4.0, "warp_strength": 0.18}, true)
+			profile.merge({"mask_kind": &"pixel_action", "arc_height": 78.0, "flow_speed": 2.16, "flow_frequency": 6.9, "flow_strength": 0.528, "warp_speed": -0.80, "warp_frequency": 5.0, "twirl_frequency": 4.0, "warp_strength": 0.18}, true)
 		&"heal_action":
-			profile.merge({"mask_kind": &"soul_ribbon", "arc_height": 44.0, "flow_speed": 1.80, "flow_frequency": 5.2, "flow_strength": 0.36, "warp_speed": -0.55, "warp_frequency": 4.0, "twirl_frequency": 3.0, "warp_strength": 0.08}, true)
+			profile.merge({"mask_kind": &"pixel_action", "arc_height": 44.0, "flow_speed": 1.80, "flow_frequency": 5.2, "flow_strength": 0.36, "warp_speed": -0.55, "warp_frequency": 4.0, "twirl_frequency": 3.0, "warp_strength": 0.08}, true)
 		&"defense_action":
-			profile.merge({"mask_kind": &"soul_ribbon", "arc_height": -38.0, "flow_speed": 1.65, "flow_frequency": 4.8, "flow_strength": 0.32, "warp_speed": -0.45, "warp_frequency": 3.5, "twirl_frequency": 2.5, "warp_strength": 0.07}, true)
+			profile.merge({"mask_kind": &"pixel_action", "arc_height": -38.0, "flow_speed": 1.65, "flow_frequency": 4.8, "flow_strength": 0.32, "warp_speed": -0.45, "warp_frequency": 3.5, "twirl_frequency": 2.5, "warp_strength": 0.07}, true)
 		_:
 			profile.merge({"mask_kind": &"soul_ribbon", "arc_height": 24.0}, true)
 	return _clamp_profile(profile)
@@ -178,14 +188,14 @@ static func make_element_sample_profile(profile_id: StringName, source: Dictiona
 
 static func _clamp_profile(source: Dictionary) -> Dictionary:
 	var result := source.duplicate(true)
-	var mask_kind := StringName(source.get("mask_kind", result.get("mask_kind", &"soul_ribbon")))
+	var mask_kind := StringName(source.get("mask_kind", &"soul_ribbon"))
 	result["mask_kind"] = mask_kind if mask_kind in MASK_IDS else &"soul_ribbon"
 	for field: Dictionary in NUMERIC_FIELDS:
 		var key := String(field["key"])
-		var value := float(source.get(key, result.get(key, 0.0)))
+		var value := float(source.get(key, 0.0))
 		result[key] = clampf(value, float(field["min"]), float(field["max"]))
-	result["curve_segments"] = float(roundi(float(result["curve_segments"])))
-	result["water_impact_frame"] = float(roundi(float(result["water_impact_frame"])))
+		if field.get("choice", false) or field.key in [&"curve_segments", &"water_impact_frame"]:
+			result[key] = roundf(float(result[key]))
 	return result
 
 
@@ -245,9 +255,13 @@ static func read_profile_file(path: String) -> Dictionary:
 	file.close()
 	if error != OK: return {"success": false, "error": "JSON格式错误（第%d行）" % parser.get_error_line()}
 	var document: Variant = parser.data
-	if not document is Dictionary or document.get("format") != FILE_FORMAT or (document.get("version") != 1 and document.get("version") != 2 and document.get("version") != FILE_VERSION):
+	if not document is Dictionary or document.get("format") != FILE_FORMAT:
 		return {"success": false, "error": "文件类型或配置版本不受支持"}
-	return _validate_file_profiles(document.get("profiles"), int(document.version))
+	# JSON 将版本号解析为浮点数，校验完整数值后再用于旧版字段迁移。
+	var version: Variant = document.get("version")
+	if not (version is int or version is float) or not is_finite(version) or version < 1 or version > FILE_VERSION or version != floor(version):
+		return {"success": false, "error": "文件类型或配置版本不受支持"}
+	return _validate_file_profiles(document.get("profiles"), int(version))
 
 
 static func _validate_file_profiles(source: Variant, version: int = FILE_VERSION) -> Dictionary:
@@ -269,7 +283,7 @@ static func _validate_file_profiles(source: Variant, version: int = FILE_VERSION
 			var value: Variant = profile.get(field.key)
 			if not (value is float or value is int) or not is_finite(float(value)) or float(value) < float(field.min) or float(value) > float(field.max):
 				return {"success": false, "error": "%s的%s缺失或超出范围" % [PROFILE_NAMES[id], field.label]}
-			if field.key in [&"curve_segments", &"water_impact_frame"] and float(value) != floor(float(value)):
+			if (field.get("choice", false) or field.key in [&"curve_segments", &"water_impact_frame"]) and float(value) != floor(float(value)):
 				return {"success": false, "error": String(field.label) + "必须是整数"}
 		profiles[id] = normalize_profile(id, profile)
 	return {"success": true, "profiles": profiles}

@@ -1,0 +1,10 @@
+{
+  "materials": [
+    {"name": "Stone", "color": "646982", "metallic": 0.03, "roughness": 0.67},
+    {"name": "Copper", "color": "d6846f", "metallic": 0.65, "roughness": 0.33},
+    {"name": "Silver", "color": "e2e8fa", "metallic": 0.69, "roughness": 0.30},
+    {"name": "Gold", "color": "ffb919", "metallic": 0.65, "roughness": 0.31},
+    {"name": "Diamond", "color": "8ad5ff", "metallic": 0.32, "roughness": 0.18}
+  ],
+  "bases": ["808798", "194ff1", "e02939", "13a459", "f58017", "8941df"]
+}

@@ -6,10 +6,18 @@ signal view_changed
 ## 独立准备桌复用 Main 的牌堆、落点、检视、工具箱和法术栏。此节点只管理编辑数据。
 const GameTable = preload("res://scenes/Main.tscn")
 const Builder = preload("res://scripts/flow/enemy_encounter_builder.gd")
+const Markers = Builder.Markers
 const Layout = preload("res://scripts/data/resource_hex_layout.gd")
 const SAVE = preload("res://scripts/data/run_save_service.gd")
 const BLOCK_ID := &"lineup_resource_block"
 const SHAPE_MODAL_ALPHA := 0.40 # 编辑拼图期间压暗桌面的程度
+const STAT_LARGE_STEP := 5 # 按住 Shift 时每次增减的点数或热诚层数
+const STAT_TITLES := {
+	OwnedCard.STAT_BONUS_VALUE: "攻击力",
+	OwnedCard.STAT_BONUS_ARMOR: "护甲",
+	OwnedCard.STAT_BONUS_MAX_HEALTH: "生命值",
+	OwnedCard.STAT_BONUS_ZEAL: "基础热诚",
+}
 
 var table: Control
 var pack_picker: OptionButton
@@ -19,12 +27,14 @@ var tutorial := false
 var player_view := false
 var enemy_spell_ids: Array[StringName] = []
 var trial_context: Dictionary = {}
+var trial_enemy_formation: Array[Dictionary] = []
 var trial_enemy_resources: Array[OwnedCard] = []
 var _trial_resource_layout: Dictionary = {}
 var _collection_section: Control
 var _collection_origin: Vector2
 var _palette: Array[OwnedCard] = []
 var _filtered: Array[OwnedCard] = []
+var _palette_session := Crypto.new().generate_random_bytes(8).hex_encode() # 新模板不能与重开的草稿共用实例编号
 var _palette_sequence := 0
 var _pack: StringName
 var _sticker_page := 0
@@ -33,6 +43,7 @@ var _sticker_pages: Array[Dictionary] = []
 var _sticker_page_button: Button
 var _sticker_previous: Button
 var _sticker_next: Button
+var _stat_toolbox: PanelContainer
 var _refilling_stickers := false
 var _shape_modal: Control
 var _shape_card: OwnedCard
@@ -110,6 +121,8 @@ func toggle_view() -> bool:
 		return false
 	table._cancel_click_carry()
 	player_view = not player_view
+	table._build_collection_cards()
+	_set_sticker_page(_sticker_page)
 	refresh_view(true)
 	table._refresh_drag_availability()
 	view_changed.emit()
@@ -151,6 +164,7 @@ func refresh_tray_visibility() -> void:
 
 func prepare_trial(encounter: Dictionary, floor_number: int) -> void:
 	update_chaos_preview(encounter.formation)
+	trial_enemy_formation.assign(encounter.formation)
 	trial_context = {"floor": floor_number}
 	trial_enemy_resources.assign(encounter.resources)
 	_trial_resource_layout = encounter.resource_board
@@ -217,6 +231,9 @@ func _build_palette() -> void:
 	var definitions: Array = registry.values()
 	definitions.sort_custom(func(a: CardData, b: CardData) -> bool: return a.rarity > b.rarity if a.rarity != b.rarity else String(a.id) < String(b.id))
 	definitions.push_front(block)
+	for id: StringName in Markers.MINIONS:
+		definitions.erase(registry[id])
+		definitions.push_front(registry[id])
 	for card: CardData in definitions:
 		var actions: Array = card.acquisition_action_types if card.card_type == CardData.CardType.MINION and not card.acquisition_action_types.is_empty() else [card.action_type]
 		for action: int in actions: _palette.append(_new_palette_card(card, action))
@@ -227,7 +244,7 @@ func _new_palette_card(card: CardData, action: int) -> OwnedCard:
 	var owned := OwnedCard.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(String(card.id))
-	owned.initialize(card, StringName("lineup_palette_%06d" % _palette_sequence), _palette_sequence, rng)
+	owned.initialize(card, StringName("lineup_palette_%s_%06d" % [_palette_session, _palette_sequence]), _palette_sequence, rng)
 	if card.card_type == CardData.CardType.MINION:
 		owned.set_acquired_action_type(action)
 	table.owned_card_collection.add_existing(owned)
@@ -257,7 +274,9 @@ func filtered_palette() -> Array[CardData]:
 	var cards: Array[CardData] = []
 	for owned: OwnedCard in _palette:
 		var card := owned.card_data
-		if not _pack.is_empty() and card.pack_id != _pack: continue
+		if card.id in Markers.MINIONS:
+			if player_view or (not _pack.is_empty() and table.active_rarity_filters.is_empty()): continue
+		elif not _pack.is_empty() and card.pack_id != _pack: continue
 		if not table._card_matches_collection_filters(card, owned.resolved_action_type): continue
 		_filtered.append(owned)
 		cards.append(card)
@@ -298,7 +317,12 @@ func _build_sticker_pages() -> void:
 	var fused: Array[Dictionary] = []
 	var runes: Array[Dictionary] = []
 	var wounds: Array[Dictionary] = []
-	for definition: Dictionary in table.emblem_library.get_definitions():
+	var definitions: Array[Dictionary] = table.emblem_library.get_definitions()
+	for id: StringName in Markers.EMBLEMS:
+		basic.append({"id": id, "name": String(id), "rarity": Markers.EMBLEMS[id], "random_slot": true})
+	basic.append({"id": Markers.WOUND, "name": String(Markers.WOUND), "status_kind": "wound", "random_slot": true})
+	table.emblem_library.set_definitions(definitions + basic)
+	for definition: Dictionary in definitions:
 		if definition.get("status_kind") == "wound":
 			wounds.append(definition)
 		elif definition.get("target") == "rune":
@@ -343,6 +367,89 @@ func _add_sticker_pages(title: String, definitions: Array[Dictionary], wound_tit
 func _process(_delta: float) -> void:
 	var expanded: bool = table._inspection_library_expanded or is_instance_valid(table._toolbox_overlay)
 	for control: Button in [_sticker_previous, _sticker_page_button, _sticker_next]: control.visible = expanded
+	if is_instance_valid(_stat_toolbox):
+		_stat_toolbox.visible = not expanded and not table._inspection_closing
+
+
+func add_stat_toolbox(overlay: Control, owned: OwnedCard, card_position: Vector2) -> void:
+	const Popup = preload("res://scripts/ui/card_effect_popup.gd")
+	(overlay.get_node("InspectionHelp") as Label).text = "点击左侧箭头切换数值与贴纸工具箱，右键或按 Esc 关闭"
+	_stat_toolbox = PanelContainer.new()
+	_stat_toolbox.name = "LineupStatToolbox"
+	_stat_toolbox.z_index = 24
+	_stat_toolbox.visible = not table._inspection_library_expanded
+	_stat_toolbox.custom_minimum_size.x = table.INSPECTION_EFFECT_BOX_WIDTH
+	_stat_toolbox.position = Vector2(card_position.x - table.INSPECTION_EFFECT_BOX_WIDTH - table.INSPECTION_LIBRARY_GAP, table.INSPECTION_EFFECT_BOX_TOP)
+	var style := Popup._style(Color("252c35"), Color("ced8d5"), 2)
+	style.set_content_margin_all(14) # 给加减按钮和边框留出内距
+	_stat_toolbox.add_theme_stylebox_override("panel", style)
+	overlay.add_child(_stat_toolbox)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 10) # 分隔标题、调节区和说明
+	_stat_toolbox.add_child(column)
+	var title := Label.new()
+	title.text = "数值工具箱"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", Popup.TITLE_SIZE)
+	title.add_theme_color_override("font_color", Color("f5df9b"))
+	column.add_child(title)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("v_separation", 8) # 避免相邻行误触
+	column.add_child(grid)
+	for stat: StringName in STAT_TITLES:
+		var caption := Label.new()
+		caption.text = STAT_TITLES[stat]
+		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(caption)
+		var extent := Vector2(36, 34) # 单次调节按钮的点击区域
+		var minus := _label_button(grid, "−", Vector2.ZERO, extent, _edit_stat.bind(owned, stat, -1))
+		minus.name = String(stat) + "_minus"
+		var value := Label.new()
+		value.name = stat
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		value.custom_minimum_size.x = 56 # 容纳带符号的三位差额
+		grid.add_child(value)
+		var plus := _label_button(grid, "+", Vector2.ZERO, extent, _edit_stat.bind(owned, stat, 1))
+		plus.name = String(stat) + "_plus"
+	var hint := Label.new()
+	hint.text = "每层热诚改变 %d%% 冷却速度\n按住 Shift 每次调 %d 点" % [roundi(BattleRules.ZEAL_SPEED_PER_LAYER * 100), STAT_LARGE_STEP]
+	hint.add_theme_color_override("font_color", Color("b9c9d0"))
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(hint)
+	_label_button(column, "重置本卡加成", Vector2.ZERO, Vector2(0, 32), _edit_stat.bind(owned, &"", 0)).name = "ResetStats"
+	_refresh_stat_toolbox(owned)
+
+
+func _edit_stat(owned: OwnedCard, stat: StringName, direction: int) -> void:
+	if not table._inspection_tools_enabled() or table._inspection_owned_card != owned: return
+	if direction == 0:
+		for key: StringName in STAT_TITLES: owned.permanent_growth.erase(key)
+	else:
+		var current := owned.get_permanent_growth(stat)
+		var next := current + direction * (STAT_LARGE_STEP if Input.is_key_pressed(KEY_SHIFT) else 1)
+		match stat:
+			OwnedCard.STAT_BONUS_VALUE: next = clampf(next, -CardData.MAXIMUM_BASE_VALUE, CardData.MAXIMUM_BASE_VALUE)
+			OwnedCard.STAT_BONUS_ARMOR: next = clampf(next, -CardData.MAXIMUM_ARMOR, CardData.MAXIMUM_ARMOR)
+			OwnedCard.STAT_BONUS_MAX_HEALTH: next = clampf(next, 1 - owned.get_base_stat_with_permanent_growth(OwnedCard.STAT_MAX_HEALTH), CardData.MAXIMUM_HEALTH)
+			OwnedCard.STAT_BONUS_ZEAL:
+				var fastest := owned.card_data.cooldown_seconds / BattleRules.MINIMUM_ACTION_INTERVAL_SECONDS
+				next = clampf(next, roundi((BattleRules.MINIMUM_ACTION_SPEED - 1) / BattleRules.ZEAL_SPEED_PER_LAYER), ceili((fastest - 1) / BattleRules.ZEAL_SPEED_PER_LAYER))
+		if not owned.apply_permanent_growth(stat, next - current): return
+		if is_zero_approx(next): owned.permanent_growth.erase(stat)
+	_refresh_stat_toolbox(owned)
+	table._refresh_owned_card_status_visuals(owned)
+
+
+func _refresh_stat_toolbox(owned: OwnedCard) -> void:
+	var changed := false
+	for stat: StringName in STAT_TITLES:
+		var value := _stat_toolbox.find_child(stat, true, false) as Label
+		var amount := roundi(owned.get_permanent_growth(stat))
+		value.text = "%+d" % amount if amount != 0 else "0"
+		value.add_theme_color_override("font_color", CardView._get_stat_color(amount))
+		if amount != 0: changed = true
+	(_stat_toolbox.find_child("ResetStats", true, false) as Button).disabled = not changed
 
 
 func _set_sticker_page(page: int) -> void:
@@ -361,10 +468,11 @@ func _replenish_stickers() -> void:
 	var current: Array = table.emblem_library.get_inventory_state()
 	var missing: Array[Dictionary] = []
 	for definition: Dictionary in _sticker_pages[_sticker_page].definitions:
+		if player_view and definition.get("random_slot", false): continue
 		var id := String(definition.id)
 		if current.any(func(item: Dictionary) -> bool: return String(item.get("emblem_id", item.get("wound_id", ""))) == id): continue
 		_sticker_sequence += 1
-		missing.append(_make_sticker_state(definition, "lineup_sticker_%d" % _sticker_sequence))
+		missing.append(_make_sticker_state(definition, "lineup_sticker_%s_%d" % [_palette_session, _sticker_sequence]))
 	if not missing.is_empty(): table.emblem_library.receive_stickers(missing)
 	_refilling_stickers = false
 

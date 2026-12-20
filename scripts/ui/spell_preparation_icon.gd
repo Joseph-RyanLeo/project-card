@@ -7,7 +7,7 @@ signal inspection_requested(card_data: CardData, owned_card: OwnedCard)
 
 const CARD_VIEW_SCRIPT: Script = preload("res://scripts/ui/card_view.gd")
 const SpellPreparationIconStyle = preload("res://scripts/ui/spell_preparation_icon_style.gd")
-const ICON_SIZE := Vector2(42.0, 42.0) # 与准备图标底座原始尺寸一致
+const ICON_SIZE := SpellPreparationIconStyle.DISPLAY_SIZE
 var owned_card: OwnedCard
 var tray: Control
 var _drag_enabled: bool = true
@@ -16,13 +16,10 @@ var _remaining_label: Label
 
 
 func _ready() -> void:
-	ignore_texture_size = true
-	stretch_mode = TextureButton.STRETCH_SCALE
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	focus_mode = Control.FOCUS_NONE
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	size = ICON_SIZE
 	_remaining_label = Label.new()
+	_remaining_label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_remaining_label.position = Vector2(0, 27) # 战斗准备读秒位于令牌底部
 	_remaining_label.size = Vector2(42, 14) # 读秒覆盖范围
 	_remaining_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -37,13 +34,10 @@ func configure(card: OwnedCard, host: Control) -> void:
 	owned_card = card
 	tray = host
 	set_battle_status(-1.0, false)
-	if owned_card == null or owned_card.card_data == null:
-		texture_normal = null
-		tooltip_text = ""
-		return
-	var trigger_kind := owned_card.card_data.spell_trigger_kind
-	var source_column: int = SpellPreparationIconStyle.source_column_for_trigger(trigger_kind)
-	texture_normal = SpellPreparationIconStyle.get_texture(source_column, owned_card.card_data.rarity, owned_card.card_data.get_effective_faction())
+	var data := owned_card.card_data if owned_card != null else null
+	var texture := SpellPreparationIconStyle.get_texture(data) if data != null else null
+	if texture != texture_normal or material == null:
+		SpellPreparationIconStyle.bind_visual(self, texture)
 	tooltip_text = ""
 
 
@@ -107,12 +101,6 @@ func _notification(what: int) -> void:
 
 
 func _build_drag_data(at_position: Vector2) -> Dictionary:
-	var trigger_kind := owned_card.card_data.spell_trigger_kind
-	var icon_texture := SpellPreparationIconStyle.get_texture(
-		SpellPreparationIconStyle.source_column_for_trigger(trigger_kind),
-		owned_card.card_data.rarity,
-		owned_card.card_data.get_effective_faction()
-	)
 	return {
 		"kind": &"card",
 		"card_data": owned_card.card_data,
@@ -123,5 +111,5 @@ func _build_drag_data(at_position: Vector2) -> Dictionary:
 		"preview_offset": at_position,
 		"preview_scale": Vector2.ONE,
 		"drag_visual_scale": Vector2.ONE,
-		"spell_icon_texture": icon_texture,
+		"spell_icon_texture": texture_normal,
 	}

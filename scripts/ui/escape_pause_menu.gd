@@ -19,6 +19,7 @@ const MENU_BUTTON_SEPARATION: int = 5 # 收藏菜单按钮间距
 const BOOK_GUTTER: float = 16.0 # 左右页之间保留书脊
 const BOOK_DIM := Color(0.015, 0.02, 0.025, 0.72) # 暂停首页与独立教程书以外区域的暗幕颜色
 const MENU_DIM_SECONDS := 0.30 # 红签翻页时背景压暗与回亮的过渡时长
+enum TableCell { BODY, HEADER, FEATURED }
 var book_rect: Rect2
 var book_bounds: Rect2
 var book_art: Array[TextureRect] = []
@@ -41,6 +42,7 @@ var _settings: Control
 var _restore_button: Button
 var _target_priority_check: CheckButton
 var _captured_menu_panels: Array[Control] = []
+var _table_styles: Array[StyleBoxFlat] = []
 
 
 func _ready() -> void:
@@ -176,16 +178,21 @@ func _build_controls() -> void:
 		_add_button(tool_grid, entry[0], entry[1], tool_requested.emit.bind(entry[2]))
 	_add_button(tool_grid, "任务重玩", "ReplayTaskButton", tool_requested.emit.bind(&"task_replay")).visible = back.visible
 	_add_button(tool_grid, "导出诊断日志", "ExportRunDiagnosticsButton", diagnostic_export_requested.emit)
-	_restore_button = _add_button(tool_grid, "还原", "RestoreStartupButton", restore_requested.emit)
-	_restore_button.disabled = true
 	for button: Control in tool_grid.get_children():
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# 开发工具按两页排成六行，底部操作共用一行，避免按钮伸到书页下方。
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", BOOK_GUTTER)
+	tools.add_child(footer)
 	_target_priority_check = CheckButton.new()
 	_target_priority_check.name = "ShowBattleTargetPriority"
 	_target_priority_check.text = "显示受击优先级"
+	_target_priority_check.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_target_priority_check.toggled.connect(target_priority_display_changed.emit)
-	tools.add_child(_target_priority_check)
-	_add_button(tools, "返回", "ToolsBackButton", close_subpage)
+	footer.add_child(_target_priority_check)
+	_restore_button = _add_button(footer, "还原", "RestoreStartupButton", restore_requested.emit)
+	_restore_button.disabled = true
+	_add_button(footer, "返回", "ToolsBackButton", close_subpage)
 	_settings = SettingsPanel.new()
 	_settings.name = "PauseSettings"
 	_settings.embedded_rect = book_rect
@@ -459,50 +466,65 @@ func _build_teaching_page(parent: Control, key: String, on_return: Callable) -> 
 
 
 func _show_teaching_table(container: VBoxContainer, entry: Dictionary) -> void:
-	for child: Node in container.get_children():
-		container.remove_child(child)
-		child.queue_free()
 	var table: Dictionary = entry.get("table", {})
 	container.visible = not table.is_empty()
 	if table.is_empty(): return
+	# 同一本教学的牌型共用一张元素表。切换时保留原网格、文字和主题资源，只更换标亮列。
+	if container.get_child_count() == 0:
+		_build_element_table(container, table)
+	var caption := container.get_node("Caption") as Label
+	var grid := container.get_node("ElementGrid") as GridContainer
 	var featured: Array[int] = []
 	# JSON 数字读成浮点数；先转成整数，和表格列号使用相同类型。
 	for index: Variant in entry.featured_columns:
-		featured.append(int(index))
+		featured.append(int(index) + 1)
+	caption.text = table.caption + ("" if featured.is_empty() else "表中标亮的档位适用于当前牌型。")
+	for index: int in grid.get_child_count():
+		var cell := grid.get_child(index) as PanelContainer
+		var column := index % grid.columns
+		var style := TableCell.HEADER if index < grid.columns or column == 0 else TableCell.BODY
+		if featured.has(column): style = TableCell.FEATURED
+		if cell.get_theme_stylebox("panel") != _table_styles[style]:
+			cell.add_theme_stylebox_override("panel", _table_styles[style])
+
+
+func _build_element_table(container: VBoxContainer, table: Dictionary) -> void:
+	if _table_styles.is_empty():
+		var colors: Array[Color] = [Color("e6c39e"), Color("cda783"), Color("e9cf9a")] # 正文、表头、高亮列的纸色
+		for kind: int in colors.size():
+			var box := Style.panel(colors[kind], Color("95653d") if kind == TableCell.FEATURED else Color("af8564"))
+			box.set_border_width_all(1) # 表格细边线宽度
+			box.set_content_margin_all(5) # 单元格文字左右留白
+			box.content_margin_top = 3 # 单元格上方留白
+			box.content_margin_bottom = 3 # 单元格下方留白
+			_table_styles.append(box)
 	var heading := Label.new()
 	heading.text = table.title
 	heading.add_theme_font_size_override("font_size", 20) # 元素表标题字号
 	container.add_child(heading)
 	var caption := Label.new()
-	caption.text = table.caption
-	if not featured.is_empty(): caption.text += "表中标亮的档位适用于当前牌型。"
+	caption.name = "Caption"
 	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	caption.add_theme_font_size_override("font_size", 16) # 元素表注释字号
 	container.add_child(caption)
 	var grid := GridContainer.new()
+	grid.name = "ElementGrid"
 	grid.columns = table.columns.size() + 1
 	grid.add_theme_constant_override("h_separation", 3) # 元素表列间距
 	grid.add_theme_constant_override("v_separation", 2) # 元素表行间距
 	container.add_child(grid)
 	var headers: Array = ["元素"] + table.columns
 	for column: int in headers.size():
-		_add_teaching_cell(grid, headers[column], column, true, featured.has(column - 1))
+		_add_teaching_cell(grid, headers[column], column, true)
 	for row: Array in table.rows:
 		for column: int in row.size():
-			_add_teaching_cell(grid, row[column], column, false, featured.has(column - 1))
+			_add_teaching_cell(grid, row[column], column, false)
 
 
-func _add_teaching_cell(grid: GridContainer, value: String, column: int, header: bool, featured: bool) -> void:
+func _add_teaching_cell(grid: GridContainer, value: String, column: int, header: bool) -> void:
 	var cell := PanelContainer.new()
 	cell.custom_minimum_size.x = 42 if column == 0 else 86 # 首列仅放元素名，其余列为规则正文预留宽度
 	if column > 0: cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var fill := Color("e9cf9a") if featured else Color("cda783") if header or column == 0 else Color("e6c39e") # 档位高亮、表头与普通格的纸色
-	var box := Style.panel(fill, Color("95653d") if featured else Color("af8564")) # 高亮与普通表格边线颜色
-	box.set_border_width_all(1) # 表格细边线宽度
-	box.set_content_margin_all(5) # 单元格文字左右留白
-	box.content_margin_top = 3 # 单元格上方留白
-	box.content_margin_bottom = 3 # 单元格下方留白
-	cell.add_theme_stylebox_override("panel", box)
 	grid.add_child(cell)
 	var label := Label.new()
 	label.text = value

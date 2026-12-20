@@ -32,16 +32,16 @@ func _test_world_rows_views_and_lock() -> void:
 	_expect(main.world_content.size == Vector2(1280, 1080), "上下视角共用 1280×1080 纵向世界，屏幕仍只显示 1280×720")
 	_expect(
 		main.get_node("WorldContent/WoodWorld") != null
-		and main.get_node("WorldContent/BattlefieldBackground") != null
+		and not main.has_node("WorldContent/BattlefieldBackground")
 		and main.get_node("WorldContent/TableclothDecor") != null
 		and main.get_node("WorldContent/BattlefieldWoodPad") != null
-		and main.get_node("WorldContent/BattlefieldBrocade") != null
+		and main.get_node("WorldContent/BattlefieldBrocade0") != null
 		and main.get_node("%BookPanel/BookBaseArt") != null
 		and main.get_node("%BookPanel/RegularPagesArt") != null
 		and main.get_node("%BookPanel/RecentLeftPageArt") != null
 		and main.get_node("%BookPanel/RecentRightPageArt") != null
 		and main.get_node("%RecentBookmarkButton") != null,
-		"高清桌面、战场四层、书皮、普通书页与最近使用书签页均为独立纹理节点"
+		"高清桌面、战场桌布、箱框、锦缎、书皮、普通书页与最近使用书签页均为独立纹理节点"
 	)
 	_expect(main.enemy_avatar != null and main.player_avatar_button != null, "敌我两个人物同时存在")
 	_expect(

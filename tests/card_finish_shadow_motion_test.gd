@@ -17,6 +17,8 @@ func _run() -> void:
 	var source := tuner.preview_card.action_icon
 	var probe := source.duplicate() as TextureRect
 	var material := source.material.duplicate() as ShaderMaterial
+	# 调整器默认卡面可能关闭浮雕，单独启用探针投影，避免测试空画面。
+	material.set_shader_parameter("relief_enabled", true)
 	material.set_shader_parameter("light_strength", 0.0)
 	probe.material = material
 	probe.position = Vector2(24, 24)
@@ -36,8 +38,9 @@ func _run() -> void:
 					maximum_jump = maxf(maximum_jump, absf(current.get_pixel(x, y).a - previous.get_pixel(x, y).a))
 		previous = current
 	print("阴影连续移动GPU验收：%d步，最大单像素透明度跳变=%.6f（上限%.3f）" % [STEPS, maximum_jump, MAX_ALPHA_STEP])
-	var failed := maximum_jump > MAX_ALPHA_STEP
-	if failed: push_error("阴影在细步移动时出现整像素透明度跳变")
+	var failed := maximum_jump <= 0.0 or maximum_jump > MAX_ALPHA_STEP
+	if maximum_jump <= 0.0: push_error("没有采集到随光源移动的阴影")
+	elif failed: push_error("阴影在细步移动时出现整像素透明度跳变")
 	tuner.queue_free()
 	await process_frame
 	quit(1 if failed else 0)

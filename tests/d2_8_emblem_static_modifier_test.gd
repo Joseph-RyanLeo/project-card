@@ -617,8 +617,8 @@ func _test_paste_and_scrape_updates_card_view() -> void:
 		"检视中粘贴长剑后，白字永久基础成长与绿字加成分开显示"
 	)
 	var scraper_control: TextureRect = main.emblem_library._scraper
-	var scraper_data: Dictionary = scraper_control._build_drag_data(scraper_control.blade_point, false)
 	await _click(scraper_control.get_global_rect().get_center())
+	var scraper_data: Dictionary = main._rune_scraper_drag_data.duplicate()
 	var blade_pointer := _pointer_for_blade_center(main._inspection_surface, scraper_data, point)
 	await _click(blade_pointer)
 	_expect(

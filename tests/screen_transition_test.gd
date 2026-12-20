@@ -41,6 +41,9 @@ func _run() -> void:
 	check(shell.slot_progress.run.stage == "hub" and shell.main_screen == null, "空档转场进入局外书架")
 	shell.slot_progress.profile.tutorial.skip_eligible_at_creation = true
 	shell._skip_tutorial()
+	shell._slot_progress_panel.next_run_seed = 1708
+	shell._slot_progress_panel.refresh_tasks()
+	var preview: Texture2D = shell._slot_progress_panel.monitor._screen_material.get_shader_parameter("picture")
 	shell._slot_progress_panel.find_child("NewRunButton", true, false).pressed.emit()
 	await process_frame
 	if not transition.is_covered: await transition.covered
@@ -49,6 +52,7 @@ func _run() -> void:
 	check(animation_frames > 0 and transition.busy, "真实初始化与最短展示期间行走帧持续更新")
 	if transition.busy: await transition.finished
 	var main = shell.main_screen
+	check(preview == Monitor.STAGE_PICTURES[main.maze_controller.run.current_pack()], "大厅 PLAY 预览和实际第一层相同")
 	check(main != null and main.startup_complete and main.frame_budgeted_startup, "分帧初始化完成后才亮起游戏")
 	check(shell.run_slots.selected_slot == 0 and not FileAccess.file_exists(shell.run_slots.get_slot_path(1)), "重复开始请求被屏蔽，不多建另一个档")
 	check(not transition._veil.visible and not transition._loading.visible and not paused, "转场结束释放遮罩与输入，不改变暂停状态")
@@ -95,7 +99,7 @@ func _run() -> void:
 	check(transition.busy and paused, "暂停中返回菜单仍能启动淡出")
 	await transition.finished
 	check(shell.main_screen == null and shell.start_menu.visible and not paused, "黑场中保存释放游戏，菜单淡入后恢复输入")
-	await _verify_run_resume(shell)
+	await _verify_run_resume(shell, preview)
 	var invalid_path: String = shell.run_slots.get_slot_path(1)
 	var invalid_file := FileAccess.open(invalid_path, FileAccess.WRITE)
 	invalid_file.store_string("{\"schema_version\":999}")
@@ -113,7 +117,7 @@ func _run() -> void:
 	quit(1 if failures else 0)
 
 
-func _verify_run_resume(shell: GameDisplay) -> void:
+func _verify_run_resume(shell: GameDisplay, preview: Texture2D) -> void:
 	var transition: ScreenTransition = shell.screen_transition
 	var machine: Control = shell.start_menu._machines[0]
 	var material: ShaderMaterial = shell._crt_material
@@ -143,7 +147,7 @@ func _verify_run_resume(shell: GameDisplay) -> void:
 			var glass := Rect2(machine.position + Monitor.GLASS.position * machine.scale, Monitor.GLASS.size * machine.scale)
 			loading_stayed_visible = loading_stayed_visible and not main.visible and machine.is_visible_in_tree()
 			loading_stayed_visible = loading_stayed_visible and glass.encloses(Rect2(Vector2.ZERO, shell.design_canvas.size))
-			loading_stayed_visible = loading_stayed_visible and machine._screen_material.get_shader_parameter("picture") == Monitor.MINE
+			loading_stayed_visible = loading_stayed_visible and machine._screen_material.get_shader_parameter("picture") == preview
 			if gpu and loading_image == null:
 				loading_image = await _frame_image()
 		elif reveal < 1.0:
@@ -151,13 +155,13 @@ func _verify_run_resume(shell: GameDisplay) -> void:
 			if gpu and signal_image == null and reveal >= 0.44 and reveal <= 0.60:
 				signal_image = await _frame_image()
 		await process_frame
-	check(saw_loading and loading_stayed_visible and no_black_veil, "续局初始化时矿洞显像管覆盖画布，Main 隐藏，整屏黑幕未出现")
+	check(saw_loading and loading_stayed_visible and no_black_veil, "续局初始化时当前关卡显像管覆盖画布，Main 隐藏，整屏黑幕未出现")
 	check(saw_reveal and material.get_shader_parameter("resume_reveal") == 1.0, "正式存档恢复后才播放分段转场并稳定画面")
 	check(material.get_shader_parameter("resume_palette") == 1.0 and not transition.busy, "显像稳定后全量锁色，释放输入")
 	if gpu:
 		var stable := await _frame_image()
-		check(loading_image != null and loading_image.get_pixelv(loading_image.get_size() / 2).get_luminance() > 0.08, "实际加载帧中心仍然绘制矿洞画面")
-		check(signal_image != null and _shows_staggered_frames(signal_image), "活动帧保留错位切片、矿洞预览和先锁色的局内画面")
+		check(loading_image != null and _sampled_colors(loading_image).keys().any(func(hex: String): return Color(hex).g > 0.5 and Color(hex).g > Color(hex).r * 2.0), "实际加载帧仍然绘制森林绿叶")
+		check(signal_image != null and _shows_staggered_frames(signal_image), "活动帧保留错位切片、关卡预览和先锁色的局内画面")
 		var shader_rid := material.shader.get_rid()
 		var seam_width: float = RenderingServer.shader_get_parameter_default(shader_rid, &"reveal_seam_width")
 		var seam_saturation: float = RenderingServer.shader_get_parameter_default(shader_rid, &"reveal_seam_saturation")
@@ -261,7 +265,7 @@ func _verify_hub_arrival(shell: Control, machine: Control) -> void:
 func _test_battle_flow(shell: Control) -> void:
 	var main = shell.main_screen
 	var maze = main.maze_controller
-	maze.new_run(1707)
+	maze.new_run(maze.run.rng.seed)
 	if not maze.choose_talent("sentry_guard"):
 		check(false, "真实战斗初始化天赋")
 		return

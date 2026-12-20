@@ -262,10 +262,10 @@ func begin_collection(cards: Array[OwnedCard]) -> bool:
 	return true
 
 
-func finish_run(cards: Array[OwnedCard], inventory: Array, gold: int, outcome: String, day: int, results: Array, protection: int, event_score: int = 0) -> bool:
+func finish_run(cards: Array[OwnedCard], inventory: Array, gold: int, outcome: String, day: int, results: Array, protection: int, event_score: int = 0, covered_runes: Dictionary = {}) -> bool:
 	if run.stage != "active": return run.get("summary", {}).get("outcome", "") == outcome
 	if outcome not in ["cleared", "failed", "abandoned"]: return false
-	var summary := preload("res://scripts/data/run_score_service.gd").calculate(cards, run.exhausted_spells, inventory, gold, outcome, day, results, protection, event_score)
+	var summary := preload("res://scripts/data/run_score_service.gd").calculate(cards, run.exhausted_spells, inventory, gold, outcome, day, results, protection, event_score, covered_runes)
 	var eligible: bool = summary.eligible
 	var receipt := "run_end:" + String(run.id)
 	if profile.receipts.has(receipt) or int(summary.total) > 9007199254740991 - int(profile.points): return false

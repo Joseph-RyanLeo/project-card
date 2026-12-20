@@ -639,8 +639,22 @@ func _test_secret_missions_and_helmet_save() -> void:
 	card_view.set_owned_card(item)
 	root.add_child(card_view)
 	var indicator_visual := slot.get_equipment_indicator(item).get("_indicator_visual") as TextureRect
-	var tint := preload("res://scripts/ui/equipment_indicator_style.gd").TEMPORARY_EQUIPMENT_TINT
-	check(card_view.card_frame.self_modulate == tint and indicator_visual.self_modulate == tint, "临时装备完整牌面和场上指示物都带蓝色滤镜")
+	check(card_view.card_frame.self_modulate == CardView.TEMPORARY_EQUIPMENT_TINT
+		and indicator_visual.self_modulate == Color.WHITE
+		and indicator_visual.texture == EquipmentIndicatorStyle.get_texture(item.card_data),
+		"临时装备仅在完整牌面上带蓝色滤镜，场上令牌保持本色")
+	var drag := CardView.create_drag_visual(slot.get_card_view(squad.get_effect_source())._build_drag_data(Vector2(40, 60)))
+	root.add_child(drag)
+	var carried := drag.get_source_card_view() as CardView
+	var item_view := carried.get_node_or_null("AttachedEquipmentIndicator") as TextureRect
+	var helmet_view := carried.get_node_or_null("AttachedHelmetIndicator") as TextureRect
+	check(item_view != null and helmet_view != null and item_view.texture == indicator_visual.texture
+		and helmet_view.texture == EquipmentIndicatorStyle.get_texture(helmet.card_data)
+		and item_view.position == slot.get_equipment_indicator(item).position
+		and helmet_view.position == slot.get_equipment_indicator(helmet).position,
+		"拖动佩戴者时，头盔和普通装备按各自落点进入同一快照")
+	drag.queue_free()
+	slot.unlock_drag_subject()
 	card_view.queue_free()
 	item.progress_by_source.erase(OwnedCard.TEMPORARY_EQUIPMENT)
 	slot.set_squad_data(squad)

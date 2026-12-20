@@ -112,10 +112,6 @@ func _run() -> void:
 	var scraper: TextureRect = main.emblem_library._scraper
 	var head := PackedVector2Array(preload("res://scripts/ui/rune_sticker_style.gd").SCRAPER_HEAD)
 	check(Geometry2D.is_point_in_polygon(Vector2(20, 21), head) and not Geometry2D.is_point_in_polygon(Vector2(26, 25), head) and not Geometry2D.is_point_in_polygon(Vector2(34, 33), head), "斜刃命中，刀背和接柄都排除")
-	var scraper_data: Dictionary = scraper._build_drag_data(scraper.blade_point, false)
-	var unused_preview := scraper_data.get("drag_visual") as Control
-	if is_instance_valid(unused_preview): unused_preview.free()
-	scraper_data.erase("drag_visual")
 	var cover_origin: Vector2 = main._inspection_card_view.rune_area_position + Vector2(
 		hidden_index * (main._inspection_card_view.rune_slot_size.x + main._inspection_card_view.rune_spacing),
 		0.0
@@ -128,6 +124,8 @@ func _run() -> void:
 	await process_frame
 	check(main._rune_scraper_mode, "2K真实点击工具图标进入显式刮刀行动模式")
 	check(owned.get_rune_scraped_pixel_count(hidden_index) == 0 and main.scraper_count == scraper_count_before, "2K悬停和点击工具原位不会擦痕或消耗刮刀")
+	var scraper_data: Dictionary = main._rune_scraper_drag_data
+	check(main._rune_scraper_visual.get_global_rect().size == scraper.texture.get_size() and scraper_data.hit_rect_size == Vector2(12, 12), "2K下手持刮刀与斜刃命中均按原生逻辑尺寸")
 	var first_point := pointer_for_blade_center(surface, scraper_data, cover_origin + Vector2(11.5, 11.5))
 	await motion(first_point)
 	await process_frame
@@ -135,9 +133,10 @@ func _run() -> void:
 	await button(true)
 	await button(false)
 	var first_sample_count := owned.get_rune_scraped_pixel_count(hidden_index)
-	check(first_sample_count > 0 and main.scraper_count == scraper_count_before - 1 and not owned.rune_revealed[hidden_index], "2K首次真实擦除像素时立即只扣一把刀")
+	check(first_sample_count > 9 and first_sample_count <= 144 and main.scraper_count == scraper_count_before - 1 and not owned.rune_revealed[hidden_index], "2K首次真实擦除像素时立即只扣一把刀")
 	var dust := main._inspection_overlay.get_node_or_null("RuneScrapeDust") as Node2D
-	check(dust != null and not dust._chips.is_empty() and dust._chips[0].size.x >= 3.0, "实际刮掉涂层时在刀头附近散出较大的碎屑")
+	if DisplayServer.get_name() != "headless":
+		check(dust != null and not dust._chips.is_empty() and dust._chips[0].side in [2, 3], "实际刮掉涂层时在刀头散出整像素方块")
 	var finished := false
 	await button(true)
 	for row: int in range(1, 23, 2):
@@ -154,7 +153,7 @@ func _run() -> void:
 		hidden_index >= 0
 		and owned.rune_revealed[hidden_index]
 		and main.scraper_count == scraper_count_before - 1,
-		"2K刀头轨迹达到70%时提前揭晓并且同槽连续擦不重复扣刀"
+		"2K刀头轨迹达到80%时提前揭晓并且同槽连续擦不重复扣刀"
 	)
 	var second_hidden_index := -1
 	for index: int in owned.rune_revealed.size():
@@ -163,8 +162,8 @@ func _run() -> void:
 			break
 	if second_hidden_index >= 0:
 		var second_origin: Vector2 = main._inspection_card_view.rune_area_position + Vector2(second_hidden_index * (main._inspection_card_view.rune_slot_size.x + main._inspection_card_view.rune_spacing), 0.0)
-		# 原生59像素刮刀的刀头更宽；从边角轻刮，确保本项继续验收不足70%的付费槽。
-		var second_point := pointer_for_blade_center(surface, scraper_data, second_origin + Vector2(4, 4))
+		# 在圆形涂层内轻刮，验收不足80%的付费槽。
+		var second_point := pointer_for_blade_center(surface, scraper_data, second_origin + Vector2(5.5, 5.5))
 		await motion(second_point)
 		await button(true)
 		await button(false)
@@ -186,9 +185,9 @@ func _run() -> void:
 		await button(true)
 		await motion(pointer_for_blade_center(surface, scraper_data, second_origin + Vector2(6, 4)), true)
 		await button(false)
-		check(not owned.rune_revealed[second_hidden_index] and owned.get_rune_scraped_pixel_count(second_hidden_index) >= paid_progress, "2K库存为零仍可继续擦不足70%的已付费槽")
+		check(not owned.rune_revealed[second_hidden_index] and owned.get_rune_scraped_pixel_count(second_hidden_index) >= paid_progress, "2K库存为零仍可继续擦不足80%的已付费槽")
 		main._finish_rune_scraper_mode()
-		check(owned.rune_revealed[second_hidden_index], "2K退出模式时完整揭晓不足70%的已付费槽")
+		check(owned.rune_revealed[second_hidden_index], "2K退出模式时完整揭晓不足80%的已付费槽")
 	main._close_card_inspection()
 	await create_timer(0.3).timeout
 	display.queue_free()

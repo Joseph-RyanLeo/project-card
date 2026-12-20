@@ -24,6 +24,7 @@ var _lineups: Array = []
 var _working: Dictionary = {}
 var _day := 1
 var _tutorial := false
+var _pack := ShortMazeRunState.MINE
 var _loading := false
 var _references: Array[Dictionary] = []
 var _reference_seed := -1
@@ -31,6 +32,7 @@ var _visual_baseline: Dictionary = {}
 var _undo: Array[Dictionary] = []
 var workspace: Table
 
+var region_picker: OptionButton
 var level_picker: OptionButton
 var lineup_picker: OptionButton
 var name_edit: LineEdit
@@ -38,7 +40,7 @@ var hint_edit: LineEdit
 var seed_edit: SpinBox
 var _metrics: RichTextLabel
 var _summary: Button
-var _status: Label
+var _status: RichTextLabel
 var _copy_button: Button
 var _test_button: Button
 var _switch_button: Button
@@ -55,6 +57,7 @@ var _measure_dirty := true
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	registry = Builder.load_card_definitions()
+	Builder.Markers.register_minions(registry, true)
 	content = Catalog.load_base_content()
 	var published := Catalog.read_document(Catalog.FORMAL_PATH)
 	if published.get("version") == 1 and published.get("levels") is Dictionary: _published = published.levels
@@ -68,7 +71,7 @@ func _ready() -> void:
 	_build_interface()
 	workspace.trial_finished.connect(_show_trial_result)
 	workspace.view_changed.connect(_refresh_view_controls)
-	_select_level(0)
+	_select_region(0)
 	_refresh_view_controls()
 	var refresh := Timer.new()
 	refresh.wait_time = UPDATE_SECONDS
@@ -109,16 +112,32 @@ func _build_interface() -> void:
 	workspace.table.get_node("%BookPanel").add_child(_management)
 	var page := VBoxContainer.new()
 	_management.add_child(page)
-	_label(page, "阵容管理")
+	var header := HBoxContainer.new()
+	page.add_child(header)
+	_label(header, "阵容管理").size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_label(header, "试打种子")
+	seed_edit = SpinBox.new()
+	seed_edit.max_value = MAX_SEED
+	seed_edit.value = 12345
+	seed_edit.value_changed.connect(func(value: float):
+		workspace.seed_value = roundi(value)
+		_capture_changes()
+		if not _working.is_empty() and not _working.has("visual"): _load_table()
+		else: _schedule_measure())
+	header.add_child(seed_edit)
 	var level_row := HBoxContainer.new()
 	page.add_child(level_row)
+	region_picker = OptionButton.new()
+	level_row.add_child(region_picker)
+	_add_region(1, ShortMazeRunState.MINE)
+	_add_region(1, ShortMazeRunState.FOREST)
+	_add_region(2, ShortMazeRunState.TOMB)
+	_add_region(3)
+	_add_region(4, "", 4)
+	_add_region(1, ShortMazeRunState.MINE, 4, true)
+	region_picker.item_selected.connect(_select_region)
 	level_picker = OptionButton.new()
 	level_row.add_child(level_picker)
-	for tutorial: bool in [false, true]:
-		var days := 4 if tutorial else ShortMazeRunState.DAYS * 3 + 4
-		for day: int in range(1, days + 1):
-			level_picker.add_item(Catalog.level_name(day, tutorial))
-			level_picker.set_item_metadata(level_picker.item_count - 1, {"day": day, "tutorial": tutorial})
 	level_picker.item_selected.connect(_select_level)
 	lineup_picker = OptionButton.new()
 	lineup_picker.fit_to_longest_item = false
@@ -129,18 +148,6 @@ func _build_interface() -> void:
 	name_edit.text_changed.connect(func(value: String): _change_text("name", value))
 	hint_edit = _line_edit(page, "路线提示", 0)
 	hint_edit.text_changed.connect(func(value: String): _change_text("hint", value))
-	var seed_row := HBoxContainer.new()
-	page.add_child(seed_row)
-	_label(seed_row, "试打种子")
-	seed_edit = SpinBox.new()
-	seed_edit.max_value = MAX_SEED
-	seed_edit.value = 12345
-	seed_edit.value_changed.connect(func(value: float):
-		workspace.seed_value = roundi(value)
-		_capture_changes()
-		if not _working.is_empty() and not _working.has("visual"): _load_table()
-		else: _schedule_measure())
-	seed_row.add_child(seed_edit)
 	var edit_row := HBoxContainer.new()
 	page.add_child(edit_row)
 	_copy_button = _button(edit_row, "复制阵容", _duplicate_lineup)
@@ -151,12 +158,16 @@ func _build_interface() -> void:
 	page.add_child(actions)
 	_button(actions, "保存", _save_draft)
 	_test_button = _button(actions, "试打", _request_trial)
+	_button(actions, "导入", _choose_import).name = "ImportLineups"
 	_button(actions, "导出发布配置", _export_level)
 	_button(actions, "回自定义敌方", func():
 		hide()
 		custom_enemy_requested.emit())
-	_status = _label(page, "")
-	_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_status = RichTextLabel.new()
+	_status.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.selection_enabled = true
+	page.add_child(_status)
 
 	_summary = _button(self, "", _toggle_details)
 	_summary.name = "LineupLiveMetrics"
@@ -202,12 +213,34 @@ func close_active_layer() -> bool:
 	return true
 
 
+func _add_region(floor_number: int, pack: String = "", count: int = ShortMazeRunState.DAYS, tutorial: bool = false) -> void:
+	var title := "新手教程" if tutorial else "%d层" % floor_number
+	if not tutorial and not pack.is_empty():
+		title += " · " + CardPackRegistry.get_display_name(pack)
+	region_picker.add_item(title)
+	region_picker.set_item_metadata(region_picker.item_count - 1, {
+		"floor": floor_number, "count": count, "tutorial": tutorial, "pack": pack,
+	})
+
+
+func _select_region(index: int, level_index: int = 0) -> void:
+	region_picker.select(index)
+	var region: Dictionary = region_picker.get_item_metadata(index)
+	level_picker.clear()
+	for offset: int in region.count:
+		var day := (int(region.floor) - 1) * ShortMazeRunState.DAYS + offset + 1
+		level_picker.add_item("%d-%d" % [region.floor, offset + 1], day)
+	_select_level(level_index)
+
+
 func _select_level(index: int) -> void:
 	_capture_changes()
-	var level: Dictionary = level_picker.get_item_metadata(index)
-	_day = int(level.day)
-	_tutorial = level.tutorial
-	var key := Catalog.level_key(_day, _tutorial)
+	level_picker.select(index)
+	var region: Dictionary = region_picker.get_selected_metadata()
+	_day = level_picker.get_selected_id()
+	_tutorial = region.tutorial
+	_pack = region.pack
+	var key := Catalog.level_key(_day, _tutorial, _pack)
 	if not _sessions.has(key):
 		var source: Variant = _drafts.get(key, _reference_lineups())
 		_sessions[key] = source.duplicate(true) if source is Array else _reference_lineups()
@@ -225,7 +258,7 @@ func _load_table() -> void:
 	var legacy := not _working.has("visual")
 	if not _working.is_empty():
 		var seed_value := roundi(seed_edit.value)
-		var path := Catalog.path_for(_working, _day, _tutorial)
+		var path := Catalog.path_for(_working, _day, _tutorial, _pack)
 		path["battle_seed"] = seed_value
 		var builder := Builder.new()
 		var snapshot: Dictionary = builder.build(path, registry, Catalog.rune_reveals(content, _day, _tutorial), Catalog.emblem_count(content, _day, _tutorial)) if legacy else _working.visual.encounter
@@ -273,11 +306,11 @@ func _schedule_measure() -> void:
 
 
 func _reference_lineups() -> Array:
-	var formal: Variant = _published.get(Catalog.level_key(_day, _tutorial), [])
+	var formal: Variant = _published.get(Catalog.level_key(_day, _tutorial, _pack), [])
 	if formal is Array and not formal.is_empty():
 		return formal.duplicate(true)
 	var results: Array = []
-	for path: Dictionary in Catalog.base_paths(content, _day, _tutorial):
+	for path: Dictionary in Catalog.base_paths(content, _day, _tutorial, _pack):
 		results.append(Catalog.lineup_from_path(path, "原阵容 %d" % (results.size() + 1)))
 	return results
 
@@ -339,7 +372,7 @@ func _change_text(key: String, value: String) -> void:
 
 
 func _prepare(lineup: Dictionary, value: int = -1) -> Dictionary:
-	return Metrics.prepare(lineup, registry, content, _day, _tutorial, roundi(seed_edit.value) if value < 0 else value)
+	return Metrics.prepare(lineup, registry, content, _day, _tutorial, roundi(seed_edit.value) if value < 0 else value, _pack)
 
 
 func _update_measure() -> void:
@@ -392,6 +425,9 @@ func _update_measure() -> void:
 				squad.get_effect_source().display_name, per_squad.dps, per_squad.durability,
 				per_squad.visible_emblems, per_squad.visible_wounds, squad.get_rune_pattern_result().get_pattern_name()])
 	_metrics.text = "\n".join(lines)
+	if prepared.get("missing_candidate", false):
+		_summary.text = "无法试打或发布\n" + String(prepared.error).replace("，", "\n")
+		return
 	var range_dps := _format_range(_reference_values("dps"), true)
 	var range_life := _format_range(_reference_values("durability"), false)
 	_summary.text = "阵容指标　当前 / 参考\nDPS  %s / %s\n耐久  %s / %s\n纹章 %d 伤势 %d\n牌型 %d 法术 %d" % [
@@ -428,50 +464,130 @@ func _number(value: float, decimal: bool) -> String:
 	return "%.2f" % value if decimal else str(roundi(value))
 
 
-func _pool_error(minimum: int) -> String:
-	if _lineups.size() < minimum: return "本关至少需要 %d 套阵容" % minimum
+func _pool_error(pool: Array, day: int, tutorial: bool, pack: String, publishing: bool) -> String:
+	var minimum := Catalog.ENCOUNTER_CHOICES if publishing else 1
+	if pool.size() > Catalog.MAX_LINEUPS: return "本关最多保存 %d 套阵容" % Catalog.MAX_LINEUPS
+	if pool.size() < minimum: return "本关至少需要 %d 套阵容" % minimum
 	var names := {}
 	var ids := {}
-	for lineup: Dictionary in _lineups:
-		var label := String(lineup.get("name", "")).strip_edges()
-		if names.has(label) or ids.has(lineup.get("id")): return "同关卡的阵容名称和编号须各自唯一"
+	for lineup: Variant in pool:
+		if not lineup is Dictionary: return "阵容格式无效"
+		var selection := Metrics.prepare(lineup, registry, content, day, tutorial, roundi(seed_edit.value), pack)
+		if selection.has("error") and (publishing or not selection.get("missing_candidate", false)):
+			return "%s · %s" % [lineup.get("name", "未命名"), selection.error]
+		var label := String(lineup.name).strip_edges()
+		if names.has(label) or ids.has(lineup.id): return "同关卡的阵容名称和编号须各自唯一"
 		names[label] = true
-		ids[lineup.get("id")] = true
-		var selection := _prepare(lineup)
-		if selection.has("error"): return "%s · %s" % [label, selection.error]
+		ids[lineup.id] = true
 	return ""
+
+
+func _choose_import() -> void:
+	var picker := FileDialog.new()
+	picker.name = "LineupImportPicker"
+	picker.title = "导入关卡配置"
+	picker.access = FileDialog.ACCESS_FILESYSTEM
+	picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	picker.filters = PackedStringArray(["*.json ; 关卡配置"])
+	picker.file_selected.connect(_preview_import, CONNECT_DEFERRED)
+	picker.visibility_changed.connect(func():
+		if not picker.visible: picker.queue_free())
+	add_child(picker)
+	var downloads := OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
+	if DirAccess.dir_exists_absolute(downloads): picker.current_dir = downloads
+	picker.popup_centered_clamped(Vector2i(820, 520))
+
+
+func _preview_import(path: String) -> void:
+	var document := Catalog.read_document(path)
+	if document.get("version") != 1 or not document.get("levels") is Dictionary or document.levels.is_empty():
+		_status.text = "导入失败，请选择导出的关卡配置 JSON（版本 1）"
+		return
+	var levels: Dictionary = document.levels
+	var summary: PackedStringArray = []
+	var total := 0
+	var first := Vector2i(-1, -1)
+	# 使用选择器的关卡范围验证整份文件，确认前不切换当前编辑会话。
+	for index: int in region_picker.item_count:
+		var region: Dictionary = region_picker.get_item_metadata(index)
+		for offset: int in region.count:
+			var day := (int(region.floor) - 1) * ShortMazeRunState.DAYS + offset + 1
+			var key := Catalog.level_key(day, region.tutorial, region.pack)
+			if not levels.has(key): continue
+			var title := Catalog.level_name(day, region.tutorial, region.pack)
+			var pool: Variant = levels[key]
+			var error := _pool_error(pool, day, region.tutorial, region.pack, true) if pool is Array else "阵容列表格式无效"
+			if not error.is_empty():
+				_status.text = "导入失败 · %s · %s" % [title, error]
+				return
+			if summary.is_empty(): first = Vector2i(index, offset)
+			total += pool.size()
+			summary.append("%s（%d 套）" % [title, pool.size()])
+	if summary.size() != levels.size():
+		_status.text = "导入失败，文件含无法识别的关卡"
+		return
+	_status.text = ""
+	var dialog := ConfirmationDialog.new()
+	dialog.name = "ConfirmLineupImport"
+	dialog.title = "导入 %d 关，共 %d 套阵容" % [levels.size(), total]
+	dialog.ok_button_text = "导入草稿"
+	dialog.cancel_button_text = "取消"
+	var body := VBoxContainer.new()
+	dialog.add_child(body)
+	_label(body, "以下关卡的草稿和未保存编辑将被替换。其他关卡和正式配置不变。")
+	var list := ItemList.new()
+	list.custom_minimum_size = Vector2(500, mini(260, 32 * summary.size() + 12))
+	for line: String in summary: list.add_item(line)
+	body.add_child(list)
+	dialog.confirmed.connect(_import_levels.bind(levels, first, total))
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_centered()
+
+
+func _import_levels(levels: Dictionary, first: Vector2i, total: int) -> void:
+	var next := _drafts.duplicate(true)
+	next.merge(levels, true)
+	var error := Catalog.write_document(draft_path, next)
+	if error != OK:
+		_status.text = "导入失败，无法写入草稿（%d）" % error
+		return
+	_drafts = next
+	for key: String in levels: _sessions.erase(key)
+	_select_region(first.x, first.y)
+	_status.text = "已导入草稿 · %d 关，共 %d 套阵容" % [levels.size(), total]
 
 
 func _save_draft() -> bool:
 	_capture_changes()
-	var error := _pool_error(1)
+	var error := _pool_error(_lineups, _day, _tutorial, _pack, false)
 	if not error.is_empty():
 		_status.text = error
 		return false
 	var next := _drafts.duplicate(true)
-	next[Catalog.level_key(_day, _tutorial)] = _lineups.duplicate(true)
+	next[Catalog.level_key(_day, _tutorial, _pack)] = _lineups.duplicate(true)
 	var write_error := Catalog.write_document(draft_path, next)
 	if write_error != OK:
 		_status.text = "草稿保存失败（%d）" % write_error
 		return false
 	_drafts = next
-	_status.text = "%s · 已保存 %d 套阵容" % [Catalog.level_name(_day, _tutorial), _lineups.size()]
+	_status.text = "%s · 已保存 %d 套阵容" % [Catalog.level_name(_day, _tutorial, _pack), _lineups.size()]
 	return true
 
 
 func _export_level() -> void:
 	_capture_changes()
-	var error := _pool_error(Catalog.ENCOUNTER_CHOICES)
+	var error := _pool_error(_lineups, _day, _tutorial, _pack, true)
 	if not error.is_empty():
 		_status.text = error
 		return
 	var levels := _published.duplicate(true)
 	var previous := Catalog.read_document(export_path)
 	if previous.get("version") == 1 and previous.get("levels") is Dictionary: levels.merge(previous.levels, true)
-	levels[Catalog.level_key(_day, _tutorial)] = _lineups.duplicate(true)
+	levels[Catalog.level_key(_day, _tutorial, _pack)] = _lineups.duplicate(true)
 	var write_error := Catalog.write_document(export_path, levels)
-	_status.text = "已导出 · " + ProjectSettings.globalize_path(export_path) if write_error == OK else "导出失败（%d）" % write_error
-	_status.tooltip_text = _status.text
+	_status.text = "已导出\n" + ProjectSettings.globalize_path(export_path) if write_error == OK else "导出失败（%d）" % write_error
 
 
 func _request_trial() -> void:

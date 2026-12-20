@@ -3,7 +3,24 @@ extends "res://tests/d3_4_ui_test.gd"
 const SLOT_DEBUG_DIR := "/private/tmp/project-card-slot-task-debug"
 
 
+func _check_task_copies() -> void:
+	var p := ProfileProgress.new()
+	var initial := TaskCatalog.all()
+	var copy := TaskCatalog.all()
+	copy.tutorial.source["名称"] = "修改外部副本"
+	var single := TaskCatalog.get_task("tutorial")
+	single.rewards.routes.clear()
+	var rewards := TaskCatalog.rewards_for("tutorial")
+	rewards.items.clear()
+	for task: Dictionary in TaskCatalog.visible_tasks(p):
+		task.source.clear()
+	check(initial == TaskCatalog.all() and TaskCatalog.get_task("tutorial") == initial.tutorial, "修改全表、单项、奖励与可见列表的嵌套字段均不污染任务目录")
+	check(not TaskCatalog.available(p, "unknown") and TaskCatalog.get_task("unknown").is_empty(), "缺失任务不产生资格或伪造条目")
+	check(not TaskCatalog.available(p, "supply_first") and p.complete_tutorial() and TaskCatalog.available(p, "supply_first"), "资格依据当前进度变化，不缓存玩家状态")
+
+
 func _run() -> void:
+	_check_task_copies()
 	create_timer(60).timeout.connect(func(): push_error("局外任务调试测试超时"); quit(1))
 	DirAccess.make_dir_recursive_absolute(SLOT_DEBUG_DIR)
 	root.gui_embed_subwindows = true
