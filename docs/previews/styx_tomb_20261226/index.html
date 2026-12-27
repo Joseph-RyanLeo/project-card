@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>冥河墓穴 · 实机验收</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1411;color:#d8e3dc;font:15px/1.6 system-ui,sans-serif}main{max-width:1320px;margin:auto;padding:24px}h1{font-size:24px;margin:0 0 4px}p{color:#9bb3a4;margin:6px 0 18px}nav{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0}select,button,a{background:#192c24;color:#e0e9e1;border:1px solid #3b5847;border-radius:6px;padding:8px 14px;text-decoration:none;font:inherit}button:focus,select:focus{outline:2px solid #8ac786}figure{margin:0;border:1px solid #354b3e;background:#060b09}img{display:block;width:100%;height:auto;image-rendering:pixelated}figcaption{padding:10px 14px;color:#a9bbaa}video{display:block;max-width:100%;max-height:78vh;margin:12px auto 30px;background:#060b09}h2{font-size:18px;margin-top:28px}.note{font-size:13px}
+</style>
+<main><h1>冥河墓穴 · 真实桌面机位</h1><p>1280×1240 整桌与 1280×720 正式显示壳原画幅。四时段与天气分别验收；未添加后期滤镜。</p>
+<nav><select id="view" aria-label="视角"><option value="table">整桌</option><option value="battle">战斗</option><option value="collection">收藏</option></select><select id="period" aria-label="时段"><option value="0">上午 · 浓雾</option><option value="1" selected>中午 · 慢流</option><option value="2">下午 · 漂骨</option><option value="3">晚上 · 河中黑影</option></select><select id="weather" aria-label="天气"><option value="clear">晴朗</option><option value="ice_wind">冰风与少量雪花</option><option value="ghosts">飘荡幽灵</option></select><a href="README.md">实现与验证记录</a></nav>
+<figure><img id="shot" src="table-1-clear.png" alt="冥河墓穴中午整桌实机截图"><figcaption id="caption">中午 · 整桌 · 晴朗</figcaption></figure>
+<p class="note">独立天气静态图统一在中午采集，便于区分天气幽灵与夜间固定黑影。夜间两者并存见原速视频。</p>
+<h2>整桌原速预览</h2><video controls muted playsinline preload="metadata" poster="table-3-clear.png" src="styx-tomb-table.mp4"></video>
+<h2>正式战斗／收藏原速预览</h2><video controls muted playsinline preload="metadata" poster="battle-3-clear.png" src="styx-tomb-gameplay.mp4"></video>
+<p class="note">每秒20帧，15秒原速：上午0–3秒，中午3–6秒，下午6–9秒，夜晚9–15秒；11–13秒冰风，13–15秒幽灵。正式显示壳视频在11秒切至收藏。</p></main>
+<script>
+const view=document.querySelector('#view'),period=document.querySelector('#period'),weather=document.querySelector('#weather'),shot=document.querySelector('#shot'),caption=document.querySelector('#caption');
+function refresh(){const special=weather.value!=='clear';shot.src=`${view.value}-${special?weather.value:period.value+'-clear'}.png`;caption.textContent=`${view.options[view.selectedIndex].text} · ${special?'中午':period.options[period.selectedIndex].text} · ${weather.options[weather.selectedIndex].text}`;shot.alt=caption.textContent+'实机截图';period.disabled=special;}
+[view,period,weather].forEach(control=>control.addEventListener('change',refresh));
+</script></html>

@@ -1,0 +1,85 @@
+{
+  "module": "02 局内功能区",
+  "interactive": {
+    "checks": 173,
+    "failures": 0,
+    "log": "/private/tmp/project-card-cli-kcs7ti02.log"
+  },
+  "visual_clip": {
+    "checks": 153,
+    "failures": 0,
+    "log": "/private/tmp/project-card-cli-wugqvdfg.log",
+    "fps": 30,
+    "frames": 534,
+    "seconds": 17.8
+  },
+  "regressions": [
+    {
+      "test": "celestial",
+      "exit_code": 0,
+      "log": "docs/previews/christmas_02_function_areas/regression-celestial.log"
+    },
+    {
+      "test": "spells",
+      "exit_code": 0,
+      "log": "docs/previews/christmas_02_function_areas/regression-spells.log"
+    },
+    {
+      "test": "hero",
+      "exit_code": 0,
+      "log": "docs/previews/christmas_02_function_areas/regression-hero.log"
+    },
+    {
+      "test": "sentry",
+      "exit_code": 0,
+      "log": "docs/previews/christmas_02_function_areas/regression-sentry.log"
+    },
+    {
+      "test": "sentry_drawer",
+      "exit_code": 0,
+      "log": "docs/previews/christmas_02_function_areas/regression-sentry_drawer.log"
+    },
+    {
+      "test": "resources",
+      "exit_code": 0,
+      "log": "docs/previews/christmas_02_function_areas/regression-resources.log"
+    },
+    {
+      "test": "resources_2k",
+      "exit_code": 0,
+      "log": "docs/previews/christmas_02_function_areas/regression-resources_2k.log"
+    }
+  ],
+  "return_occupied": {
+    "passed": true,
+    "log": "return-occupied.log"
+  },
+  "lint": "passed",
+  "preview": "index.html",
+  "frame_times": {
+    "bone_tribe": {
+      "max_ms": 25.716,
+      "median_ms": 6.131,
+      "p95_ms": 25.317,
+      "samples": 60
+    },
+    "spirit_stained_forest": {
+      "max_ms": 13.174,
+      "median_ms": 7.653,
+      "p95_ms": 12.956,
+      "samples": 60
+    },
+    "styx_tomb": {
+      "max_ms": 32.865,
+      "median_ms": 10.592,
+      "p95_ms": 28.421,
+      "samples": 60
+    },
+    "twisted_vein": {
+      "max_ms": 18.693,
+      "median_ms": 10.577,
+      "p95_ms": 18.383,
+      "samples": 60
+    }
+  }
+}

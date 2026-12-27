@@ -137,7 +137,7 @@ func _activate(device: int) -> void:
 	_device = device
 	_previous_mouse_mode = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
-	_pointer = CrtProjection.viewport_mouse(_game_viewport).clamp(Vector2.ZERO, Vector2(_game_viewport.size) - Vector2.ONE)
+	_pointer = CrtProjection.viewport_mouse(_game_viewport).clamp(Vector2.ZERO, _game_viewport.get_visible_rect().end - Vector2.ONE)
 	_game_viewport.gui_release_focus()
 	_window.gui_release_focus()
 	_next_focus_retry = 0
@@ -226,7 +226,7 @@ func _update_gameplay_motion(screen: Control, stick: Vector2, right: Vector2, de
 	if not _has_free_movement(screen): return false
 	var direction := _filtered_stick(stick)
 	if direction == Vector2.ZERO: return true
-	_pointer = (_pointer + direction * CARRY_SPEED * delta).clamp(Vector2.ZERO, Vector2(_game_viewport.size) - Vector2.ONE)
+	_pointer = (_pointer + direction * CARRY_SPEED * delta).clamp(Vector2.ZERO, _game_viewport.get_visible_rect().end - Vector2.ONE)
 	if screen._rune_scraper_mode: screen.move_gamepad_scraper(_pointer)
 	elif _is_indicator_carrying(screen): screen.celestial_indicators.move_click_carry(_pointer)
 	else:
@@ -549,7 +549,7 @@ func _usable(item: Variant) -> bool:
 	while ancestor is Control:
 		if ancestor is ScrollContainer and not _focus_rect(ancestor).has_point(point): return false
 		ancestor = ancestor.get_parent()
-	return Rect2(Vector2.ZERO, Vector2(_game_viewport.size)).has_point(point)
+	return _game_viewport.get_visible_rect().has_point(point)
 
 
 func _focus_rect(item: Control) -> Rect2:

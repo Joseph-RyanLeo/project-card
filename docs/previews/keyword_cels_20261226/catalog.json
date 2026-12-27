@@ -1,0 +1,92 @@
+[
+  {
+    "key": "rush",
+    "title": "突击",
+    "name": "裂帛战号",
+    "loop": false
+  },
+  {
+    "key": "incantation",
+    "title": "启咒",
+    "name": "翻墨启章",
+    "loop": false
+  },
+  {
+    "key": "last_wish",
+    "title": "遗愿",
+    "name": "渡骨余愿",
+    "loop": false
+  },
+  {
+    "key": "neighbor",
+    "title": "乡邻",
+    "name": "并焰同息",
+    "loop": true
+  },
+  {
+    "key": "echo",
+    "title": "回响",
+    "name": "复奏离弦",
+    "loop": false
+  },
+  {
+    "key": "balance",
+    "title": "均衡",
+    "name": "昼锋夜钩",
+    "loop": false
+  },
+  {
+    "key": "glory",
+    "title": "荣耀",
+    "name": "绯刃授冕",
+    "loop": false
+  },
+  {
+    "key": "banish",
+    "title": "放逐",
+    "name": "断界流隙",
+    "loop": true
+  },
+  {
+    "key": "cover",
+    "title": "遮蔽",
+    "name": "合墨封缝",
+    "loop": true
+  },
+  {
+    "key": "sleep",
+    "title": "休眠",
+    "name": "卷梦轻鼾",
+    "loop": true
+  },
+  {
+    "key": "fatigue",
+    "title": "疲劳",
+    "name": "坠露枯息",
+    "loop": true
+  },
+  {
+    "key": "quest",
+    "title": "任务",
+    "name": "契成落玺",
+    "loop": false
+  },
+  {
+    "key": "trade",
+    "title": "交易",
+    "name": "折金递契",
+    "loop": false
+  },
+  {
+    "key": "dazzling",
+    "title": "耀眼",
+    "name": "破云曦棱",
+    "loop": true
+  },
+  {
+    "key": "shadow",
+    "title": "影蔽",
+    "name": "回卷晦幕",
+    "loop": true
+  }
+]

@@ -54,34 +54,43 @@ func tap_key(keycode: Key) -> void:
 
 func _run() -> void:
 	if DisplayServer.get_name() == "headless":
-		print("SKIP: 原生资源拖放需要实际窗口的鼠标命中，请以720p或2K窗口运行。")
+		print("SKIP: 原生资源拖放需要实际窗口的鼠标命中，请以 720p、1080p 或 2K 窗口运行。")
 		quit()
 		return
 	create_timer(20).timeout.connect(func():
 		push_error("资源板原生鼠标输入测试超时")
 		quit(1))
 	var args := OS.get_cmdline_user_args()
-	var is_2k := args.has("2k")
-	root.size = Vector2i(2560, 1440) if is_2k else Vector2i(1280, 720)
+	var mode := GameDisplayScript.DisplayMode.WINDOW_720P
+	var label := "720p"
+	if args.has("2k"):
+		mode = GameDisplayScript.DisplayMode.WINDOW_2K
+		label = "2k"
+	elif args.has("1080"):
+		mode = GameDisplayScript.DisplayMode.WINDOW_1080P
+		label = "1080p"
+	var expected_window: Vector2i = GameDisplayScript.WINDOW_SIZE_BY_MODE[mode]
+	root.size = expected_window
 	var shell := DISPLAY_SCENE.instantiate()
-	var fixture_directory := "/private/tmp/project-card-resource-input-%d" % OS.get_process_id()
+	var fixture_directory := OS.get_temp_dir().path_join("project-card-resource-input-%d" % OS.get_process_id())
 	DirAccess.make_dir_recursive_absolute(fixture_directory)
 	shell.run_slots.directory = fixture_directory
 	var main: Control = shell.get_node("RenderContainer/InternalViewport/DesignCanvas/Main")
 	main.run_save_path = fixture_directory.path_join("run.json")
 	main.initialize_maze_run_on_ready = false
 	root.add_child(shell)
-	shell.apply_display_mode(GameDisplayScript.DisplayMode.WINDOW_2K if is_2k else GameDisplayScript.DisplayMode.WINDOW_720P)
+	main.battle_audio_service.get_node("BackgroundMusicPlayer").stop() # 纯输入测试无需持续播放，避免退出时音频流仍被占用
+	shell.apply_display_mode(mode)
 	for _frame: int in 90:
 		await process_frame
-		var expected_window := Vector2i(2560, 1440) if is_2k else Vector2i(1280, 720)
 		if shell.get_window().size == expected_window: break
 	viewport = shell.internal_viewport
+	check(viewport.size == root.size and viewport.get_visible_rect().size == Vector2(1280, 720), "按原生大小绘制，命中保留逻辑尺寸")
 	viewport.notify_mouse_entered()
 	transform = shell.render_container.get_global_transform_with_canvas()
 	check(
-		transform.get_scale().is_equal_approx(Vector2(2, 2) if is_2k else Vector2.ONE),
-		"%s运行真实显示壳且内部720p画布缩放倍率正确" % ("2K" if is_2k else "720p")
+		transform.get_scale().is_equal_approx(Vector2(expected_window) / Vector2(GameDisplayScript.DESIGN_SIZE)),
+		"%s运行真实显示壳且逻辑画布缩放倍率正确" % label
 	)
 	var maze: ShortMazeController = main.maze_controller
 	maze.new_run(47007)
@@ -96,8 +105,11 @@ func _run() -> void:
 		quit(1)
 		return
 	await tap_key(KEY_TAB)
-	await create_timer(main.VIEW_TWEEN_DURATION + main.VIEW_SETTLE_DURATION).timeout
+	if main._view_tween != null and main._view_tween.is_running():
+		await main._view_tween.finished
+	await process_frame
 	check(main.current_world_view == main.WorldView.COLLECTION, "按Tab从战场切换到普通收藏视角")
+	check(is_equal_approx(main._collection_book.openness, 1.0) and not main._collection_book.animating, "收藏书完全摊开并交回真实卡面输入后再拖起")
 	var fixture_rng := RandomNumberGenerator.new()
 	fixture_rng.seed = 60730
 	var resource_data := load("res://resources/cards/rainbow_gold_ore.tres") as CardData
@@ -177,6 +189,7 @@ func _run() -> void:
 	var source_point := source_rect.position + Vector2(source_rect.size.x - 8.0, 8.0)
 	check(viewport.get_visible_rect().has_point(source_point), "拖拽起点在收藏视口内")
 	await mouse_move(source_point)
+	check(viewport.gui_get_hovered_control() == source_view, "收藏卡右上角原生悬停命中真实卡面")
 	await mouse_button(true)
 	await mouse_move(source_point + Vector2(24, 4), true)
 	check(viewport.gui_is_dragging(), "收藏卡片按住并移动触发原生拖拽")
@@ -207,7 +220,7 @@ func _run() -> void:
 		)
 		if args.has("capture"):
 			await RenderingServer.frame_post_draw
-			root.get_texture().get_image().save_png("/private/tmp/project-card-resource-drag-%s.png" % ("2k" if is_2k else "720p"))
+			root.get_texture().get_image().save_png("/private/tmp/project-card-resource-drag-%s.png" % label)
 		await mouse_button(false)
 	check(
 		viewport.gui_is_drag_successful() and actual_drop_resolutions.size() == 1
@@ -350,12 +363,12 @@ func _run() -> void:
 	var enemy_placement_anchor := _find_anchor(enemy_resource.resource_shape, _occupied_cells(main.resource_board_state, "enemy"), Vector2i(-99, -99), _disabled_cells(main.resource_board_state.disabled_by_side.enemy))
 	check(main.resource_board_state.deploy_level_resource("enemy", enemy_resource, enemy_placement_anchor), "添加一个敌方关卡资源用于悬停输入验收")
 	main._refresh_resource_preparation_trays()
-	check(not enemy_tray.visible and not main.enemy_spell_preparation_tray.visible, "准备时两只敌方抽屉收进箱体")
+	check(enemy_tray.visible and not main.enemy_spell_preparation_tray.visible, "准备时可见敌方资源，法术仍收在箱内")
 	var fighter: OwnedCard = main.owned_card_collection.create_card(load("res://resources/cards/militia.tres") as CardData)
 	main.front_row.add_squad(SquadData.from_owned_card(fighter), 0)
 	check(main.start_battle(20260930, false), "真实显示壳启动包含双方资源的战斗")
 	main.set_world_view(main.WorldView.BATTLEFIELDS, false)
-	await create_timer(main.ENEMY_TRAY_SLIDE_SECONDS + 0.08).timeout
+	await create_timer(main.SIDE_TRAY_SLIDE_SECONDS + 0.08).timeout
 	check(enemy_tray.visible and enemy_tray.position == main.ENEMY_RESOURCE_TRAY_POSITION
 		and main.enemy_spell_preparation_tray.visible and main.enemy_spell_preparation_tray.position == main.ENEMY_SPELL_TRAY_POSITION,
 		"开战后敌方抽屉从中轴两侧的原槽位展开")
@@ -369,7 +382,7 @@ func _run() -> void:
 		var card_rect: Rect2 = enemy_hover.get_global_rect() if is_instance_valid(enemy_hover) else Rect2()
 
 		check(is_instance_valid(enemy_hover) and enemy_hover.card_data == enemy_card.card_data and enemy_hover.mouse_filter == Control.MOUSE_FILTER_IGNORE, "敌方资源%s悬停显示对应完整卡面" % enemy_card.card_data.display_name)
-		check(card_rect.position.x >= 0.0 and card_rect.end.x <= 1280.0 and card_rect.position.y >= 0.0 and card_rect.end.y <= 720.0, "敌方资源卡面在%s画布内完整可见" % ("2K" if is_2k else "720p"))
+		check(card_rect.position.x >= 0.0 and card_rect.end.x <= 1280.0 and card_rect.position.y >= 0.0 and card_rect.end.y <= 720.0, "敌方资源卡面在%s画布内完整可见" % label)
 		hover_rect = card_rect
 	await create_timer(0.2).timeout
 	check(is_instance_valid(enemy_tray._hover_card) and enemy_tray._hover_card.is_visible_in_tree(), "敌方资源完整详情卡绘制在现有全局悬停层")
@@ -379,9 +392,9 @@ func _run() -> void:
 	await mouse_move(enemy_point)
 	check(is_instance_valid(enemy_tray._hover_card) and enemy_tray._hover_card.card_data == enemy_resource.card_data, "重新悬停另一张敌方资源时切换到对应卡面")
 	var overlap_with_controls := false
-	for control: Control in [main.start_battle_button, main.phase_label, main.battle_seed_panel]:
-		if is_instance_valid(control) and control.visible and hover_rect.intersects(control.get_global_rect()): overlap_with_controls = true
-	check(not overlap_with_controls, "悬停卡面不覆盖开战、阶段或种子控制条")
+	for control: Control in [main.start_battle_button, main.phase_label]:
+		if is_instance_valid(control) and control.is_visible_in_tree() and hover_rect.intersects(control.get_global_rect()): overlap_with_controls = true
+	check(not overlap_with_controls and not main.battle_seed_panel.is_visible_in_tree(), "悬停卡面不覆盖开战和阶段控件，桌面不显示 Esc 内的种子")
 	var bookmark_rect: Rect2 = main.menu_bookmark_button.get_global_rect()
 	var mode_rect: Rect2 = shell.display_mode_option.get_parent().get_global_rect()
 	var physical_hover := Rect2(transform * hover_rect.position, hover_rect.size * transform.get_scale())
@@ -392,10 +405,10 @@ func _run() -> void:
 	)
 	if args.has("capture"):
 		await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_png("/private/tmp/project-card-resource-hover-%s.png" % ("2k" if is_2k else "720p"))
+		root.get_texture().get_image().save_png("/private/tmp/project-card-resource-hover-%s.png" % label)
 	check(
-		root.get_texture().get_size() == (Vector2(2560, 1440) if is_2k else Vector2(1280, 720)),
-		"真实窗口视口截图尺寸匹配%s" % ("2K" if is_2k else "720p")
+		root.get_texture().get_size() == Vector2(expected_window),
+		"真实窗口视口截图尺寸匹配%s" % label
 	)
 	await mouse_move(Vector2(500, 350))
 	enemy_point = _first_cell(enemy_tray, enemy_resource)
@@ -408,7 +421,7 @@ func _run() -> void:
 	)
 	if args.has("capture"):
 		await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_png("/private/tmp/project-card-resource-combat-%s.png" % ("2k" if is_2k else "720p"))
+		root.get_texture().get_image().save_png("/private/tmp/project-card-resource-combat-%s.png" % label)
 	for state: BattleResourceState in main.battle_controller.enemy_resource_states:
 		if state.owned_card != enemy_resource: continue
 		state.apply_damage(state.current_health)
@@ -416,7 +429,7 @@ func _run() -> void:
 		break
 	check(not is_instance_valid(enemy_tray._hover_card) and not enemy_tray._tile_nodes_by_id.has(String(enemy_resource.instance_id)), "敌方资源被击碎后刷新托盘并关闭已失效详情卡")
 	shell.queue_free()
-	await process_frame
+	for frame in 4: await process_frame
 	if failures == 0: print("D2-6C native resource input checks passed.")
 	quit(failures)
 

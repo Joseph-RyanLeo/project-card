@@ -1,7 +1,7 @@
 shader_type canvas_item;
 render_mode unshaded, blend_premul_alpha;
 
-uniform vec2 header_size = vec2(42.0, 43.0); // 分类图标的逻辑尺寸，含一行底影
+uniform vec2 header_size; // 准备栏按实际显示尺寸传入，含底影留白
 uniform float charge : hint_range(0.0, 1.0) = 0.0; // 由未释放令牌数量计算的常态亮度
 uniform float brightness_gain = 0.0; // 令牌数趋于饱和时的亮度增幅
 uniform float saturation_gain = 0.0; // 令牌数趋于饱和时的饱和度增幅
@@ -26,8 +26,10 @@ void fragment() {
 	float luminance = dot(source.rgb, vec3(0.2126, 0.7152, 0.0722));
 	vec3 lit_color = clamp(mix(vec3(luminance), source.rgb, 1.0 + saturation_gain * charge) * (1.0 + brightness_gain * charge), 0.0, 1.0);
 
-	vec2 edge = abs(pixel) - header_size * 0.5 + vec2(1.5);
-	float distance_to_frame = length(max(edge, vec2(0.0))) + min(max(edge.x, edge.y), 0.0);
+	// 发光线沿方座的四条直边和四个切角。底影留白不计入方座。
+	float cut = header_size.x * 0.12;
+	vec2 edge = abs(pixel + vec2(0.0, (header_size.y - header_size.x) * 0.5)) - header_size.x * 0.5;
+	float distance_to_frame = max(max(edge.x, edge.y), (edge.x + edge.y + cut) * 0.70710678) + 1.5;
 	float glow = release_glow * release_strength;
 	float frame_light = (1.0 - smoothstep(0.4, 2.8, abs(distance_to_frame))) * glow;
 	float halo = (1.0 - smoothstep(0.0, GLOW_MARGIN + 1.5, max(distance_to_frame, 0.0))) * glow * 0.65;

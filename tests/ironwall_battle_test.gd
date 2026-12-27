@@ -112,6 +112,19 @@ func test_stacking_and_shop() -> void:
 	check(s.get_effective_action_base_value() == 3 and s.get_effective_max_health() == 4, "列阵步兵被遮挡仍叠加")
 	var badge := squad(["scout", "formation_infantry"], "officer_badge")
 	check(badge.get_effective_action_base_value() == 5 and badge.get_effective_max_health() == 6, "徽章小队+2/+3并叠步兵")
+	var c := battle([badge])
+	var team := c.player_states[0]
+	team.grant_runtime_keyword(&"silenced", 1)
+	c.recalculate_logical_layout()
+	check(team.get_display_action_value() == 2 and team.get_max_health() == 2, "沉默移除步兵和徽章的两种小队加成")
+	team.moon_shadowed = true
+	team.revoke_runtime_keyword(&"silenced", 1)
+	c.ironwall.process_due()
+	check(team.get_display_action_value() == 2 and team.get_max_health() == 2, "影蔽仍在时解除沉默不恢复加成")
+	team.moon_shadowed = false
+	c.ironwall.process_due()
+	c.recalculate_logical_layout()
+	check(team.get_display_action_value() == 5 and team.get_max_health() == 6, "解除影蔽后重复同步只恢复一份小队加成")
 	check(not squad(["scout"]).can_equip_item(owned("array_heavy_crossbow")), "重弩单兵禁装")
 	check(squad(["scout", "formation_infantry"]).can_equip_item(owned("array_heavy_crossbow")), "重弩小队合法")
 	for id: String in ["walking_fighter", "swordshield_master"]: check(squad([id]).contains_stacking_forbidden_card(), "禁止堆叠：" + id)
@@ -276,7 +289,7 @@ func test_equipment_actions() -> void:
 	heal.effect_kind = BattleEffectEvent.EffectKind.HEALING
 	heal.is_base_action = true
 	c._apply_effect_event(heal)
-	check(state.current_armor == 10 and state.is_sleeping(c.elapsed_seconds), "符文铁砧治疗主目标也眩晕加甲")
+	check(state.current_armor == 10 and state.is_sleeping(c.elapsed_seconds), "符文铁砧治疗主目标也休眠加甲")
 
 func test_mining_and_scrap() -> void:
 	var c := battle([squad(["scout"], "sapper_shovel")], [], [owned("gear_scrap")])

@@ -18,6 +18,11 @@ func _ready() -> void:
 	stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tooltip_text = "符文刮刀\n点击进入刮擦模式；左键点击或按住移动以刮开符文。右键或 Esc 退出。"
 
+func _has_point(point: Vector2) -> bool:
+	# 图案四周有大块透明留白，不可截走纸上贴纸的点击和拖动。
+	return Rect2(Vector2.ZERO, size).has_point(point) and EmblemStickerInventory.SCRAPER_AREA.has_point(position + point)
+
+
 func _gui_input(event: InputEvent) -> void:
 	if not event is InputEventMouseButton:
 		return

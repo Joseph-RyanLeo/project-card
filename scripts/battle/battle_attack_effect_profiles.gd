@@ -41,17 +41,12 @@ const SOUL_RIBBON_PRESET := {
 	"mask_kind": &"soul_ribbon",
 	"beam_height": 28.0, # 光带最宽处的厚度（像素）
 	"end_padding": 0.0, # 光带停在目标中心，不向目标后方延伸
-	"pixel_size": 3.0, # 光带轮廓的像素块大小
 	"curve_segments": 40.0, # 贝塞尔路径的采样段数
 	"arc_height": -150.0, # 从攻击方上方弯出，再落向目标
 	"flow_speed": 1.5, # 带内亮纹的流动速度
 	"flow_frequency": 4.0, # 带内亮纹的重复密度
 	"flow_strength": 0.18, # 带内亮纹对透明度的影响强度
 	"warp_strength": 0.015, # 光带边缘的轻微摆动幅度
-	"mask_cutoff": 0.0, # 不裁掉程序生成的光带主体
-	"mask_power": 1.0, # 光带透明度对比
-	"edge_threshold": 0.08, # 光带外围裁切阈值
-	"edge_softness": 0.015, # 光带外围裁切的柔化范围
 	"soul_taper": 0.75, # 越大，细尾向宽头过渡越集中在头部
 	"soul_core_width": 0.30, # 白色亮芯占光带宽度的比例
 }
@@ -123,6 +118,15 @@ const _COMMON_DEFAULTS := {
 
 static var _profiles: Dictionary = {}
 static var _loaded: bool = false
+
+
+static func action_kind(action: CardData.ActionType) -> StringName:
+	match action:
+		CardData.ActionType.RANGED: return &"ranged_attack"
+		CardData.ActionType.MAGIC: return &"magic_attack"
+		CardData.ActionType.HEAL: return &"heal_action"
+		CardData.ActionType.DEFENSE: return &"defense_action"
+		_: return &"melee_attack"
 
 
 static func get_profile(profile_id: StringName) -> Dictionary:

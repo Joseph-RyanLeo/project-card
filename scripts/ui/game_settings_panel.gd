@@ -81,8 +81,8 @@ func _build_display_options(parent: Control) -> void:
 	parent.add_child(display_option)
 	pixel_edge_aa_option = CheckButton.new()
 	pixel_edge_aa_option.name = "SettingsPixelEdgeAA"
-	pixel_edge_aa_option.text = "像素边缘抗锯齿（非整数倍率）"
-	pixel_edge_aa_option.tooltip_text = "在 1080p 等非整数倍率下，只在像素边界混色。"
+	pixel_edge_aa_option.text = "桌面抗锯齿（非整数倍率）"
+	pixel_edge_aa_option.tooltip_text = "在 1080p 等非整数倍率下，对局内三维模型使用 2× 多重采样，保留像素画原色。"
 	pixel_edge_aa_option.toggled.connect(pixel_edge_aa_changed.emit)
 	parent.add_child(pixel_edge_aa_option)
 

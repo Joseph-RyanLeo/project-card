@@ -3,6 +3,7 @@ extends RefCounted
 
 ## 展厅、抽屉和鼠标拖影都从同一张卡的形状和实例号装配。模型原点在包围盒底面中心。
 const PAINT := preload("res://shaders/resource_paint.tres")
+const CONTINUOUS_LIGHT := -1.0 # 近看人物时跳过网点，桌面仍按视口换算
 const Layout := preload("res://scripts/data/resource_hex_layout.gd")
 const Base := preload("res://scripts/ui/resource_cluster_base.gd")
 const DIRECTORY := "res://assets/props/indicators/resource/"
@@ -76,7 +77,7 @@ static func prepare_miniature(model: Node3D, sample_scale := 0.0) -> void:
 
 
 # 拖拽和服务幽灵按需拍一次完整拼图。快照随携带结束释放，静止的棋盘不分配额外视口。
-static func snapshot(model: Node3D, shape: Array[Vector2i], moving := true) -> TextureRect:
+static func snapshot(model: Node3D, shape: Array[Vector2i]) -> TextureRect:
 	var layer := preload("res://scenes/ui/TableLayer.tscn").instantiate() as TextureRect
 	layer.name = "ResourceSnapshot"
 	layer.size = Base.bounds(shape).size
@@ -97,40 +98,4 @@ static func snapshot(model: Node3D, shape: Array[Vector2i], moving := true) -> T
 	model.position = Vector3.ZERO
 	model.scale.z = 1.0 / camera.basis.z.y
 	viewport.add_child(model)
-	if moving: layer.ready.connect(_present_drag.bind(layer), CONNECT_ONE_SHOT)
 	return layer
-
-
-# 拖动时沿用逻辑画布上的抓取点和渐变。高清窗口直接绘制同一张快照，跳过 720p 中转。
-static func _present_drag(layer: TextureRect) -> void:
-	var host := layer.get_viewport().get_parent() as SubViewportContainer
-	if host: host.add_child(DragOutput.new(layer))
-
-
-class DragOutput extends TextureRect:
-	var source: TextureRect
-
-	func _init(layer: TextureRect) -> void:
-		source = layer
-		name = "ResourceDragOutput"
-		mouse_filter = MOUSE_FILTER_IGNORE
-		expand_mode = EXPAND_IGNORE_SIZE
-		texture_filter = TEXTURE_FILTER_LINEAR
-		texture = source.texture
-		size = source.size
-		source.tree_exiting.connect(queue_free)
-		RenderingServer.frame_pre_draw.connect(_sync)
-
-	func _sync() -> void:
-		if not is_instance_valid(source) or not source.is_inside_tree():
-			hide()
-			return
-		var high_resolution := (get_parent() as SubViewportContainer).scale.x > 1.0 and source.can_process()
-		source.self_modulate.a = 0.0 if high_resolution else 1.0
-		visible = high_resolution and source.is_visible_in_tree()
-		if not visible: return
-		var pose := source.get_global_transform_with_canvas()
-		position = pose.origin
-		scale = pose.get_scale()
-		rotation = pose.get_rotation()
-		modulate = source.modulate

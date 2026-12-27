@@ -333,7 +333,7 @@ func _build_sticker_pages() -> void:
 			basic.append(definition)
 	_add_sticker_pages("基础纹章", basic)
 	_add_sticker_pages("合成纹章", fused)
-	# 先排占2×2格的符文贴纸，余下单格继续放伤势，避免多翻一页。
+	# 符文贴纸后继续排伤势；目录分页只保证初次展示时不重叠，不限制真实库存。
 	runes.append_array(wounds)
 	_add_sticker_pages("符文贴纸", runes, "伤势")
 	table.emblem_library.inventory_changed.connect(_replenish_stickers.call_deferred)
@@ -350,18 +350,44 @@ func _build_sticker_pages() -> void:
 
 
 func _add_sticker_pages(title: String, definitions: Array[Dictionary], wound_title: String = "") -> void:
-	var inventory := EmblemStickerInventory.new()
 	var page: Array[Dictionary] = []
+	var positions := {}
+	var occupied: Array[Rect2] = [Rect2(6, 40, 78, 12)] # 编辑器翻页控件仍占工具箱左页的一条窄区
 	for definition: Dictionary in definitions:
 		var state := _make_sticker_state(definition, String(definition.id))
-		if not inventory.add(state):
-			_sticker_pages.append({"title": title, "definitions": page})
-			inventory = EmblemStickerInventory.new()
+		var sticker_size := EmblemStickerInventory.item_size(state)
+		var point := _palette_position(sticker_size, occupied)
+		if point.x < 0:
+			_sticker_pages.append({"title": title, "definitions": page, "positions": positions})
 			page = []
-			inventory.add(state)
+			positions = {}
+			occupied = [Rect2(6, 40, 78, 12)]
+			point = _palette_position(sticker_size, occupied)
 			if not wound_title.is_empty() and definition.get("status_kind") == "wound": title = wound_title
 		page.append(definition)
-	if not page.is_empty(): _sticker_pages.append({"title": title, "definitions": page})
+		positions[String(definition.id)] = [point.x, point.y]
+		occupied.append(Rect2(point, sticker_size))
+	if not page.is_empty(): _sticker_pages.append({"title": title, "definitions": page, "positions": positions})
+
+
+func _palette_position(sticker_size: Vector2, occupied: Array[Rect2]) -> Vector2:
+	var area := EmblemStickerInventory.PAPER_AREA
+	for y: int in range(int(area.position.y), int(area.end.y - sticker_size.y) + 1):
+		var x := int(area.position.x)
+		while x <= int(area.end.x - sticker_size.x):
+			var point := Vector2(x, y)
+			var bounds := Rect2(point, sticker_size)
+			if bounds.intersects(EmblemStickerInventory.SCRAPER_AREA):
+				x = int(EmblemStickerInventory.SCRAPER_AREA.end.x)
+				continue
+			var conflict := false
+			for other: Rect2 in occupied:
+				if not bounds.grow(1).intersects(other): continue
+				x = maxi(x + 1, ceili(other.end.x) + 2)
+				conflict = true
+				break
+			if not conflict: return point
+	return Vector2(-1, -1)
 
 
 func _process(_delta: float) -> void:
@@ -373,7 +399,7 @@ func _process(_delta: float) -> void:
 
 func add_stat_toolbox(overlay: Control, owned: OwnedCard, card_position: Vector2) -> void:
 	const Popup = preload("res://scripts/ui/card_effect_popup.gd")
-	(overlay.get_node("InspectionHelp") as Label).text = "点击左侧箭头切换数值与贴纸工具箱，右键或按 Esc 关闭"
+	(overlay.get_node("InspectionHelp") as Label).text = "点击右侧纸页切换数值工具箱和贴纸页，右键或按 Esc 关闭"
 	_stat_toolbox = PanelContainer.new()
 	_stat_toolbox.name = "LineupStatToolbox"
 	_stat_toolbox.z_index = 24
@@ -472,7 +498,9 @@ func _replenish_stickers() -> void:
 		var id := String(definition.id)
 		if current.any(func(item: Dictionary) -> bool: return String(item.get("emblem_id", item.get("wound_id", ""))) == id): continue
 		_sticker_sequence += 1
-		missing.append(_make_sticker_state(definition, "lineup_sticker_%s_%d" % [_palette_session, _sticker_sequence]))
+		var state := _make_sticker_state(definition, "lineup_sticker_%s_%d" % [_palette_session, _sticker_sequence])
+		state["paper_position"] = _sticker_pages[_sticker_page].positions[id].duplicate()
+		missing.append(state)
 	if not missing.is_empty(): table.emblem_library.receive_stickers(missing)
 	_refilling_stickers = false
 

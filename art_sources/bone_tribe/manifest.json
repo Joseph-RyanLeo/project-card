@@ -1,0 +1,688 @@
+[
+  {
+    "id": "tribe_bone_pile",
+    "label": "兽骨堆",
+    "file": "tribe_bone_pile.glb",
+    "bytes": 527716,
+    "sha256": "a47ad1f70ed8362620aa091d72e97b30d864fb1d3c117843b8d399efe131bcd6",
+    "mesh_objects": 1,
+    "triangles": 12052,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.71,
+      1.430777,
+      1.109755
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_drying_rack",
+    "label": "晾肉架",
+    "file": "tribe_drying_rack.glb",
+    "bytes": 659096,
+    "sha256": "13660e16cfe4a0a06f674300799d837f9fe58d97908281d0ecf2d432bdb3186e",
+    "mesh_objects": 1,
+    "triangles": 10460,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.48,
+      1.36666,
+      1.285017
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_ribcage",
+    "label": "巨兽肋骨",
+    "file": "tribe_ribcage.glb",
+    "bytes": 422744,
+    "sha256": "8e3a957e18f9aa4c894d74de3d8dc80625052a1804930e473d59c0ea40c7cf85",
+    "mesh_objects": 1,
+    "triangles": 6540,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.69,
+      1.106616,
+      0.989801
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Stone"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_bone_axe",
+    "label": "骨斧木墩",
+    "file": "tribe_bone_axe.glb",
+    "bytes": 500576,
+    "sha256": "551fbb43500028e3e20b656ffce9aa60164284512b0bb296b7b119011a2fac45",
+    "mesh_objects": 1,
+    "triangles": 9358,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.14,
+      0.940356,
+      1.248542
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_war_horn",
+    "label": "集结号角",
+    "file": "tribe_war_horn.glb",
+    "bytes": 665000,
+    "sha256": "a06ff25cfb9f1b8e586b7b4bc1a31a09d46f962cdecd1897ab20f0e18066e07a",
+    "mesh_objects": 1,
+    "triangles": 10064,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.58,
+      1.271891,
+      0.785747
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Merchant gold"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_skull_brazier",
+    "label": "颅骨火盆",
+    "file": "tribe_skull_brazier.glb",
+    "bytes": 828576,
+    "sha256": "656f3dcec24cfdb35c6c7d8afbd8ba6c8bc1f164d36a0da495628f2dae499414",
+    "mesh_objects": 1,
+    "triangles": 16630,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.37,
+      1.289554,
+      1.409892
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Lantern",
+      "Polished",
+      "Firelight"
+    ],
+    "emission": [
+      "Lantern",
+      "Firelight"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_bone_fence",
+    "label": "长骨篱笆",
+    "file": "tribe_bone_fence.glb",
+    "bytes": 1051660,
+    "sha256": "4daabb3d686e2fb6bbaaf0fb80ed0e131adc6a0ad9f299726a4345968657a387",
+    "mesh_objects": 1,
+    "triangles": 16196,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.16,
+      1.341729,
+      1.458967
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_tusk_shield",
+    "label": "獠牙盾",
+    "file": "tribe_tusk_shield.glb",
+    "bytes": 427248,
+    "sha256": "901d1d384d0aa4c50b15d7fe894ff4dd171cd4071f5bec5f3842a69a48ead1a7",
+    "mesh_objects": 1,
+    "triangles": 9692,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.55,
+      0.981564,
+      1.235754
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Polished",
+      "Stone"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_mortar",
+    "label": "骨杵药臼",
+    "file": "tribe_mortar.glb",
+    "bytes": 438240,
+    "sha256": "c0f95f1db22c31fbee5db2f07a596b0b83a1aae82fa54fe56e45e588823ba797",
+    "mesh_objects": 1,
+    "triangles": 8516,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.08,
+      1.055738,
+      0.97015
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_hide_tent",
+    "label": "兽皮大帐",
+    "file": "tribe_hide_tent.glb",
+    "bytes": 1235068,
+    "sha256": "ba96a99df73a1d007778d181c9d6cdfa63088972fd1bbe72fa6c56c18461518f",
+    "mesh_objects": 1,
+    "triangles": 23194,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      4.78,
+      4.996469,
+      2.427004
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Polished",
+      "Stone"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_totem",
+    "label": "独眼图腾",
+    "file": "tribe_totem.glb",
+    "bytes": 556856,
+    "sha256": "4335747783d5f03cb008c89dfa0ca7ba1a0042b88bd9aa06a3a5299f9b6b315a",
+    "mesh_objects": 1,
+    "triangles": 9380,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.45,
+      1.283267,
+      2.004116
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Stone"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_throne",
+    "label": "巨牙王座",
+    "file": "tribe_throne.glb",
+    "bytes": 382500,
+    "sha256": "a2611949775f5167384ec45822e730c3bcb01ec4f694c92c04700915b3b6fae1",
+    "mesh_objects": 1,
+    "triangles": 6260,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.41,
+      1.994567,
+      1.765648
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Stone",
+      "Dry paint"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_roast",
+    "label": "篝火烤肉",
+    "file": "tribe_roast.glb",
+    "bytes": 765540,
+    "sha256": "d8e8ed3411c4e68b21840350b73b5e163691f6a78c4ffa1ca22feea3493e45a6",
+    "mesh_objects": 1,
+    "triangles": 12604,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.27,
+      1.053484,
+      1.413853
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Stone",
+      "Dry paint",
+      "Firelight",
+      "Lantern"
+    ],
+    "emission": [
+      "Firelight",
+      "Lantern"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_stew",
+    "label": "炖肉锅",
+    "file": "tribe_stew.glb",
+    "bytes": 633936,
+    "sha256": "a4aad8ab7d0386ce476325155d00cdee7945b133f5d290a1fc153baa2d915185",
+    "mesh_objects": 1,
+    "triangles": 10584,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.48,
+      1.394511,
+      1.156474
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Polished",
+      "Stone",
+      "Enamel glass",
+      "Dry paint"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_barricade",
+    "label": "爪痕木栅",
+    "file": "tribe_barricade.glb",
+    "bytes": 383388,
+    "sha256": "cbd4cb6f9b8157887e6b0f0e4bacb38093c66ed1e4917a12a76765e584855222",
+    "mesh_objects": 1,
+    "triangles": 5916,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.36,
+      1.307871,
+      1.432433
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Polished"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_war_club",
+    "label": "尖刺战棍",
+    "file": "tribe_war_club.glb",
+    "bytes": 640652,
+    "sha256": "3ac842851bac333d2bfc3d7ccb7767ef0404fe88c32216f7252330896c51437e",
+    "mesh_objects": 1,
+    "triangles": 11430,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.77,
+      1.099846,
+      1.296398
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Stone",
+      "Dry paint",
+      "Polished"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_war_drum",
+    "label": "旋纹战鼓",
+    "file": "tribe_war_drum.glb",
+    "bytes": 780220,
+    "sha256": "25a53b32304d05900c36c86c5168193bd6295493d6c80be662a2ce6b4e063094",
+    "mesh_objects": 1,
+    "triangles": 13416,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.64,
+      1.64,
+      0.969635
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_loot_crate",
+    "label": "战利品箱",
+    "file": "tribe_loot_crate.glb",
+    "bytes": 1352920,
+    "sha256": "f0d77b432f06d64fd4c3de600271d627f37c289dd52ec55090b1bec00f065617",
+    "mesh_objects": 1,
+    "triangles": 20052,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.68,
+      1.591406,
+      0.984479
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Polished",
+      "Merchant gold",
+      "Cut jewel"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_workshop",
+    "label": "绿顶工坊",
+    "file": "tribe_workshop.glb",
+    "bytes": 833104,
+    "sha256": "5d94e10f1704970671670f5f6a0176e34f517f75f8c095f030788fd4c483ad1f",
+    "mesh_objects": 1,
+    "triangles": 13288,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      3.51,
+      3.151725,
+      2.372854
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Polished",
+      "Lantern",
+      "Merchant gold"
+    ],
+    "emission": [
+      "Lantern"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_lookout",
+    "label": "瞭望塔",
+    "file": "tribe_lookout.glb",
+    "bytes": 1107588,
+    "sha256": "d49c1d2bb69060dd7f3b25a295b078ff9d5bdebef6b65d1be1aba5bd3e819f00",
+    "mesh_objects": 1,
+    "triangles": 17116,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.71,
+      2.421178,
+      3.06158
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Polished",
+      "Merchant gold",
+      "Enamel glass"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_market_cart",
+    "label": "绿篷货车",
+    "file": "tribe_market_cart.glb",
+    "bytes": 1510436,
+    "sha256": "d63f639855a27c84c78bcbd61693b64227ccac7375042b8099bd86ff00442f38",
+    "mesh_objects": 1,
+    "triangles": 24440,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.9,
+      2.020617,
+      1.91923
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Polished",
+      "Merchant gold",
+      "Clear glass",
+      "Enamel glass",
+      "Lantern"
+    ],
+    "emission": [
+      "Lantern"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_still",
+    "label": "炼金蒸馏器",
+    "file": "tribe_still.glb",
+    "bytes": 959144,
+    "sha256": "710db96804f4306ea275a07f17b01f1da288178ea4c706876c511b55c81192b3",
+    "mesh_objects": 1,
+    "triangles": 14424,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.2,
+      1.25485,
+      1.616693
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Merchant gold",
+      "Polished",
+      "Stone",
+      "Dry paint",
+      "Firelight",
+      "Lantern",
+      "Clear glass",
+      "Enamel glass"
+    ],
+    "emission": [
+      "Firelight",
+      "Lantern"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_banner",
+    "label": "狞笑战旗",
+    "file": "tribe_banner.glb",
+    "bytes": 592804,
+    "sha256": "004504ca5adc7378cb6a2b6b0cdbf0862515187020a18479ccf9ff3a71b7c485",
+    "mesh_objects": 1,
+    "triangles": 9546,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.1,
+      1.004592,
+      2.02398
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Stone",
+      "Dry paint",
+      "Merchant gold"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_catapult",
+    "label": "投石车",
+    "file": "tribe_catapult.glb",
+    "bytes": 1085712,
+    "sha256": "cd35b78db9ce4d3d23721d69abb6f59fe9ad888fd7f8c0bf637784cbc93d6cfe",
+    "mesh_objects": 1,
+    "triangles": 17882,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.49,
+      2.464472,
+      1.646012
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Polished",
+      "Stone"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_jaw_trap",
+    "label": "捕兽夹",
+    "file": "tribe_jaw_trap.glb",
+    "bytes": 726916,
+    "sha256": "2c71833b90bd8cb13fd59d93836123d921b564bc399eaee9b6d6f6efb8e712c5",
+    "mesh_objects": 1,
+    "triangles": 12268,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.36,
+      0.670097,
+      0.731718
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Polished",
+      "Merchant gold"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_potion_carrier",
+    "label": "药剂提篮",
+    "file": "tribe_potion_carrier.glb",
+    "bytes": 659696,
+    "sha256": "d5562f8e602f4dbd5fd0c4acde1bf0ef1ba2d97d55b432bc150d1eb30f3c463e",
+    "mesh_objects": 1,
+    "triangles": 10418,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.17,
+      0.708418,
+      0.906736
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Polished",
+      "Merchant gold",
+      "Clear glass",
+      "Enamel glass"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  },
+  {
+    "id": "tribe_coin_sack",
+    "label": "短刀钱袋",
+    "file": "tribe_coin_sack.glb",
+    "bytes": 505168,
+    "sha256": "5693a2f7a3ceafa2e9f4a787f8dc0f14985832c052847a1a59184c732a783afc",
+    "mesh_objects": 1,
+    "triangles": 7922,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.43,
+      1.124525,
+      0.838906
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Merchant gold",
+      "Polished"
+    ],
+    "emission": [],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0
+  }
+]

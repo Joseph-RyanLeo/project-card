@@ -1,6 +1,6 @@
 extends CanvasLayer
 
-## 一棵场景树只保留一个弹窗；直接绘制在根窗口，避开1倍游戏画布的二次放大。
+## 一棵场景树只保留一个弹窗，按窗口坐标绘制在根窗口。
 const KeywordHelp = preload("res://scripts/data/card_keyword_help.gd")
 const KeywordMotion = preload("res://scripts/ui/keyword_text_effect.gd")
 const KEYWORD_WIDTH: float = 164.0 # 卡牌侧边关键词说明框的逻辑宽度

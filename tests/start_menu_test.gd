@@ -35,6 +35,10 @@ func _run() -> void:
 	root.add_child(shell)
 	await frames()
 	check(shell.main_screen == null and shell.slot_progress == null and shell.start_menu.visible, "启动只显示主菜单，不预建本局")
+	check(ProjectSettings.get_setting("application/config/name") == "迷宫牌" and ProjectSettings.get_setting("application/config/name_localized").get("en") == "Maze Arcana", "项目配置统一保存迷宫牌与Maze Arcana中英文名称")
+	check(shell.start_menu.get_node("GameTitle").text == "迷宫牌" and shell.start_menu.get_node("GameSubtitle").text == "Maze Arcana", "选档上方沿用项目配置显示中英文标题")
+	check(shell.start_menu._machines.all(func(machine: Control): return machine.get_node("ConsoleNameplate").text == "MAZE ARCANA"), "三台主机铭牌沿用同一英文名称")
+	check(ProjectSettings.get_setting("application/config/custom_user_dir_name") == "Godot/app_userdata/Project Card" and ProjectSettings.get_setting("application/config/custom_user_dir_name.linuxbsd") == "godot/app_userdata/Project Card", "改名继续使用原存档目录，兼容原存档和设置")
 	var dock := shell.start_menu._slot_decorations[0].get_node("CartridgeSlots/hero") as Control
 	shell.start_menu.refresh()
 	check(is_instance_valid(dock) and shell.start_menu._slot_decorations[0].get_node("CartridgeSlots/hero") == dock, "重复刷新时保留未变的机身卡带插槽")

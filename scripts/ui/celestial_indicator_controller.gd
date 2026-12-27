@@ -4,10 +4,10 @@ extends Control
 ## 指示物共用点按与原生拖动的投放入口；日月星归属小队，哨位归属区域。
 const CrtProjection = preload("res://scripts/ui/crt_projection.gd")
 const FreeItemPlacement = preload("res://scripts/ui/free_item_placement.gd")
+const MapLayout = preload("res://scripts/ui/map_function_layout.gd")
+const MapPlinth = preload("res://scripts/ui/map_function_plinth.gd")
 const BOARD_TEXTURE: Texture2D = preload("res://assets/ui/board_revision_20261019/indicator_tray.png")
 const TRAY_SIZE := Vector2(195, 189) # 指示物板按用户原图195×189像素显示
-const TRAY_PADDING := Vector2(20, 42) # 指示物在新卡板内的首格左上角
-const TRAY_ITEM_GAP: float = 52.0 # 指示物库存格横向中心间距
 const TRAY_ROW_GAP: float = 48.0 # 指示物库存格纵向中心间距
 const INDICATOR_START_POSITIONS: Array[Vector2] = [Vector2(47, 81), Vector2(83, 78), Vector2(121, 72)] # 月亮、星星、太阳初始位置对齐原稿，玩家手动摆放仍随实例保存
 const DROP_TRAVEL := Vector2(0, 6) # 放置时从手持图像中心向下落到卡面的距离
@@ -24,6 +24,9 @@ var _data: Dictionary = {}
 var _preview: CelestialDragPreview
 var _native: bool = false
 var _native_pointer := Vector2.ZERO
+var _map_id := "twisted_vein"
+var _manual_tray_ids: Dictionary = {} # 仅手动落回库存的实例固定坐标；默认排列可随地图改变
+var _reflowing_defaults := false
 
 func initialize(owner_main: Node) -> void:
 	main = owner_main
@@ -38,14 +41,34 @@ func initialize(owner_main: Node) -> void:
 	_tray_board.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_tray_board.stretch_mode = TextureRect.STRETCH_KEEP
 	_tray_board.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_tray_board.self_modulate.a = 0.0 # 原生图保留尺寸契约；实物托盘由同桌面3D底座显示
 	_tray_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tray_board.z_index = -1
 	main.world_content.add_child(_tray_board)
+	var plinth := MapPlinth.new()
+	plinth.name = "IndicatorMapPlinth"
+	plinth.size = TRAY_SIZE
+	_tray_board.add_child(plinth)
+	var title := Label.new()
+	title.text = "指示物"
+	title.position = Vector2(20, 11)
+	title.size = Vector2(155, 24)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_override("font", preload("res://assets/fonts/chill_7.ttf"))
+	title.add_theme_font_size_override("font_size", 12) # 顶部铭牌的原生像素字号
+	title.add_theme_color_override("font_color", Color("d7c797"))
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tray_board.add_child(title)
 	_tray = Control.new()
 	_tray.position = _tray_board.position
 	_tray.size = TRAY_SIZE
 	_tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	main.world_content.add_child(_tray)
+	var lighting: Node = main.world_content.get_node_or_null("WoodWorld")
+	if lighting != null and lighting.has_signal("map_changed"):
+		_map_id = String(lighting.get("map_id"))
+		lighting.connect("map_changed", _apply_map_layout)
+	_apply_map_layout(_map_id)
 	# 当前开发场景提供各一枚用于操作；不作为正式英雄初始库存规则。
 	for kind: int in CelestialIndicator.ASTRAL_KINDS:
 		var item := CelestialIndicator.new()
@@ -67,12 +90,14 @@ func capture_state() -> Dictionary:
 		"items": encoded,
 		"next_attachment_order": next_attachment_order,
 		"tray_positions": tray_positions,
+		"manual_tray_ids": _manual_tray_ids.keys(),
 	}
 
 func restore_state(state: Dictionary) -> void:
 	cancel_carry()
 	items.clear()
 	_tray_positions.clear()
+	_manual_tray_ids.clear()
 	for value: Dictionary in state.get("items", []):
 		var item := CelestialIndicator.from_state(value)
 		if item != null:
@@ -85,11 +110,40 @@ func restore_state(state: Dictionary) -> void:
 			var point := Vector2(float(point_value[0]), float(point_value[1]))
 			if point.is_finite():
 				_tray_positions[item.instance_id] = _clamp_tray_position(item, point)
+				# 旧档没有手摆标记；仅把已知默认落点识别为默认，其余落点保留。
+				var manual: bool = String(item.instance_id) in state.get("manual_tray_ids", []) if state.has("manual_tray_ids") else not _is_known_default(item, point)
+				if manual: _manual_tray_ids[item.instance_id] = true
 		if not _tray_positions.has(item.instance_id):
+			_tray_positions[item.instance_id] = _default_indicator_position(item)
+		elif not _manual_tray_ids.has(item.instance_id):
 			_tray_positions[item.instance_id] = _default_indicator_position(item)
 	next_attachment_order = maxi(1, int(state.get("next_attachment_order", 1)))
 	_last_positions.clear()
 	_sync_tray()
+
+
+func _apply_map_layout(map_id: String) -> void:
+	if map_id == _map_id and _tray_board.position == MapLayout.for_map(map_id).stock: return
+	if not _data.is_empty(): cancel_carry()
+	_map_id = map_id
+	_tray_board.position = MapLayout.for_map(map_id).stock
+	_tray.position = _tray_board.position
+	for item: CelestialIndicator in items:
+		if not _manual_tray_ids.has(item.instance_id):
+			_tray_positions[item.instance_id] = _default_indicator_position(item)
+	_reflowing_defaults = true
+	_sync_tray()
+	_reflowing_defaults = false
+	# 哨位同样只重排尚未手摆的库存；不刷新迷宫，避免覆盖编辑预览当前地图。
+	if main.maze_controller != null:
+		main.maze_controller._refresh_sentry_views(main.current_phase == main.GamePhase.PREPARE)
+
+
+func _is_known_default(item: CelestialIndicator, point: Vector2) -> bool:
+	if item.kind < INDICATOR_START_POSITIONS.size() and point == INDICATOR_START_POSITIONS[item.kind]: return true
+	for layout: Dictionary in MapLayout.MAPS.values():
+		if item.kind < layout.astral.size() and point == layout.astral[item.kind]: return true
+	return false
 
 func _rows() -> Array:
 	return [main.front_row, main.back_row]
@@ -107,6 +161,7 @@ func _sync_tray() -> void:
 		return
 	var deployed := _deployed_ids()
 	var retained: Dictionary = {}
+	var reappeared: Dictionary = {}
 	for index: int in items.size():
 		var item := items[index]
 		if deployed.has(item.instance_id):
@@ -114,6 +169,7 @@ func _sync_tray() -> void:
 		retained[item.instance_id] = true
 		var view := _tray_views.get(item.instance_id) as CelestialIndicatorView
 		if not is_instance_valid(view):
+			reappeared[item.instance_id] = true
 			view = CelestialIndicatorView.new()
 			view.indicator_data = item
 			view.drag_enabled = true
@@ -132,6 +188,7 @@ func _sync_tray() -> void:
 			_tray_views.erase(id)
 	for id: StringName in _tray_views:
 		var view := _tray_views[id] as Control
+		if _manual_tray_ids.has(id) and not reappeared.has(id): continue
 		var point := find_inventory_position(view.size, view.position, id)
 		if point.is_finite():
 			_tray_positions[id] = point
@@ -254,7 +311,7 @@ func _find_target(
 
 
 func _default_indicator_position(item: CelestialIndicator) -> Vector2:
-	return _default_tray_position(items.find(item)) if CelestialIndicator.TASK_TARGETS.has(item.kind) else INDICATOR_START_POSITIONS[item.kind]
+	return _default_tray_position(items.find(item)) if CelestialIndicator.TASK_TARGETS.has(item.kind) else MapLayout.for_map(_map_id).astral[item.kind]
 
 
 func sync_task_attachments() -> void:
@@ -276,10 +333,8 @@ func sync_task_attachments() -> void:
 
 
 func _default_tray_position(index: int) -> Vector2:
-	return Vector2(
-		TRAY_PADDING.x + (index % 3) * TRAY_ITEM_GAP,
-		TRAY_PADDING.y + floori(float(index) / 3.0) * TRAY_ROW_GAP
-	)
+	var starts: Array = MapLayout.for_map(_map_id).sentry
+	return starts[posmod(index, starts.size())] + Vector2(0, -TRAY_ROW_GAP * floori(float(index) / starts.size()))
 
 
 func get_inventory_host() -> Control:
@@ -311,8 +366,14 @@ func find_inventory_position(item_size: Vector2, requested: Vector2, exclude_id:
 		if id != exclude_id and is_instance_valid(view) and not view.is_queued_for_deletion():
 			obstacles.append(Rect2(_tray_positions.get(id, view.position), view.size))
 	if main.maze_controller != null and is_instance_valid(main.maze_controller._sentry_bar):
+		# 固定手摆位置直接读原库存数据，避免重建视图过程中后创建的哨位被先创建的默认项占位。
+		for sentry: Dictionary in main.maze_controller.stock:
+			var saved: Array = sentry.get("stock_position", [])
+			if StringName(sentry.get("instance_id", "")) != exclude_id and saved.size() == 2:
+				obstacles.append(Rect2(Vector2(float(saved[0]), float(saved[1])), SentryIndicatorStyle.DISPLAY_SIZE))
 		for child: Node in main.maze_controller._sentry_bar.get_children():
 			if child is EquipmentIndicator and StringName(child.sentry_data.get("instance_id", "")) != exclude_id:
+				if _reflowing_defaults or child.sentry_data.has("stock_position"): continue
 				obstacles.append(Rect2(child.position, child.size))
 	return FreeItemPlacement.nearest_clear_origin(Rect2(Vector2.ZERO, TRAY_SIZE), item_size, requested, obstacles)
 
@@ -402,6 +463,7 @@ func finish_drop(pointer: Vector2 = Vector2.INF) -> void:
 		slot.get_celestial_indicator(item.instance_id).play_drop_feedback(center)
 	else:
 		_tray_positions[item.instance_id] = target["position"]
+		_manual_tray_ids[item.instance_id] = true
 	_end_carry(true)
 	_sync_tray()
 	if not is_instance_valid(slot) and _tray_views.has(item.instance_id):

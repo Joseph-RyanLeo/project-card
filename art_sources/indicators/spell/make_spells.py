@@ -432,22 +432,19 @@ def flame():
     lamps.append(((0, -3, 23), 24, 'ff6d12'))
 
 
-def plaque(bg, gem):
-    dais(5, bg, '253051', gem)
-    ring((0, 0, 8.2), 16.65, 1.1, .62, BRASS)
-    ring((0, 0, 8.43), 15.55, .71, .47, gem, 'rune', n=48)
-    disk((0, 0, 8.3), 14.8, .69, '10142e', 40, .24, I, 'Lower dial', 'matte')
-    for side in [-1,1]:
-        star((side*15.44, 0, 8.91), 3.4, 2.24, .71, EDGE)
+def plaque():
+    """顶部三件共用的切角木台。层次由边缘截面和木色区分，面板不刻花。"""
+    corner_square('Foot', 40.80, 4.70, 0, 1.90, '41232a', .54)
+    corner_square('Plinth', 42, 5, 1.04, 2.02, '773e29', .62)
+    corner_square('Recess', 40.90, 4.72, 2.48, 1.63, '41212a', .39)
+    corner_square('Apron', 41.72, 4.94, 3.20, 3.86, '633124', .64)
+    corner_square('Gold edge', 42, 5, 6.51, 1.32, GOLD, .39, 'gold')
+    corner_square('Wood panel', 39.94, 4.40, 7.19, .90, '73402b', .28)
 
 
 def instant():
-    """棱面琥珀闪电从两圈断开的蓝色电弧中穿出。"""
-    plaque('273575', '69f9ff')
-    for a in [-.39, pi-.39]:
-        arc((0, 0, 8.92), 12.7, a, 1.1, 1.3, .61, ICE, 'rune')
-        for r, da in [(1.62, .15), (.92, .48)]:
-            star(polar(a+da, 11.35, 10.62), r, r*1.45, .81, 'c3fcff', k='rune')
+    """保留琥珀闪电的原始倾角、层次和发光芯。"""
+    plaque()
     m = rx(.25)
     q = V((0, -1.65, 12.6))
     glyph = [(-1.8, 15.25), (10.25, 15.25), (2.24, 3.53), (12.38, 3.53),
@@ -465,7 +462,7 @@ def instant():
 
 def conditional():
     """翻开的羊皮卷，雕花轴帽、双尾缎带和带星印的封蜡。"""
-    plaque('482554', '45e2cf')
+    plaque()
     m = rz(-.18) @ rx(.21)
     q = V((-.62, -.83, 12.17))
     def place(x, y, z):
@@ -498,7 +495,7 @@ def conditional():
 
 def prepared():
     """横卧的黄铜计时器。蓝色曲面上镶入金砂和两条冷色反光。"""
-    plaque('142f48', '40e5ff')
+    plaque()
     m = rx(.14)
     q = V((0,-1.17,15.82))
     def place(x,y,z): return q + m@V((x,y,z))

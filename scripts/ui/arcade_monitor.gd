@@ -12,6 +12,7 @@ const STAGE_PICTURES := {
 }
 const SCREEN_SHADER := preload("res://shaders/arcade_screen.gdshader")
 const FocusOutline := preload("res://scripts/ui/focus_outline.gd")
+const Finish := preload("res://scripts/ui/arcade_surface_finish.gd")
 const TASK_ATLAS := preload("res://assets/ui/arcade/tasks.png")
 const SAVE_CARTRIDGES := preload("res://assets/ui/arcade/save_cartridges.png")
 const HERO_ART := {
@@ -31,13 +32,33 @@ const GLASS := Rect2(56, 54, 454, 247) # 主机图上显像玻璃的边界
 
 var _glass: ColorRect
 var _screen_material: ShaderMaterial
+static var artwork: Resource = preload("res://resources/ui/arcade_artwork.tres") # 各绘制状态共享可编辑的贴图资源，避免常量折叠空字典
 
 
 func _ready() -> void:
 	size = BODY_SIZE
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	picture(self, BODY, Rect2(Vector2.ZERO, BODY_SIZE))
+	picture(self, BODY, Rect2(Vector2.ZERO, BODY_SIZE)).name = "ConsoleBody"
+	var finish := Finish.new()
+	finish.name = "SurfaceFinish"
+	finish.size = BODY_SIZE
+	add_child(finish)
+	if artwork.console_label != null:
+		_label_art(self, artwork.console_label, Finish.CONSOLE_LABEL)
+	else:
+		var nameplate := Label.new()
+		nameplate.name = "ConsoleNameplate"
+		var localized: Dictionary = ProjectSettings.get_setting("application/config/name_localized", {})
+		nameplate.text = str(localized.get("en", ProjectSettings.get_setting("application/config/name"))).to_upper()
+		nameplate.position = Finish.CONSOLE_LABEL.position
+		nameplate.size = Finish.CONSOLE_LABEL.size
+		nameplate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nameplate.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		nameplate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		nameplate.add_theme_font_size_override("font_size", 10) # 主机铭牌上的蚀刻字尺寸
+		nameplate.add_theme_color_override("font_color", Color("c8b78e"))
+		add_child(nameplate)
 	_glass = ColorRect.new()
 	_glass.position = GLASS.position
 	_glass.size = GLASS.size
@@ -83,17 +104,46 @@ static func task_texture(task: Dictionary, art: TaskArt = TaskArt.OWNED) -> Atla
 	return atlas
 
 
-static func cartridge_art(parent: Control, texture: Texture2D, at: Vector2) -> TextureRect:
+static func cartridge_art(parent: Control, texture: Texture2D, at: Vector2, kind: String, id: String) -> TextureRect:
 	var image := picture(parent, texture, Rect2(at, texture.get_size()))
 	image.name = "CartridgeArt"
+	var hero := kind == "hero"
+	var label: Texture2D = artwork.hero_labels.get(id) if hero else artwork.task_labels.get(id)
+	var bounds: Rect2 = Finish.HERO_LABEL if hero else Finish.TASK_LABEL
+	if kind == "side": bounds.position.y -= MAIN_HEIGHT - SIDE_HEIGHT
+	if label != null: _label_art(image, label, bounds, Color("f3e9d8") if hero else Color("bda073"))
+	var finish := Finish.new()
+	finish.name = "SurfaceFinish"
+	finish.kind = Finish.Kind.HERO if hero else Finish.Kind.TASK
+	finish.short_task = kind == "side"
+	finish.size = image.size
+	finish.use_parent_material = true # 已完成任务继续把壳、贴图与压边一起置灰
+	image.add_child(finish)
 	return image
+
+
+static func _label_art(parent: Control, texture: Texture2D, bounds: Rect2, paper: Color = Color("302a32")) -> void:
+	var mask := Panel.new()
+	mask.name = "LabelArtwork"
+	mask.position = bounds.position
+	mask.size = bounds.size
+	mask.clip_contents = true
+	mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mask.use_parent_material = true
+	var backing := StyleBoxFlat.new()
+	backing.bg_color = paper
+	mask.add_theme_stylebox_override("panel", backing) # 先盖住原图，透明标签也能完全替换旧图案
+	parent.add_child(mask)
+	# 换图也保持原生像素；超出标签的部分居中裁去，不改变原图显示尺寸。
+	var at := ((bounds.size - texture.get_size()) * 0.5).floor()
+	picture(mask, texture, Rect2(at, texture.get_size())).use_parent_material = true
 
 
 static func draw_slot(slot: Control, kind: String, id: String) -> void:
 	var texture: Texture2D = HERO_ART.get(id) if kind == "hero" else task_texture(TaskCatalog.get_task(id), TaskArt.INSERTED)
 	if texture != null:
 		slot.clip_contents = kind == "hero"
-		var art := cartridge_art(slot, texture, Vector2(5, 0 if kind == "hero" else 5))
+		var art := cartridge_art(slot, texture, Vector2(5, 0 if kind == "hero" else 5), kind, id)
 		if kind == "hero":
 			# 全长英雄卡带裁进机器时，用插入态原稿封住裁切线。
 			var edge := AtlasTexture.new()

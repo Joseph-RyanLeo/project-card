@@ -122,6 +122,7 @@ func rush(state: BattleSquadState) -> void:
 		var target := random_unit(1 - state.side)
 		if target != null:
 			hit(state, target, controller._random.randi_range(1, 4), CardData.ActionType.RANGED, true, "芦叶吹箭手")
+			controller.present_keyword(&"rush", state, target)
 	if active(state, &"forest_blowpipe", true):
 		var candidates: Array[BattleSquadState] = controller.get_primary_target_candidates(1 - state.side)
 		candidates = candidates.filter(func(target: BattleSquadState) -> bool: return not target.has_effective_shadow())
@@ -131,7 +132,9 @@ func rush(state: BattleSquadState) -> void:
 			return controller._is_actor_before(a, b)
 		)
 		if not candidates.is_empty():
+			var item := state.squad_data.get_equipped_item()
 			hit(state, candidates[0], controller._random.randi_range(1, 6), CardData.ActionType.RANGED, true, "吹箭")
+			controller.present_keyword(&"rush", state, candidates[0], item.instance_id)
 
 
 func random_unit(side: int, opponent := true) -> BattleSquadState:
@@ -188,8 +191,10 @@ func on_action_launched(action: Dictionary) -> void:
 		var ally := random_unit(actor.side, false)
 		if ally != null:
 			ally.grant_protection(&"forest_duckweed_shaman", 1)
+			controller.present_keyword(&"echo", actor, ally)
 	if active(actor, &"forest_weakened_spirit") and event.target != null:
 		controller.twisted_vein.add_modifier(event.target, BattleModifier.Stat.ACTION_VALUE, -1, &"forest_weakened_spirit")
+		controller.present_keyword(&"echo", actor, event.target)
 	if upgraded(actor) and active(actor, &"forest_hollow_mage"):
 		for ally: BattleSquadState in controller.get_living_states(actor.side):
 			if hollow(ally):
@@ -209,8 +214,10 @@ func on_effect_resolved(event: BattleEffectEvent) -> void:
 	var target := event.target
 	if event.is_base_action and target != null:
 		if active(actor, &"forest_vine_caller") and not event.suppresses_echo:
-			for neighbor: BattleSquadState in neighbors(target):
+			var targets := neighbors(target)
+			for neighbor: BattleSquadState in targets:
 				hit(actor, neighbor, controller._random.randi_range(1, 6), CardData.ActionType.MAGIC, true, "藤腔鸣者")
+			if not targets.is_empty(): controller.present_keyword(&"echo", actor, targets[0])
 		if event.effect_kind == BattleEffectEvent.EffectKind.HEALING and not event.missed and upgraded(actor) and active(actor, &"forest_hollow_priest") and not first_heals.has(actor):
 			first_heals[actor] = true
 			target.grant_protection(&"forest_hollow_priest", 5)
@@ -308,15 +315,19 @@ func on_defeated(state: BattleSquadState) -> void:
 
 
 func last_wish(state: BattleSquadState) -> void:
+	var first: BattleSquadState
 	if active(state, &"forest_curse_elemental", false, true):
 		for target: BattleSquadState in controller.get_all_states():
 			if target.alive and target.current_health > 0.0 and not target.is_banished:
 				hit(state, target, 1, CardData.ActionType.MAGIC, true, "诅咒元素遗愿")
+				if first == null: first = target
 	if active(state, &"forest_twisted_treant", false, true):
-		controller.summon_content_minion(state, BONE, null, -1 if state.alive else state.formation_index)
+		first = controller.summon_content_minion(state, BONE, null, -1 if state.alive else state.formation_index)
 	if active(state, &"forest_moss_carrier", false, true):
 		for neighbor: BattleSquadState in controller.get_death_neighbors(state):
 			controller.twisted_vein.add_modifier(neighbor, BattleModifier.Stat.REINFORCEMENT, 2, &"forest_moss_carrier")
+			if first == null: first = neighbor
+	if first != null: controller.present_keyword(&"last_wish", state, first)
 
 
 func on_bone_departure() -> void:

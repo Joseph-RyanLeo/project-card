@@ -66,7 +66,7 @@ func _run() -> void:
 	check(summary.contains("生命 +2"), "永久生命成长进入结算摘要")
 	var registry: Dictionary = main._build_card_definition_registry()
 	main.ordinary_shop_service.config.allowed_pack_ids = ["silvermoon_chapter"]
-	main.run_reward_state.pending_random_card_requests.assign([{"amount": 100, "parameters": {"card_type": "minion", "rarity": "I"}}])
+	check(main.run_reward_state.enqueue_random_card_request({"entry_id": &"silvermoon_pool_test", "amount": 100, "parameters": {"card_type": "minion", "rarity": "I"}}), "通用奖励进入待抽取队列")
 	var before: int = main.owned_card_collection.size()
 	check(main._resolve_pending_random_cards().success, "通用奖励真实抽取100张")
 	check(main.owned_card_collection.get_cards().slice(before).all(func(card: OwnedCard) -> bool: return card.card_data.pack_id == &"silvermoon_chapter"), "通用奖励不泄漏敌方扭曲矿脉卡池")
@@ -84,6 +84,7 @@ func _run() -> void:
 					check(card.emblem_slots.filter(func(slot: Dictionary) -> bool: return not slot.is_empty()).size() == mini(count, card.emblem_slots.size()), "逐单卡填纹章且受槽位限制")
 					check(card.emblem_slots.all(func(slot: Dictionary) -> bool: return slot.is_empty() or slot.emblem_id in EmblemLibraryData.get_basic_emblem_ids()), "仅I级纹章")
 	var maze := ShortMazeController.new()
+	maze._main = main
 	maze.content = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo2/short_maze_content.json"))
 	for day: int in range(1, 9):
 		maze.run.day = day

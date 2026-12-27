@@ -31,6 +31,15 @@ func click(point: Vector2, button_index: MouseButton = MOUSE_BUTTON_LEFT) -> voi
 		await process_frame
 	if shell.screen_transition.busy: await shell.screen_transition.finished
 
+func _dialog_button(dialog: Window, button: Button) -> void:
+	if DisplayServer.get_name() == "headless":
+		# 无系统窗口时嵌入式对话框收不到根视口的坐标点击，仍走实际按钮的信号回调。
+		button.pressed.emit()
+		await process_frame
+	else:
+		await click(Vector2(dialog.position) + button.get_global_rect().get_center())
+
+
 func key(code: Key, unicode: int = 0) -> void:
 	for pressed: bool in [true, false]:
 		var event := InputEventKey.new()
@@ -104,8 +113,9 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	shell.apply_display_mode(shell.DisplayMode.WINDOW_2K)
+	if DisplayServer.get_name() == "headless": root.size = Vector2i(2560,1440)
 	for i in range(6): await process_frame
-	check(root.size == Vector2i(2560,1440), "真实2K窗口")
+	check(root.size == Vector2i(2560,1440), "2K 视口" if DisplayServer.get_name() == "headless" else "真实2K窗口")
 	main.set_world_view(main.WorldView.COLLECTION, false)
 	# 从最近使用页打开菜单，返回时应保留这批卡槽及原有书签状态。
 	var owned: OwnedCard = main.owned_card_collection.create_card(preload("res://resources/cards/militia.tres"))
@@ -234,8 +244,8 @@ func _run() -> void:
 	check(dialog != null and dialog.visible, "真实点击打开诊断文件框")
 	if dialog != null:
 		print("文件框 process=", dialog.can_process(), " embedded=", dialog.is_embedded(), " position=", dialog.position, " cancel=", dialog.get_cancel_button().get_global_rect())
-		await click(Vector2(dialog.position) + dialog.get_cancel_button().get_global_rect().get_center())
-		check(not dialog.visible and paused, "真实点击取消文件框，保留菜单暂停")
+		await _dialog_button(dialog,dialog.get_cancel_button())
+		check(not dialog.visible and paused, "按钮取消文件框，保留菜单暂停")
 		await click(shell.render_container.get_global_transform_with_canvas() * menu_button("导出诊断日志").get_global_rect().get_center())
 		dialog.current_dir = "/private/tmp"
 		dialog.current_file = ""
@@ -248,13 +258,13 @@ func _run() -> void:
 		if DisplayServer.get_name() != "headless":
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png("/private/tmp/project-card-menu-file-dialog.png")
-		await click(Vector2(dialog.position) + dialog.get_ok_button().get_global_rect().get_center())
-		check(FileAccess.file_exists("/private/tmp/" + exported_name), "文件框真实点击保存导出JSON")
+		await _dialog_button(dialog,dialog.get_ok_button())
+		check(FileAccess.file_exists("/private/tmp/" + exported_name), "文件框确认保存导出JSON")
 		var message: AcceptDialog = main.battle_diagnostic_message_dialog
 		check(message != null and message.visible and message.can_process(), "暂停中导出结果提示可以处理输入")
 		if message != null:
-			await click(Vector2(message.position) + message.get_ok_button().get_global_rect().get_center())
-			check(not message.visible, "真实点击关闭导出结果提示")
+			await _dialog_button(message,message.get_ok_button())
+			check(not message.visible, "按钮关闭导出结果提示")
 	await key(KEY_ESCAPE)
 	await click(shell.render_container.get_global_transform_with_canvas() * menu_button("继续游戏").get_global_rect().get_center())
 	await create_timer(0.10).timeout

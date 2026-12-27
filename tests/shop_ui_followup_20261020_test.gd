@@ -10,33 +10,33 @@ func capture(file: String) -> void:
 	await RenderingServer.frame_post_draw
 	shell.internal_viewport.get_texture().get_image().save_png("/private/tmp/project-card-followup-" + file + ".png")
 
-func _enemy_trays_stowed() -> bool:
-	for tray: Control in [main.enemy_resource_tray, main.enemy_spell_preparation_tray]:
+func _all_trays_stowed() -> bool:
+	for tray: Control in [main.enemy_resource_tray, main.enemy_spell_preparation_tray, main.spell_preparation_tray, main.player_resource_tray]:
 		if tray.is_visible_in_tree() or bool(tray.get_meta("expanded", false)):
 			return false
 	return true
 
 func _check_combat_trays() -> void:
-	check(_enemy_trays_stowed(), "离开商店回到备战后，敌方双托盘仍完全隐藏")
+	check(main.enemy_resource_tray.visible and not main.enemy_spell_preparation_tray.visible, "离店回到备战，敌方只展开资源")
 	main.current_phase = main.GamePhase.BATTLE
-	main._refresh_enemy_side_trays()
+	main._refresh_side_trays()
 	await create_timer(0.12).timeout
 	var frame: Control = main.world_content.get_node("BattlefieldWoodPad")
 	check(main.enemy_resource_tray.visible and main.enemy_spell_preparation_tray.visible
 		and main.enemy_resource_tray.position.x < frame.position.x
 		and main.enemy_spell_preparation_tray.position.x + main.enemy_spell_preparation_tray.size.x > frame.get_rect().end.x,
-		"开战时敌方双托盘分别向左右滑出")
-	await create_timer(main.ENEMY_TRAY_SLIDE_SECONDS).timeout
+		"开战时保留敌方资源，敌方法术向右滑出")
+	await create_timer(main.SIDE_TRAY_SLIDE_SECONDS).timeout
 	check(main.enemy_resource_tray.position == main.ENEMY_RESOURCE_TRAY_POSITION
 		and main.enemy_spell_preparation_tray.position == main.ENEMY_SPELL_TRAY_POSITION, "两块托盘滑到原战斗位置")
 	main.current_phase = main.GamePhase.RESULT
-	main._refresh_enemy_side_trays()
+	main._refresh_side_trays()
 	check(main.enemy_spell_preparation_tray.mouse_behavior_recursive == Control.MOUSE_BEHAVIOR_DISABLED, "收起时立即关闭敌方法术图标的输入")
-	await create_timer(main.ENEMY_TRAY_SLIDE_SECONDS + 0.05).timeout
+	await create_timer(main.SIDE_TRAY_SLIDE_SECONDS + 0.05).timeout
 	main._refresh_resource_preparation_trays()
 	main._set_result_battlefield_visible(true)
-	check(_enemy_trays_stowed() and main.enemy_resource_tray.position == main.ENEMY_RESOURCE_TRAY_STOWED
-		and main.enemy_spell_preparation_tray.position == main.ENEMY_SPELL_TRAY_STOWED, "结算与战后查看战场时双托盘和把手都收在棋盘后方")
+	check(_all_trays_stowed() and main.enemy_resource_tray.position == main.ENEMY_RESOURCE_TRAY_STOWED
+		and main.enemy_spell_preparation_tray.position == main.ENEMY_SPELL_TRAY_STOWED, "结算与战后查看战场时四个托盘和把手都收在棋盘后方")
 
 func _run() -> void:
 	create_timer(100).timeout.connect(func(): push_error("界面追加验收超时"); quit(1))
@@ -47,13 +47,13 @@ func _run() -> void:
 	root.add_child(shell)
 	shell.apply_display_mode(shell.DisplayMode.WINDOW_2K)
 	await create_timer(0.6).timeout
-	check(_enemy_trays_stowed() and main.player_resource_tray.visible and main.spell_preparation_tray.visible, "备战时完全隐藏敌方两侧并保留我方托盘")
+	check(main.enemy_resource_tray.visible and not main.enemy_spell_preparation_tray.visible and main.player_resource_tray.visible and main.spell_preparation_tray.visible, "备战时双方资源和我方法术可见")
 	main.run_reward_state.gold = 1499999
 	main.ordinary_shop_service.rng.seed = 12
 	main._generate_ordinary_shop(false)
 	main._toggle_ordinary_shop()
 	await create_timer(0.7).timeout
-	check(_enemy_trays_stowed(), "进入商店后敌方双托盘连把手一起收起")
+	check(_all_trays_stowed(), "进入商店后四个托盘连把手一起收起")
 	if OS.get_cmdline_user_args().has("trays-only"):
 		main._toggle_ordinary_shop()
 		await create_timer(0.5).timeout
@@ -117,7 +117,7 @@ func _run() -> void:
 	var index := _deal("ioann_prayer", 1499999)
 	check(index >= 0 and maze.select_path(maze.run.paths[index].path_id), "进入真实事件描述页")
 	await create_timer(0.25).timeout
-	check(_enemy_trays_stowed(), "随机事件阶段敌方两侧全部收起")
+	check(_all_trays_stowed(), "随机事件阶段四个托盘全部收起")
 	var labels: Array[Node] = maze._event_table.detail_body.find_children("*", "Label", true, false)
 	check(not labels.is_empty() and labels[0].visible_characters > 0 and labels[0].visible_characters < (labels[0] as Label).get_total_character_count(), "事件描述按字出现，开始时没有直接全部显示")
 	var before: int = labels[0].visible_characters

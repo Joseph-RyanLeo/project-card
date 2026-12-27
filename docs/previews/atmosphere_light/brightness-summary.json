@@ -1,0 +1,15 @@
+{
+  "checks": 239,
+  "failures": [],
+  "captures": 72,
+  "control_max_absolute_delta": {
+    "player_3d_figure": 0.0,
+    "player_spell_drawer": 0.0,
+    "player_resource_drawer": 0.0,
+    "enemy_spell_drawer": 0.0,
+    "enemy_resource_drawer": 0.0,
+    "battle_felt": 0.0,
+    "card_art": 0.0
+  },
+  "metric": "Rec.709系数加权的截图sRGB平均值，0到1；不是线性光能。ROI包含背景，事件ROI由模型AABB投影。"
+}

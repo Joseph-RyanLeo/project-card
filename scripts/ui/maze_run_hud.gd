@@ -3,16 +3,10 @@ extends Control
 const LIFE_TRACK_POSITION := Vector2(840, 5) # 失败保护和生命值轨道的原生位置
 
 ## 顶栏只读取迷宫数据；滚轮动画不改变天数、轮次或奖励。
-const DIR := "res://assets/ui/board_revision_20261019/"
-const HERO_DIR := "res://assets/ui/hero_progress_20261019/"
-const HeroProgressLampsScript = preload("res://scripts/ui/hero_progress_lamps.gd")
-const FONT: Font = preload("res://assets/fonts/chill_7.ttf")
+const MapLayout = preload("res://scripts/ui/map_function_layout.gd")
+const MapPlinth = preload("res://scripts/ui/map_function_plinth.gd")
 const ROLL_SECONDS: float = 0.24 # 日内与跨天图标滚动切换的时长
 const MARKER_SIZE := Vector2(13, 13) # 顶栏亮点的原生尺寸与滚轮窗口大小
-const HERO_WORLD_POSITION := Vector2(1084, 749) # 英雄底板固定世界位置；视角移动只改变屏幕上的位置
-const TALENT_POSITIONS: Array[Vector2] = [Vector2(47, 235), Vector2(103, 235), Vector2(47, 281), Vector2(103, 281)] # 四个天赋位按新版参考图对齐底板
-const TALENT_COLORS: Array[Color] = [Color("2b7718"), Color("1e6bcd"), Color("7a25bb"), Color("e7bd55")] # 1／4／7／10级天赋选中后依次为绿、蓝、紫、金
-const TALENT_EMPTY_COLOR := Color("8c8d8e") # 原稿未选择天赋的灰色
 var _art: Dictionary = {}
 var _slots: Array[Control] = []
 var _fronts: Array[TextureRect] = []
@@ -25,10 +19,7 @@ var protection: int = 2
 var alive: bool = true
 const RuneNumber = preload("res://scripts/ui/rune_number_display.gd")
 var _gold: RuneNumber
-var _hero_label: Label
 var _hero_panel: Control
-var _hero_progress_lamps: HeroProgressLampsScript
-var _talent_slots: Array[ColorRect] = []
 
 
 func initialize(main: Control) -> void:
@@ -38,7 +29,7 @@ func initialize(main: Control) -> void:
 	z_index = 2600 # 顶栏在事件面板和普通战场上方
 	size = Vector2(1280, 34) # 世界顶部数值区范围，随WorldContent一起滚动
 	for key: String in ["floor_track", "day_track", "floor_marker", "day_sun_red", "day_sun_gold", "day_moon", "floor_label", "day_label", "life_track", "gold_track", "life_shield", "life_heart", "gold_icon"]:
-		_art[key] = load(DIR + key + ".png")
+		_art[key] = preload("res://scripts/ui/tabletop_header.gd").hud_texture(key)
 	for index: int in 8:
 		var slot := Control.new()
 		slot.name = "DaySlot%d" % (index + 1)
@@ -59,42 +50,26 @@ func initialize(main: Control) -> void:
 	_gold.character_spacing = -1 # 相邻数字仅重合黑色描边，七位余额仍能完整放进金币槽
 	add_child(_gold)
 	var hero_panel := Control.new()
-	hero_panel.name = "IoannInformationPanel"
-	hero_panel.position = HERO_WORLD_POSITION
-	hero_panel.size = Vector2(185, 357) # 新版变窄蓝色底板的原生尺寸
+	hero_panel.name = "IoannSkillArea"
+	hero_panel.position = MapLayout.for_map("twisted_vein").hero
+	hero_panel.size = Vector2(185, 168) # 伊奥恩的圆盘和四处柱位，英雄详情从头像查看
 	hero_panel.mouse_filter = Control.MOUSE_FILTER_PASS
 	_hero_panel = hero_panel
 	main.world_content.add_child(hero_panel)
-	for entry: Array in [[HERO_DIR + "hero_panel.png", Vector2.ZERO], [HERO_DIR + "ritual_outer.png", Vector2(32, 17)], [HERO_DIR + "ritual_inner.png", Vector2(41, 26)], [DIR + "hero_columns_gray.png", Vector2(5, 6)], [DIR + "hero_columns_white.png", Vector2(5, -10)]]:
-		var image := TextureRect.new()
-		image.texture = load(String(entry[0]))
-		image.position = entry[1]
-		image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hero_panel.add_child(image)
-	_hero_label = Label.new()
-	_hero_label.position = Vector2(23, 145) # 新版姓名区域相对蓝板的位置
-	_hero_label.size = Vector2(144, 42) # 保留实际姓名，等级经验改用下方灯条表达
-	_hero_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hero_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_hero_label.add_theme_font_override("font", FONT)
-	_hero_label.add_theme_font_size_override("font_size", 14) # 英雄姓名字号
-	_hero_label.add_theme_color_override("font_color", Color("cda255"))
-	_hero_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hero_panel.add_child(_hero_label)
-	_hero_progress_lamps = HeroProgressLampsScript.new()
-	_hero_progress_lamps.name = "HeroProgressLamps"
-	_hero_progress_lamps.position = Vector2(16, 197) # 新参考图中灯槽相对蓝色底板的位置
-	hero_panel.add_child(_hero_progress_lamps)
-	for index: int in TALENT_POSITIONS.size():
-		var slot := ColorRect.new()
-		slot.name = "HeroTalent%d" % [1, 4, 7, 10][index]
-		slot.position = TALENT_POSITIONS[index]
-		slot.size = Vector2(36, 36) # 原稿天赋色块的原生尺寸
-		slot.color = TALENT_EMPTY_COLOR
-		slot.mouse_filter = Control.MOUSE_FILTER_STOP
-		hero_panel.add_child(slot)
-		_talent_slots.append(slot)
+	var plinth := MapPlinth.new()
+	plinth.name = "HeroRitualMapPlinth"
+	plinth.hero = true
+	plinth.size = hero_panel.size
+	hero_panel.add_child(plinth)
+	var lighting: Node = main.world_content.get_node_or_null("WoodWorld")
+	if lighting != null and lighting.has_signal("map_changed"):
+		lighting.connect("map_changed", _apply_map_layout)
+		_apply_map_layout(String(lighting.get("map_id")))
+
+
+func _apply_map_layout(map_id: String) -> void:
+	_hero_panel.position = MapLayout.for_map(map_id).hero
+	_hero_panel.set_meta("map_id", map_id)
 
 
 func sync(maze: Node, animate: bool = true) -> void:
@@ -104,20 +79,8 @@ func sync(maze: Node, animate: bool = true) -> void:
 	protection = maze.run.failure_protection
 	alive = maze.run.battle_results.is_empty() or String(maze.run.battle_results.back().ending) not in ["ordinary_loss", "boss_loss"]
 	set_displayed_gold(maze.displayed_event_gold())
-	_hero_label.text = "伊奥恩·沃登"
-	_hero_progress_lamps.sync(maze.hero)
-	_hero_panel.tooltip_text = maze.hero_description()
+	_hero_panel.tooltip_text = "至高天 · 哨位可随时取回，暂不消耗或发放祝福" if maze.hero.has_talent("firmament_blessing") else "伊奥恩 · 选择至高天后可将哨位放上柱座"
 	maze._main.player_avatar_button.tooltip_text = "左键切换视角" if maze._main.is_smith_tutorial() else maze.hero_description() + "\n左键切换视角；右键查看详情"
-	for index: int in _talent_slots.size():
-		var level: int = [1, 4, 7, 10][index]
-		var id: String = maze.hero.selected_talents.get(str(level), "")
-		var slot := _talent_slots[index]
-		slot.color = TALENT_EMPTY_COLOR if id.is_empty() else TALENT_COLORS[index]
-		if id.is_empty():
-			slot.tooltip_text = "%d级天赋：尚未选择" % level
-		else:
-			var talent: Dictionary = maze.rewards.config.talents[id]
-			slot.tooltip_text = "%d级 · %s\n%s" % [level, talent.display_name, talent.source_text]
 	set_day_marker((maze.run.day - 1) % 8 + 1, maze.run.round_index, animate)
 	queue_redraw()
 

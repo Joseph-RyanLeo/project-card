@@ -172,7 +172,7 @@ func _build_controls() -> void:
 	var tool_grid := GridContainer.new()
 	tool_grid.columns = 2
 	tool_grid.add_theme_constant_override("h_separation", BOOK_GUTTER)
-	tool_grid.add_theme_constant_override("v_separation", MENU_BUTTON_SEPARATION)
+	tool_grid.add_theme_constant_override("v_separation", 2) # 七行工具仍须放进 306 像素高的书页
 	tools.add_child(tool_grid)
 	for entry: Array in preload("res://scripts/ui/developer_tool_catalog.gd").ENTRIES:
 		_add_button(tool_grid, entry[0], entry[1], tool_requested.emit.bind(entry[2]))
@@ -180,7 +180,7 @@ func _build_controls() -> void:
 	_add_button(tool_grid, "导出诊断日志", "ExportRunDiagnosticsButton", diagnostic_export_requested.emit)
 	for button: Control in tool_grid.get_children():
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# 开发工具按两页排成六行，底部操作共用一行，避免按钮伸到书页下方。
+	# 开发工具按两页分列，底部操作共用一行，避免按钮伸到书页下方。
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", BOOK_GUTTER)
 	tools.add_child(footer)
@@ -218,6 +218,12 @@ func _add_button(parent: Control, title: String, node_name: String, action: Call
 	result.custom_minimum_size = MENU_BUTTON_SIZE
 	result.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	return result
+
+
+func mount_battle_seed(panel: PanelContainer) -> void:
+	# 直接迁入原种子控件，继续使用 Main 的保存、随机生成及战斗阶段锁定逻辑。
+	panel.reparent(_tasks.get_child(0), false)
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 
 func _confirm_abandon() -> void:

@@ -3,7 +3,6 @@ extends RefCounted
 
 ## 只读计分：读取完整实例，不读取堆叠后的可见面，也不修改卡牌。
 const Library = preload("res://scripts/data/emblem_library_data.gd")
-const Inventory = preload("res://scripts/data/emblem_sticker_inventory.gd")
 const Save = preload("res://scripts/data/run_save_service.gd")
 const GRADE := [10, 20, 40, 80, 160]
 const RUNE_POINTS := [3, 12, 24] # 已刮符文 I～III 级基础分，贴纸品级分另计
@@ -72,7 +71,6 @@ static func calculate(cards: Array[OwnedCard], exhausted: Dictionary, inventory:
 		base += int(entry.total)
 	var toolbox: Array[Dictionary] = []
 	for sticker: Dictionary in inventory:
-		if Inventory.is_dropped(sticker): continue
 		var score := sticker_score(sticker)
 		toolbox.append({"name": String(sticker.get("emblem_id", sticker.get("wound_id", ""))), "total": score, "sticker": sticker.duplicate(true)})
 		base += score

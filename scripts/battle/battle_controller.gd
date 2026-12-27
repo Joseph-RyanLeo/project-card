@@ -55,6 +55,7 @@ signal effect_resolved(event: BattleEffectEvent)
 signal damage_applied(armor: float, health: float, event: BattleEffectEvent, target: BattleSquadState)
 signal integer_settlement_resolved(event: Dictionary)
 signal kill_resolved(killer: BattleSquadState, target: BattleSquadState, event: BattleEffectEvent)
+signal keyword_presented(key: StringName, source: BattleSquadState, target: BattleSquadState, card_id: StringName)
 signal squad_defeated(state: BattleSquadState)
 signal wound_gained(state: BattleSquadState, wound_id: StringName)
 signal repair_interrupted(state: BattleSquadState)
@@ -168,6 +169,17 @@ var _has_task_scrolls := false
 var _forbidden_wound_pool: Array = []
 const EventPotionRules = preload("res://scripts/data/event_potion_rules.gd")
 var _death_wound_checked: Dictionary = {}
+
+
+## 仅在关键词实际执行后通知展示层。允许来源已阵亡，或效果没有小队目标。
+func present_keyword(key: StringName, source: BattleSquadState, target: BattleSquadState = null, card_id: StringName = &"") -> void:
+	# 仅由显式标注的交易效果在提交后调用，来源付款，目标收款。
+	if key == &"trade" and (source == null or target == null or source == target): return
+	if source == null and card_id.is_empty(): return
+	if card_id.is_empty() and source != null and source.squad_data != null:
+		var owner := source.squad_data.get_effect_source_instance()
+		if owner != null: card_id = owner.instance_id
+	keyword_presented.emit(key, source, target, card_id)
 
 
 func _ready() -> void:
@@ -369,6 +381,7 @@ func _apply_blood_oath_rush(state: BattleSquadState) -> bool:
 		return false
 	state.runtime_base_health_growth += amount
 	_check_crystallization_threshold(state)
+	present_keyword(&"rush", state, state, state.squad_data.get_equipped_item().instance_id)
 	return true
 
 
@@ -454,6 +467,7 @@ func _use_opening_event_potions() -> void:
 		if forbidden and _forbidden_wound_pool.is_empty(): continue
 		var equipment_owner := BattleEffectOwnerRef.for_state(state, BattleEffectDefinition.OwnerKind.EQUIPMENT_INSTANCE)
 		if not record_pending_equipment_consumption(equipment_owner, item.card_data.content_effect, state.runtime_id, 0): continue
+		present_keyword(&"rush", state, state, item.instance_id)
 		if _has_seraphina: task_cards.observe_rush(state, 0)
 		var owner := BattleEffectOwnerRef.for_owned_card_in_state(state, target)
 		var growth := _apply_forbidden_potion(state, target, owner, effect) if forbidden else EventPotionRules.growth(mask, target)
@@ -966,28 +980,32 @@ func _apply_emblem_rush_effects(entering_state: BattleSquadState = null, side: i
 
 
 func _apply_emblem_rush(state: BattleSquadState, registration: Dictionary, include_reinforcement: bool) -> bool:
+	var target: BattleSquadState
 	var definition: Dictionary = registration.get("definition", {})
 	var reinforcement := int(definition.get("reinforcement", 0))
 	if reinforcement != 0 and include_reinforcement:
 		_add_emblem_reinforcement(state, registration, reinforcement)
+		target = state
 	var charge := float(definition.get("rush_charge", 0.0))
-	if charge > 0.0:
-		_charge_state(state, charge)
-	if bool(definition.get("rush_convert_rightmost_rune", false)):
-		_convert_rightmost_rune_to_fire(state)
+	if charge > 0.0 and _charge_state(state, charge):
+		target = state
+	if bool(definition.get("rush_convert_rightmost_rune", false)) and _convert_rightmost_rune_to_fire(state):
+		target = state
 	if int(definition.get("adjacent_protection", 0)) > 0:
 		for ally: BattleSquadState in _get_adjacent_allies(state):
 			ally.grant_protection(StringName("emblem:%s:protection" % registration.get("instance_id", "")), int(definition.get("adjacent_protection", 0)))
 			record_task_buff(state, ally, String(registration.get("instance_id", "")))
+			if target == null: target = ally
 	var adjacent_reinforcement := int(definition.get("adjacent_reinforcement", 0))
 	var adjacent_charge := float(definition.get("adjacent_rush_charge", 0.0))
-	if adjacent_reinforcement <= 0 and adjacent_charge <= 0.0:
-		return true
-	for ally: BattleSquadState in _get_adjacent_allies(state):
-		if adjacent_reinforcement > 0:
-			_add_emblem_reinforcement(ally, registration, adjacent_reinforcement)
-		if adjacent_charge > 0.0:
-			_charge_state(ally, adjacent_charge, state, String(registration.get("instance_id", "")))
+	if adjacent_reinforcement > 0 or adjacent_charge > 0.0:
+		for ally: BattleSquadState in _get_adjacent_allies(state):
+			if adjacent_reinforcement > 0:
+				_add_emblem_reinforcement(ally, registration, adjacent_reinforcement)
+				if target == null: target = ally
+			if adjacent_charge > 0.0 and _charge_state(ally, adjacent_charge, state, String(registration.get("instance_id", ""))):
+				if target == null: target = ally
+	if target != null: present_keyword(&"rush", state, target, registration.owner.instance_id)
 	return true
 
 
@@ -1010,6 +1028,7 @@ func _replay_wound_rush(state: BattleSquadState, registration: Dictionary, amoun
 
 func _add_wound_reinforcement(target: BattleSquadState, registration: Dictionary, amount: int) -> void:
 	_add_status_reinforcement(target, registration, amount, "突击", "突击强化")
+	present_keyword(&"rush", target, target, registration.owner.instance_id)
 
 
 func _add_status_reinforcement(
@@ -1088,13 +1107,14 @@ func _add_emblem_reinforcement(
 	target.modifiers.add_modifier(modifier)
 
 
-func _charge_state(target: BattleSquadState, seconds: float, source: BattleSquadState = null, group: String = "") -> void:
+func _charge_state(target: BattleSquadState, seconds: float, source: BattleSquadState = null, group: String = "") -> bool:
 	if target == null or not target.alive or seconds <= 0.0:
-		return
+		return false
 	var before := target.remaining_cooldown
 	target.charge_action_cooldown(seconds)
 	if source != null and target.remaining_cooldown < before:
 		record_task_buff(source, target, group)
+	return target.remaining_cooldown < before
 
 
 func _get_adjacent_allies(source: BattleSquadState) -> Array[BattleSquadState]:
@@ -1847,10 +1867,7 @@ func _attack_target_tier(candidate: BattleSquadState, preference: int, beast_att
 	# “野兽不会优先攻击”高于耀眼及常规类型偏好，但并不使目标永久不可选。
 	if beast_attack and candidate.has_targeting_keyword(&"beast_last"):
 		return 4
-	var dazzling := not ignores_dazzling and (
-		candidate.squad_data.has_indicator(CelestialIndicator.Kind.SUN)
-		or (not sun_active and _has_non_sun_dazzling(candidate))
-	)
+	var dazzling := not ignores_dazzling and has_effective_dazzling(candidate, sun_active)
 	if preference >= 0:
 		if candidate.get_effective_action_type() == preference:
 			return 0 if dazzling else 1
@@ -1858,10 +1875,14 @@ func _attack_target_tier(candidate: BattleSquadState, preference: int, beast_att
 	return 0 if dazzling else 1
 
 
-func has_effective_dazzling(candidate: BattleSquadState) -> bool:
+func has_effective_dazzling(candidate: BattleSquadState, sun_active: Variant = null) -> bool:
 	if candidate.squad_data.has_indicator(CelestialIndicator.Kind.SUN):
 		return true
-	return not _has_active_sun_indicator() and _has_non_sun_dazzling(candidate)
+	# 同一次选目标或显示同步可共用全场判定。单独查询仍实时读取，false 也是有效结果。
+	if sun_active == null: sun_active = _has_active_sun_indicator()
+	return not sun_active and (
+		candidate.squad_data.has_indicator(CelestialIndicator.Kind.STAR) or candidate.has_targeting_keyword(&"dazzling")
+	)
 
 
 func _has_active_sun_indicator() -> bool:
@@ -1869,10 +1890,6 @@ func _has_active_sun_indicator() -> bool:
 		if state.alive and state.current_health > 0.0 and state.squad_data.has_indicator(CelestialIndicator.Kind.SUN):
 			return true
 	return false
-
-
-func _has_non_sun_dazzling(candidate: BattleSquadState) -> bool:
-	return candidate.squad_data.has_indicator(CelestialIndicator.Kind.STAR) or candidate.has_targeting_keyword(&"dazzling")
 
 
 func _on_indicator_action_launched(actor: BattleSquadState) -> void:
@@ -2808,8 +2825,9 @@ func _select_base_actions(actors: Array[BattleSquadState], living_snapshot: Arra
 
 func _roll_action_blindness(actor: BattleSquadState) -> Dictionary:
 	var reinforcement := 0
-	var ignores_failure := twisted_vein != null and twisted_vein.has_lamp_aura(actor)
-	for wound_id: StringName in _get_unmasked_wound_ids(actor):
+	var wounds := _get_unmasked_wound_ids(actor)
+	var ignores_failure := not wounds.is_empty() and twisted_vein != null and twisted_vein.has_lamp_aura(actor)
+	for wound_id: StringName in wounds:
 		var sides := 0
 		var failure_below := 0
 		var success_above := 6
@@ -2874,6 +2892,7 @@ func notify_spell_triggered(spell_instance_id: StringName, activation_index: int
 			false
 		)
 		_add_status_reinforcement(state, registration, reinforcement, "启咒", "魔痕强化")
+		present_keyword(&"incantation", state, state, registration.owner.instance_id)
 		if int(definition.get("spell_stun_every", 0)) > 0:
 			third_tier_squads[state.runtime_id] = {
 				"state": state,
@@ -3239,11 +3258,13 @@ func _int_array_to_strings(values: Array) -> Array[String]:
 	return result
 
 
-func _get_unmasked_wound_ids(state: BattleSquadState) -> Array[StringName]:
+# 撕裂逐槽处理，同名伤势也要把各自的拥有者传给界面；其他调用只需伤势 ID。
+func _get_unmasked_wound_ids(state: BattleSquadState, owner_ids: Variant = null) -> Array[StringName]:
 	var result: Array[StringName] = []
 	if state == null or state.squad_data == null:
 		return result
 	var active_ids := state.get_unmasked_active_injuries()
+	if active_ids.is_empty(): return result
 	for slot: Dictionary in state.squad_data.get_visible_wound_slots():
 		var owner := state.squad_data.get_owned_card(slot.get("card") as CardData)
 		var slot_index := int(slot.get("slot_index", -1))
@@ -3255,6 +3276,7 @@ func _get_unmasked_wound_ids(state: BattleSquadState) -> Array[StringName]:
 		var wound_id := StringName(String(owner.wound_slots[slot_index].get("wound_id", "")))
 		if not wound_id.is_empty():
 			result.append(wound_id)
+			if owner_ids != null: owner_ids.append(owner.instance_id)
 	return result
 
 
@@ -3385,17 +3407,21 @@ func _build_action(
 			candidates.append(candidate)
 	if action_type == CardData.ActionType.HEAL:
 		var wounded: Array[BattleSquadState] = []
+		var missing_ratios: Array[float] = []
+		var largest_missing_ratio := -1.0
 		for candidate: BattleSquadState in candidates:
-			if candidate.current_health < float(candidate.get_max_health()):
-				wounded.append(candidate)
+			var maximum := float(candidate.get_max_health())
+			if candidate.current_health >= maximum: continue
+			var ratio := clampf(1.0 - candidate.current_health / maximum, 0.0, 1.0) if maximum > 0.0 else 0.0
+			wounded.append(candidate)
+			missing_ratios.append(ratio)
+			largest_missing_ratio = maxf(largest_missing_ratio, ratio)
 		if not wounded.is_empty():
-			var largest_missing_ratio := -1.0
-			for candidate: BattleSquadState in wounded:
-				largest_missing_ratio = maxf(largest_missing_ratio, _missing_health_ratio(candidate))
+			# 在精确最大值确定后再判并列，保留原顺序和加权抽签的随机消耗。
 			candidates.clear()
-			for candidate: BattleSquadState in wounded:
-				if is_equal_approx(_missing_health_ratio(candidate), largest_missing_ratio):
-					candidates.append(candidate)
+			for index: int in wounded.size():
+				if is_equal_approx(missing_ratios[index], largest_missing_ratio):
+					candidates.append(wounded[index])
 	var confused_random_target := styx != null and (styx.confused.has(actor) or actor.has_unmasked_wound(&"混乱烙印") or actor.has_unmasked_wound(&"识咒"))
 	if confused_random_target:
 		candidates.clear()
@@ -3558,12 +3584,6 @@ func _apply_primary_healing_wound_bonus(
 	event.exact_amount = event.formula.exact_result
 
 
-func _missing_health_ratio(state: BattleSquadState) -> float:
-	if state == null or state.get_max_health() <= 0:
-		return 0.0
-	return clampf(1.0 - state.current_health / float(state.get_max_health()), 0.0, 1.0)
-
-
 func _is_actor_before(left: BattleSquadState, right: BattleSquadState) -> bool:
 	if left.side != right.side:
 		return left.side == BattleSquadState.Side.PLAYER
@@ -3598,6 +3618,7 @@ func _make_value_event(action: Dictionary, target: BattleSquadState, element_mul
 	event.effect_kind = _kind_for_action(action_type)
 	event.uses_attack_type_multiplier = event.effect_kind == BattleEffectEvent.EffectKind.DAMAGE
 	event.is_base_action = base_action
+	if base_action: event.action_palette = preload("res://scripts/battle/battle_action_palette.gd").from_pattern(pattern)
 	event.is_equipment_repeat = bool(action.get("equipment_repeat", false))
 	event.is_attack_action_damage = event.is_damage()
 	if base_action: element_multiplier *= float(action.get("action_scale", 1.0))
@@ -3974,17 +3995,23 @@ func _apply_wound_echo_effects(actor: BattleSquadState) -> void:
 	rare.echo(actor)
 	if styx != null: styx.echo(actor)
 	if actor.alive and actor.current_health > 0.0 and actor.equipped_card_is(&"pain_whip"):
+		var item := actor.squad_data.get_equipped_item()
 		_emit_wound_damage(actor, actor, 2.0, &"苦痛之鞭", "pain_whip_echo", _take_group_id(), true)
 		if actor.current_health > 0.0:
 			_add_story_modifier(actor, BattleModifier.Stat.REINFORCEMENT, 3.0, &"pain_whip")
-	for wound_id: StringName in _get_unmasked_wound_ids(actor):
+		present_keyword(&"echo", actor, actor, item.instance_id)
+	var owners: Array[StringName] = []
+	var wounds := _get_unmasked_wound_ids(actor, owners)
+	for index: int in wounds.size():
+		var wound_id := wounds[index]
 		var self_damage := 0
 		match wound_id:
 			&"撕裂Ⅰ": self_damage = 1
 			&"撕裂Ⅱ": self_damage = 3
 			&"撕裂Ⅲ": self_damage = 4
 		if self_damage > 0:
-			_emit_wound_damage(actor, actor, float(self_damage), wound_id, "wound_tear_echo", _take_group_id(), false)
+			if _emit_wound_damage(actor, actor, float(self_damage), wound_id, "wound_tear_echo", _take_group_id(), false):
+				present_keyword(&"echo", actor, actor, owners[index])
 	for registration: Dictionary in _wound_registrations:
 		if registration.get("state") != actor:
 			continue
@@ -3994,6 +4021,7 @@ func _apply_wound_echo_effects(actor: BattleSquadState) -> void:
 		if duration <= 0.0:
 			continue
 		actor.apply_sleep(StringName(String(registration.get("instance_id", ""))), elapsed_seconds + duration)
+		present_keyword(&"echo", actor, actor, registration.owner.instance_id)
 
 
 func _apply_emblem_echo_effects(actor: BattleSquadState) -> void:
@@ -4009,16 +4037,17 @@ func _apply_emblem_echo_effects(actor: BattleSquadState) -> void:
 		var roll := int(_roll_probability(actor, sides, 1).get("total", 0))
 		if roll == int(definition.get("echo_success_roll", sides)):
 			_add_emblem_reinforcement(actor, registration, int(definition.get("echo_reinforcement", 0)), "回响")
+			present_keyword(&"echo", actor, actor, registration.owner.instance_id)
 
 
-func _convert_rightmost_rune_to_fire(state: BattleSquadState) -> void:
+func _convert_rightmost_rune_to_fire(state: BattleSquadState) -> bool:
 	if state == null:
-		return
+		return false
 	var slots := state.get_active_rune_slots()
 	if slots.is_empty():
-		return
+		return false
 	var rightmost := slots[-1] as Dictionary
-	state.set_runtime_rune_override(
+	return state.set_runtime_rune_override(
 		rightmost.get("card") as CardData,
 		int(rightmost.get("rune_index", -1)),
 		CardData.ElementType.FIRE
@@ -4376,15 +4405,15 @@ func _record_resource_wound_heal(actor: BattleSquadState, owner: BattleEffectOwn
 	return true
 
 
-func _record_resource_card_award(owner: BattleEffectOwnerRef, card: CardData, effect_id: StringName, actor: BattleSquadState, timestamp: int) -> void:
-	if card == null: return
-	if actor.side == BattleSquadState.Side.PLAYER and not _player_enabled_packs.is_empty() and not _player_enabled_packs.has(String(card.pack_id)): return
-	if actor.side == BattleSquadState.Side.PLAYER and card.is_unique_while_owned() and int(_reward_held_card_counts().get(card.id, 0)) > 0: return
+func _record_resource_card_award(owner: BattleEffectOwnerRef, card: CardData, effect_id: StringName, actor: BattleSquadState, timestamp: int) -> bool:
+	if card == null: return false
+	if actor.side == BattleSquadState.Side.PLAYER and not _player_enabled_packs.is_empty() and not _player_enabled_packs.has(String(card.pack_id)): return false
+	if actor.side == BattleSquadState.Side.PLAYER and card.is_unique_while_owned() and int(_reward_held_card_counts().get(card.id, 0)) > 0: return false
 	if actor.side == BattleSquadState.Side.ENEMY:
-		if card.card_type == CardData.CardType.RESOURCE: spawn_content_resource(card, actor.side)
-		elif card.card_type == CardData.CardType.EQUIPMENT: equip_npc_reward(actor, card)
-		return
-	record_pending_run_reward(owner, BattleRunRewardLedger.KIND_OWNED_CARD_AWARD, 1, effect_id, actor.runtime_id, timestamp, {"card_id": card.id, "card_name": card.display_name})
+		if card.card_type == CardData.CardType.RESOURCE: return spawn_content_resource(card, actor.side) != null
+		elif card.card_type == CardData.CardType.EQUIPMENT: return equip_npc_reward(actor, card)
+		return false
+	return record_pending_run_reward(owner, BattleRunRewardLedger.KIND_OWNED_CARD_AWARD, 1, effect_id, actor.runtime_id, timestamp, {"card_id": card.id, "card_name": card.display_name})
 
 
 func _random_shard_definition() -> CardData:
@@ -5040,9 +5069,9 @@ func _emit_wound_damage(
 	visual_id: StringName,
 	group_id: int,
 	pierces_armor: bool
-) -> void:
+) -> bool:
 	if target == null or not target.alive or target.current_health <= 0.0 or amount <= 0.0:
-		return
+		return false
 	var event := BattleEffectEvent.new()
 	event.group_id = group_id
 	event.sequence_index = 1
@@ -5072,7 +5101,7 @@ func _emit_wound_damage(
 		event.missed = true
 		event.exact_amount = 0.0
 		effect_resolved.emit(event)
-		return
+		return false
 	var split := target.apply_damage_exact(event.exact_amount, source, event, pierces_armor)
 	event.health_amount = float(split.get("health_damage", 0.0))
 	event.effective_amount = event.health_amount
@@ -5084,6 +5113,7 @@ func _emit_wound_damage(
 	_ensure_formula_source_snapshots(event)
 	effect_resolved.emit(event)
 	direct_damage_resolved.emit(target, wound_id, roundi(event.effective_amount))
+	return true
 
 
 func _build_due_continuous_followups() -> Array[BattleEffectEvent]:
@@ -5163,12 +5193,15 @@ func _apply_blood_oath_glory(actor: BattleSquadState, defeated: BattleSquadState
 	_blood_oath_glory[item.instance_id] = true
 	var owner := BattleEffectOwnerRef.for_state(actor, BattleEffectDefinition.OwnerKind.EQUIPMENT_INSTANCE)
 	var timestamp := roundi(elapsed_seconds * 1000000.0)
+	var applied := false
 	for change: Array in [[OwnedCard.STAT_BASE_VALUE, 2.0], [OwnedCard.STAT_MAX_HEALTH, 5.0]]:
 		if record_pending_permanent_growth(owner, change[0], change[1], &"blood_oath_whip", actor.runtime_id, timestamp):
 			var previous_maximum := actor.get_max_health() if change[0] == OwnedCard.STAT_MAX_HEALTH else 0
 			item.apply_permanent_growth(change[0], change[1])
+			applied = true
 			if change[0] == OwnedCard.STAT_MAX_HEALTH:
 				actor.apply_max_health_increase(previous_maximum, float(change[1]))
+	if applied: present_keyword(&"glory", actor, defeated, item.instance_id)
 
 
 func _finalize_batch() -> void:
@@ -5381,8 +5414,8 @@ func _record_emblem_last_wish_rewards(state: BattleSquadState) -> void:
 			continue
 		var definition := registration.get("definition", {}) as Dictionary
 		var gold := int(definition.get("last_wish_gold", 0))
-		if gold > 0:
-			record_pending_run_reward(owner, BattleRunRewardLedger.KIND_GOLD, gold, StringName("emblem_%s_last_wish" % registration.get("instance_id", "")), state.runtime_id, logical_time_us)
+		var paid := gold > 0 and record_pending_run_reward(owner, BattleRunRewardLedger.KIND_GOLD, gold, StringName("emblem_%s_last_wish" % registration.get("instance_id", "")), state.runtime_id, logical_time_us)
+		if paid: present_keyword(&"last_wish", state, null, registration.owner.instance_id)
 		if bool(definition.get("last_wish_random_basic_emblem", false)):
 			var pool := EmblemLibraryData.get_basic_emblem_ids()
 			if pool.is_empty():
@@ -5390,7 +5423,7 @@ func _record_emblem_last_wish_rewards(state: BattleSquadState) -> void:
 			var emblem_id := pool[_random.randi_range(0, pool.size() - 1)] as StringName
 			var reward_instance_id := StringName("%s:emblem_reward:%d" % [battle_instance_id, _next_reward_instance_sequence])
 			_next_reward_instance_sequence += 1
-			record_pending_run_reward(
+			if record_pending_run_reward(
 				owner,
 				BattleRunRewardLedger.KIND_RANDOM_EMBLEM_INSTANCE,
 				1,
@@ -5398,7 +5431,8 @@ func _record_emblem_last_wish_rewards(state: BattleSquadState) -> void:
 				state.runtime_id,
 				logical_time_us,
 				{"emblem_id": emblem_id, "emblem_instance_id": reward_instance_id, "source": "treasure_last_wish"}
-			)
+			) and not paid:
+				present_keyword(&"last_wish", state, null, registration.owner.instance_id)
 
 
 func _apply_wound_corpse_effects(state: BattleSquadState) -> void:
@@ -5413,6 +5447,7 @@ func _apply_wound_corpse_effects(state: BattleSquadState) -> void:
 		var poison_tier := int(definition.get("corpse_poison_tier", 0))
 		if poison_tier <= 0:
 			continue
+		var target: BattleSquadState
 		for ally: BattleSquadState in _get_adjacent_allies(state):
 			if int(definition.get("corpse_adjacent_damage", 0)) > 0:
 				_emit_wound_damage(
@@ -5424,12 +5459,14 @@ func _apply_wound_corpse_effects(state: BattleSquadState) -> void:
 					_take_group_id(),
 					false
 				)
-			_apply_temporary_poison(ally, poison_tier)
+			var applied := _apply_temporary_poison(ally, poison_tier)
+			if target == null and (applied or int(definition.get("corpse_adjacent_damage", 0)) > 0): target = ally
+		if target != null: present_keyword(&"last_wish", state, target, registration.owner.instance_id)
 
 
-func _apply_temporary_poison(state: BattleSquadState, poison_tier: int, empty_only: bool = false) -> void:
+func _apply_temporary_poison(state: BattleSquadState, poison_tier: int, empty_only: bool = false) -> bool:
 	if state == null or state.squad_data == null or poison_tier <= 0:
-		return
+		return false
 	var poison_ids: Array[StringName] = [&"中毒Ⅰ", &"中毒Ⅱ", &"中毒Ⅲ"]
 	var active_ids := state.get_unmasked_active_injuries()
 	var poison_slot: Dictionary = {}
@@ -5451,14 +5488,14 @@ func _apply_temporary_poison(state: BattleSquadState, poison_tier: int, empty_on
 		elif current_id.is_empty() and empty_slot.is_empty():
 			empty_slot = {"owner": owner, "slot_index": slot_index}
 	if highest_tier >= poison_tier:
-		return
+		return false
 	var target_slot := poison_slot if highest_tier > 0 and not empty_only else empty_slot
 	if target_slot.is_empty():
-		return
+		return false
 	var owner := target_slot.get("owner") as OwnedCard
 	var slot_index := int(target_slot.get("slot_index", -1))
 	if owner == null or slot_index < 0:
-		return
+		return false
 	var original_state: Dictionary = target_slot.get("wound_state", {}) as Dictionary
 	var mutation_exists := false
 	for mutation: Dictionary in _temporary_wound_slot_mutations:
@@ -5500,6 +5537,7 @@ func _apply_temporary_poison(state: BattleSquadState, poison_tier: int, empty_on
 			"next_time": elapsed_seconds + 2.0,
 			"paused_remaining": INF,
 		})
+	return true
 
 
 func _restore_temporary_wound_slots() -> void:
@@ -5851,7 +5889,7 @@ func make_mining_event(actor: BattleSquadState, resource: RefCounted, followup_d
 	return event
 
 
-func execute_effect_mining(actor: BattleSquadState, count: int, followup_damage: float = 0.0) -> void:
+func execute_effect_mining(actor: BattleSquadState, count: int, followup_damage: float = 0.0) -> bool:
 	var resources: Array[RefCounted] = []
 	for resource: RefCounted in player_resource_states + enemy_resource_states:
 		if not resource.destroyed and resource.current_health > 0: resources.append(resource)
@@ -5861,17 +5899,17 @@ func execute_effect_mining(actor: BattleSquadState, count: int, followup_damage:
 		events.append(make_mining_event(actor, resource, followup_damage))
 	# 在任何命中/收获之前锁定两张不同资源，不把第一次收获生成的资源加入本动作。
 	for event: BattleEffectEvent in events: launch_content_effect(event)
+	return not events.is_empty()
 
 
-func execute_content_action(actor: BattleSquadState, dead: bool = false) -> void:
+func execute_content_action(actor: BattleSquadState, dead: bool = false) -> bool:
 	if not dead:
-		execute_immediate_action(actor, actor.get_effective_action_type())
-		return
+		return execute_immediate_action(actor, actor.get_effective_action_type())
 	var living: Array[BattleSquadState] = get_living_states(0)
 	living.append_array(get_living_states(1))
 	var type: CardData.ActionType = actor.death_action_snapshot.get("action_type", actor.get_effective_action_type())
 	var action := _build_action(actor, living, type)
-	if action.is_empty(): return
+	if action.is_empty(): return false
 	if action.get("resource_target") == null:
 		action["pattern"] = actor.death_action_snapshot["pattern"]
 		action["action_formula_snapshot"] = actor.death_action_snapshot["action_formula_snapshot"]
@@ -5897,6 +5935,7 @@ func execute_content_action(actor: BattleSquadState, dead: bool = false) -> void
 			for carrier: BattleEffectEvent in carriers: next.append_array(_build_element_events(action, carrier, action["element_groups"][index], index + 1))
 			_resolve_effect_layer(next)
 			carriers = next
+	return true
 
 
 func execute_targeted_healing(actor: BattleSquadState, target: BattleSquadState) -> void:
@@ -6082,11 +6121,12 @@ func reset_content_state(state: BattleSquadState, replacement: SquadData) -> voi
 
 
 func award_forest_fugitive_gold(killer: BattleSquadState, victim: BattleSquadState) -> void:
-	record_pending_run_reward(
+	if record_pending_run_reward(
 		BattleEffectOwnerRef.for_state(killer, BattleEffectDefinition.OwnerKind.OWNING_PLAYER),
 		BattleRunRewardLedger.KIND_GOLD, 1, &"forest_fugitive", victim.runtime_id,
 		roundi(elapsed_seconds * 1000000.0)
-	)
+	):
+		present_keyword(&"last_wish", victim, killer)
 
 
 func spawn_content_resource(definition: CardData, side: int) -> RefCounted:

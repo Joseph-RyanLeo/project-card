@@ -109,9 +109,10 @@ func indicator_input() -> void:
 	check(maze.deployed.size() == 1 and maze.deployed[0].region == "back", "原生松手换排使用同一部署规则")
 	await click(maze._sentry_views.back.get_global_rect().get_center())
 	await click(main.spell_preparation_tray.get_global_rect().get_center())
-	check(maze.deployed[0].region == "spells" and maze._sentry_views.spells.position == Vector2.ZERO, "点击放入法术区，图标在左上角")
+	await create_timer(maze.SENTRY_MOVE_SECONDS + 0.05).timeout
+	check(maze.deployed[0].region == "spells" and maze._sentry_views.spells.position.is_equal_approx(Vector2(78, 259)), "点击放入法术区，图标在底栏中央")
 	check(maze.deployed[0].instance_id == id and maze.deployed[0].visual_variant == variant, "两种操作保持实例、外观和容量")
-	check(main.load_run_from_path(main.run_save_path) and maze._sentry_views.spells.position == Vector2.ZERO, "法术区哨位位置读档后保留")
+	check(main.load_run_from_path(main.run_save_path) and maze._sentry_views.spells.position.is_equal_approx(Vector2(78, 259)), "法术区哨位位置读档后保留")
 	await click(main.player_avatar_button.get_global_rect().get_center())
 	await create_timer(main.VIEW_TWEEN_DURATION + 0.05).timeout
 	await click(maze._sentry_views.spells.get_global_rect().get_center())

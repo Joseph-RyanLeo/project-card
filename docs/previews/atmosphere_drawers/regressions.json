@@ -1,0 +1,27 @@
+[
+  {
+    "test": "short_shoot",
+    "exit_code": 0,
+    "log": "docs/previews/atmosphere_drawers/short_shoot.log"
+  },
+  {
+    "test": "spell_preparation",
+    "exit_code": 0,
+    "log": "docs/previews/atmosphere_drawers/spell_preparation.log"
+  },
+  {
+    "test": "sentry_drawer",
+    "exit_code": 0,
+    "log": "docs/previews/atmosphere_drawers/sentry_drawer.log"
+  },
+  {
+    "test": "resource_720p",
+    "exit_code": 0,
+    "log": "docs/previews/atmosphere_drawers/resource_720p.log"
+  },
+  {
+    "test": "resource_2k",
+    "exit_code": 0,
+    "log": "docs/previews/atmosphere_drawers/resource_2k.log"
+  }
+]

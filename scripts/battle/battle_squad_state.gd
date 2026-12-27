@@ -19,6 +19,7 @@ enum Side { PLAYER, ENEMY }
 const INITIAL_CONTENT_SLEEP_SOURCE: StringName = &"initial_content_sleep"
 const INITIAL_CONTENT_SLEEP_SECONDS: float = 30.0 # 信徒和残骸入场后暂停普通行动的时长
 const DRAGON_SLEEP_SECONDS: float = 60.0 # 躯干和新龙尾暂停普通行动的时长
+const DARK_RUNE_EFFECT := &"visible_dark_rune" # 暗符文强化与其他来源的强化分别同步
 
 const CHANNEL_HEALTH_DAMAGE: StringName = &"health_damage"
 const CHANNEL_ARMOR_DAMAGE: StringName = &"armor_damage"
@@ -409,8 +410,10 @@ func has_active_rot() -> bool:
 func get_max_health() -> int:
 	if squad_data == null: return 0
 	if has_unmasked_wound(&"结晶") or has_active_rot(): return 1
-	var runes := get_active_rune_stat_bonus(&"max_health")
-	var health := squad_data.get_unconverted_max_health() + runes - squad_data.get_visible_rune_stat_bonus(&"max_health")
+	var health := squad_data.get_unconverted_max_health()
+	# 小队上限已包含可见符文。只有战斗中改变了槽位或倍率，才需要以实际加成替换它。
+	if rune_base_multiplier != 1 or not runtime_rune_overrides.is_empty() or (not masking_forbidden and not masked_rune_slots.is_empty()):
+		health = health + get_active_rune_stat_bonus(&"max_health") - squad_data.get_visible_rune_stat_bonus(&"max_health")
 	health += runtime_base_health_growth - get_masked_emblem_bonus(&"max_health")
 	var temporary_health := modifiers.get_additive(BattleModifier.Stat.MAX_HEALTH)
 	if has_unmasked_wound(&"晶体化"):
@@ -432,7 +435,8 @@ func get_target_weight(active_slots: Variant = null) -> int:
 	var item := squad_data.get_equipped_item() if squad_data != null else null
 	if item != null and item.card_data.content_effect == &"portable_mine_lamp" and not is_banished and not has_effective_shadow() and not has_runtime_keyword(&"silenced"): base += 1.0
 	base += float(get_active_rune_stat_bonus(&"target_priority", active_slots))
-	if has_unmasked_wound(&"暗蚀") and not priority_reduction_forbidden:
+	var dark_erosion := has_unmasked_wound(&"暗蚀")
+	if dark_erosion and not priority_reduction_forbidden:
 		base -= 4.0
 	var priority_delta := modifiers.get_additive(BattleModifier.Stat.TARGET_PRIORITY)
 	if priority_reduction_forbidden:
@@ -442,9 +446,7 @@ func get_target_weight(active_slots: Variant = null) -> int:
 				priority_delta += maxf(modifier.value, 0.0)
 	var adjusted := roundi(base + priority_delta)
 	# 带 target_priority 标记的卡牌显式允许最低0；暗蚀仍保证合法普通候选保留至少1权重。
-	var minimum_weight := 0 if has_targeting_keyword(&"target_priority") else 1
-	if has_unmasked_wound(&"暗蚀"):
-		minimum_weight = 1
+	var minimum_weight := 0 if not dark_erosion and has_targeting_keyword(&"target_priority") else 1
 	return clampi(adjusted, minimum_weight, 99)
 
 
@@ -479,17 +481,18 @@ func has_targeting_keyword(keyword: StringName) -> bool:
 		return true
 	# 伤势关键词按当前未遮蔽实例读取，不能在开战时永久复制到运行时关键词表。
 	var active_injuries := get_unmasked_active_injuries()
-	for slot: Dictionary in squad_data.get_visible_wound_slots():
-		var owner := squad_data.get_owned_card(slot.get("card") as CardData)
-		var slot_index := int(slot.get("slot_index", -1))
-		if owner == null or slot_index < 0 or slot_index >= owner.wound_slots.size():
-			continue
-		var injury_id := StringName("%s:wound:%d" % [owner.instance_id, slot_index])
-		if not active_injuries.has(injury_id):
-			continue
-		var wound_id := StringName(String(owner.wound_slots[slot_index].get("wound_id", "")))
-		if StringName(String((EmblemLibraryData.WOUND_BATTLE_EFFECTS.get(wound_id, {}) as Dictionary).get("keyword", ""))) == keyword:
-			return true
+	if not active_injuries.is_empty():
+		for slot: Dictionary in squad_data.get_visible_wound_slots():
+			var owner := squad_data.get_owned_card(slot.get("card") as CardData)
+			var slot_index := int(slot.get("slot_index", -1))
+			if owner == null or slot_index < 0 or slot_index >= owner.wound_slots.size():
+				continue
+			var injury_id := StringName("%s:wound:%d" % [owner.instance_id, slot_index])
+			if not active_injuries.has(injury_id):
+				continue
+			var wound_id := StringName(String(owner.wound_slots[slot_index].get("wound_id", "")))
+			if StringName(String((EmblemLibraryData.WOUND_BATTLE_EFFECTS.get(wound_id, {}) as Dictionary).get("keyword", ""))) == keyword:
+				return true
 	if not card_effects_suppressed():
 		for card: CardData in squad_data.horizontal_cards:
 			if card != null and card.has_keyword(keyword) and (card.content_effect.is_empty() or (card == get_effect_source() and not is_banished and not has_effective_shadow() and not has_runtime_keyword(&"silenced"))):
@@ -584,9 +587,9 @@ func spend_rare(symbol: String) -> bool:
 	return true
 
 
-func _rare_bonus(zeal := false) -> int:
+func _rare_bonus(zeal := false, active_slots: Variant = null) -> int:
 	if squad_data == null or is_banished or not squad_data.has_rare_runes(): return 0
-	var slots := get_active_rune_slots()
+	var slots: Array[Dictionary] = get_active_rune_slots() if active_slots == null else active_slots
 	return SquadData.rare_bonus(slots, _pattern_for(slots), get_effective_action_type(), not squad_data.get_equipped_items().is_empty(), zeal)
 
 
@@ -619,7 +622,7 @@ func apply_dark_rune_reinforcement(add_to_tracked: bool = false) -> void:
 		# 每队最多三卡九槽，用原槽编号，避免遮蔽或转色时出现来源重号。
 		var slot_id := squad_data.horizontal_cards.find(card) * 3 + rune_index + 1
 		modifier.source_instance_id = dark_rune_reinforcement_sources.get(key, -3000000 - runtime_id * 10 - slot_id)
-		modifier.effect_id = &"visible_dark_rune"
+		modifier.effect_id = DARK_RUNE_EFFECT
 		modifier.source_runtime_id = runtime_id
 		modifier.contribution_sources.append({
 			"role": "强化",
@@ -636,8 +639,14 @@ func apply_dark_rune_reinforcement(add_to_tracked: bool = false) -> void:
 
 
 func sync_dark_rune_reinforcement_activity() -> void:
-	if dark_rune_reinforcement_sources.is_empty():
-		return
+	if dark_rune_reinforcement_sources.is_empty(): return
+	# 强化消耗后来源仍保留防止重复发放。暂时被遮蔽的修正也要参与同步。
+	var pending := false
+	for modifier: BattleModifier in modifiers.modifiers:
+		if modifier.effect_id == DARK_RUNE_EFFECT:
+			pending = true
+			break
+	if not pending: return
 	var active_keys: Dictionary = {}
 	for slot: Dictionary in get_active_rune_slots():
 		if int(slot.get("element", -1)) == CardData.ElementType.DARK:
@@ -777,7 +786,7 @@ func is_injury_masked(injury_id: StringName) -> bool:
 
 func get_masked_wound_indices_by_card() -> Dictionary:
 	var result: Dictionary = {}
-	if squad_data == null:
+	if squad_data == null or masking_forbidden or injury_mask_sources.is_empty():
 		return result
 	for slot: Dictionary in squad_data.get_visible_wound_slots():
 		var card := slot.get("card") as CardData
@@ -804,21 +813,20 @@ func grant_runtime_keyword(keyword: StringName, source_instance_id: int) -> bool
 
 
 func revoke_runtime_keyword(keyword: StringName, source_instance_id: int) -> void:
-	var sources := runtime_keyword_sources.get(keyword, {}) as Dictionary
+	if not runtime_keyword_sources.has(keyword): return
+	var sources := runtime_keyword_sources[keyword] as Dictionary
 	sources.erase(source_instance_id)
 	if sources.is_empty():
 		runtime_keyword_sources.erase(keyword)
-	else:
-		runtime_keyword_sources[keyword] = sources
 
 
 func has_runtime_keyword(keyword: StringName) -> bool:
-	return not (runtime_keyword_sources.get(keyword, {}) as Dictionary).is_empty()
+	return runtime_keyword_sources.has(keyword) and not (runtime_keyword_sources[keyword] as Dictionary).is_empty()
 
 
 func get_masked_rune_indices_by_card() -> Dictionary:
 	var result: Dictionary = {}
-	if masking_forbidden: return result
+	if masking_forbidden or masked_rune_slots.is_empty(): return result
 	for slot_value: Variant in masked_rune_slots.values():
 		var slot := slot_value as Dictionary
 		var card := slot.get("card") as CardData
@@ -941,9 +949,10 @@ func get_doorboard_toy_bonus() -> int:
 
 
 func get_zeal_layers() -> int:
+	var slots := get_active_rune_slots()
 	return (
 		roundi(modifiers.get_additive(BattleModifier.Stat.ZEAL)) - get_masked_emblem_bonus(&"zeal")
-		+ get_active_rune_stat_bonus(&"zeal") + _rare_bonus(true)
+		+ get_active_rune_stat_bonus(&"zeal", slots) + _rare_bonus(true, slots)
 		+ gilded_zeal_penalty
 		+ (squad_data.get_action_source_zeal() + squad_data.get_equipment_zeal_delta() if squad_data != null else 0)
 		+ (
@@ -984,7 +993,8 @@ func advance_action_cooldown(seconds: float) -> void:
 		cooldown_progress = 1.0
 	else:
 		cooldown_progress = clampf(cooldown_progress + maxf(seconds, 0.0) / interval, 0.0, 1.0)
-	_sync_remaining_cooldown()
+	# 进度换算期间没有效果结算，使用本次刚算出的间隔。下个逻辑时刻仍重新读取热诚。
+	_sync_remaining_cooldown(interval)
 
 
 func charge_action_cooldown(seconds: float) -> void:
@@ -999,6 +1009,7 @@ func apply_sleep(source_instance_id: StringName, until_time: float) -> void:
 
 
 func expire_sleep_sources(now: float) -> void:
+	if sleep_source_until.is_empty(): return
 	for source_value: Variant in sleep_source_until.keys():
 		if float(sleep_source_until[source_value]) <= now + 0.0001:
 			sleep_source_until.erase(source_value)
@@ -1220,9 +1231,9 @@ func get_buff_stacks(buff_id: StringName) -> int:
 	return int(buff_stacks.get(buff_id, 0))
 
 
-func _sync_remaining_cooldown() -> void:
+func _sync_remaining_cooldown(interval: float = get_action_interval()) -> void:
 	_syncing_cooldown = true
-	remaining_cooldown = maxf((1.0 - cooldown_progress) * get_action_interval(), 0.0)
+	remaining_cooldown = maxf((1.0 - cooldown_progress) * interval, 0.0)
 	_syncing_cooldown = false
 
 

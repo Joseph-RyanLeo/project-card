@@ -119,17 +119,33 @@ func _test_spell_durability_number_layout() -> void:
 	await process_frame
 
 
-func _check_spell_visual(visual: Control, texture: Texture2D, expected_size: Vector2) -> void:
+func _check_spell_visual(visual: Control, texture: Texture2D, expected_size: Vector2, source_size := Vector2(168, 168)) -> void:
 	var shadow := visual.get_node_or_null("SpellShadow") as TextureRect
 	_expect(
-		visual.size == expected_size and texture.get_size() == expected_size * 4.0
+		visual.size.is_equal_approx(expected_size) and texture.get_size() == source_size
+		and is_equal_approx(visual.size.aspect(), source_size.aspect())
 		and visual.material == SpellPreparationIconStyle.BODY_LIGHT
 		and visual.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		and shadow != null and shadow.texture == texture and shadow.size == expected_size
+		and shadow != null and shadow.texture == texture and shadow.size == visual.size
 		and shadow.material == SpellPreparationIconStyle.SHADOW_LIGHT
 		and shadow.show_behind_parent and shadow.mouse_filter == Control.MOUSE_FILTER_IGNORE,
-		"%s 保持原控件尺寸，主体线性采样，投影隔离且不拦截输入" % visual.name
+		"%s 等比显示且尺寸符合布局，主体线性采样，投影隔离且不拦截输入" % visual.name
 	)
+
+
+func _check_plain_header(texture: Texture2D) -> void:
+	var image := texture.get_image()
+	# 只检查旧角钉和两侧星点所在的六小块，允许木色随主体投影渐变。
+	var plain := true
+	for center: Vector2i in [Vector2i(6, 6), Vector2i(36, 6), Vector2i(6, 36), Vector2i(36, 36), Vector2i(5, 21), Vector2i(37, 21)]:
+		var texel := center * 4
+		var wood := image.get_pixelv(texel)
+		plain = plain and wood.r > wood.g and wood.g > wood.b and wood.a == 1.0
+		for y in range(-4, 4):
+			for x in range(-4, 4):
+				var delta := image.get_pixelv(texel + Vector2i(x, y)) - wood
+				plain = plain and maxf(absf(delta.r), maxf(absf(delta.g), absf(delta.b))) < 0.20
+	_expect(plain and image.has_mipmaps(), "%s 的木台角部与两侧素净，保留多级采样" % texture.resource_path.get_file())
 
 
 func _test_main_preparation_snapshot_and_save() -> void:
@@ -145,10 +161,24 @@ func _test_main_preparation_snapshot_and_save() -> void:
 		and main.spell_preparation_tray.mouse_filter == Control.MOUSE_FILTER_IGNORE,
 		"法术板使用原比例原尺寸素材，位于种子下方并把背景绘制在战场底板后"
 	)
+	for texture: Texture2D in main.spell_preparation_tray.HEADERS:
+		_check_plain_header(texture)
 	for tray: Control in [main.spell_preparation_tray, main.enemy_spell_preparation_tray]:
-		for column: Control in tray._columns:
+		for i: int in tray._columns.size():
+			var column: Control = tray._columns[i]
 			var header := column.get_child(0) as TextureRect
-			_check_spell_visual(header, header.texture, Vector2(42, 43))
+			_check_spell_visual(header, header.texture, Vector2(46, 46 * 43.0 / 42.0), Vector2(168, 172))
+			var seat := Rect2(column.position + header.position, Vector2.ONE * header.size.x)
+			var center := Vector2((37 if tray.enemy_display else 42) + 58 * i, 30)
+			_expect(seat.get_center().is_equal_approx(center) and seat.end.y < tray.LIST_TOP,
+				"分类牌的方座中心对齐左右抽屉槽口，底部不侵入令牌区")
+			var light := header.get_node("HeaderLight") as TextureRect
+			_expect(
+				light.texture == header.texture and light.size == header.size
+				and light.material.get_shader_parameter("header_size") == header.size
+				and light.mouse_filter == Control.MOUSE_FILTER_IGNORE and header.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+				"分类牌与充能释放层共用图形及尺寸，不拦截鼠标"
+			)
 	var master_bus_index := AudioServer.get_bus_index("Master")
 	main.battle_volume_slider.value = 40.0
 	var audio_volume_applied := is_equal_approx(
@@ -310,6 +340,12 @@ func _test_main_preparation_snapshot_and_save() -> void:
 		"滚动到条件列中段时仍按可见指针行命中，内容高度保留最后一张完整图标"
 	)
 	main.spell_preparation_tray.call("_clear_insertion_preview")
+	condition_scroll.scroll_vertical = 1000
+	await process_frame
+	var last_icon: Control = main.spell_preparation_tray._icons_by_instance_id[scroll_cards.back().instance_id]
+	_expect(condition_scroll.get_global_rect().encloses(last_icon.get_global_rect())
+		and not main.spell_preparation_tray._can_drop_data(Vector2(100, 283), scroll_drag_data)
+		and not ghost.visible, "长列能滚到完整末张，底栏拒绝法术并清除虚影")
 	main.prepared_spell_instance_ids.assign(original_order)
 	main.spell_preparation_capacity = 10
 	main._refresh_spell_preparation_tray()
@@ -477,6 +513,9 @@ func _test_main_preparation_snapshot_and_save() -> void:
 		and is_zero_approx(main.battle_controller.elapsed_seconds),
 		"开场卡面演出期间行动冷却与战斗计时未推进"
 	)
+	# 图形窗口的卡面要播完才会通知控制器。沿用任务流程测试的等待方式。
+	if not main.battle_controller._opening_spell_presentation_done:
+		await main.spell_cast_presentation_tween.finished
 	main.battle_controller.advance_time(0.30)
 	_expect(
 		not main.battle_controller._opening_spell_active
@@ -607,8 +646,10 @@ func _test_opening_spell_alternation() -> void:
 	root.add_child(controller)
 	controller.use_projectile_timing = false
 	var cast_order: Array[StringName] = []
-	controller.spell_cast_started.connect(func(spell: OwnedCard, _generation: int, _duration: float) -> void:
+	controller.spell_cast_started.connect(func(spell: OwnedCard, generation: int, _duration: float) -> void:
 		cast_order.append(spell.instance_id)
+		# 单独运行的控制器没有 Main 负责回报演出结束。
+		controller.notify_spell_presentation_finished(spell.instance_id, generation)
 	)
 	controller.start_battle(
 		[_entry(SquadData.from_card(player), &"player_front", 0, 60.0)],
@@ -893,6 +934,7 @@ func _turn_overlay_ghost_state(main: Node, wanted: OwnedCard) -> Dictionary:
 
 func _new_main() -> Node:
 	var main := MAIN_SCENE.instantiate()
+	main.run_save_path = SAVE_PATH + ".fixture"
 	root.add_child(main)
 	await process_frame
 	return main

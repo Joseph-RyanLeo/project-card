@@ -4,6 +4,8 @@ var _fight: BattleController
 var _checks := 0
 var _failures := 0
 var _sequence := 0
+var _quests: Array[StringName] = []
+var _trades: Array[Array] = []
 
 
 func _initialize() -> void:
@@ -20,6 +22,7 @@ func _run() -> void:
 	_test_equipment_and_copy()
 	_test_helmet_settlement()
 	_test_mission_battle_tracking()
+	_test_quest_and_trade()
 	_fight.clear_battle()
 	_fight.free()
 	print("镀金委托人审续接：%d 项，%d 失败" % [_checks, _failures])
@@ -53,6 +56,11 @@ func _start(allies: Array[SquadData], foes: Array[SquadData], spells: Array[Owne
 		_fight.free()
 	_fight = BattleController.new()
 	root.add_child(_fight)
+	_quests.clear()
+	_trades.clear()
+	_fight.keyword_presented.connect(func(key: StringName, source: BattleSquadState, target: BattleSquadState, id: StringName):
+		if key == &"quest": _quests.append(id)
+		if key == &"trade": _trades.append([source, target]))
 	_fight.start_battle(_formation(allies, &"player_front"), _formation(foes, &"enemy_front"), 829, false, &"gilded_followup", spells, [], [], [], [], reserve)
 	if not spells.is_empty():
 		_fight.advance_time(spells.size() * BattleController.OPENING_SPELL_PRESENTATION_SECONDS + 0.001)
@@ -163,12 +171,15 @@ func _test_timers_and_movement() -> void:
 	_start([SquadData.from_owned_card(oak), _squad("militia")], [_squad("militia")])
 	_fight.elapsed_seconds = 45.0
 	_fight.gilded.process_due()
+	_fight.gilded.process_due()
+	_check(_quests == [oak.instance_id], "莫格里斯仅在首次达标时提示一次")
 	_check(oak.progress_by_source.get(&"mogris_survived", 0) == 1 and _fight.player_states[1].modifiers.get_additive(BattleModifier.Stat.ACTION_VALUE) == 0.0, "莫格里斯本场记录达标，奖励留到下一场")
 	_start([SquadData.from_owned_card(oak), _squad("militia")], [_squad("militia")])
 	_kill(_fight.player_states[0])
 	_fight.elapsed_seconds = 45.0
 	_fight.gilded.process_due()
 	_check(_fight.player_states[1].modifiers.get_additive(BattleModifier.Stat.ACTION_VALUE) == 5.0 and _fight.player_states[1].modifiers.get_additive(BattleModifier.Stat.MAX_HEALTH) == 10.0, "莫格里斯已触发的独立读秒在阵亡后照常发奖")
+	_check(_quests.is_empty(), "解锁后的常规突击不重复提示任务")
 	var nyx := _owned("nyx_contract_demon")
 	nyx.progress_by_source[OwnedCard.NYX_ROADS_PROGRESS] = 16
 	_start([SquadData.from_owned_card(nyx), _squad("militia")], [_squad("militia")])
@@ -239,6 +250,7 @@ func _test_equipment_and_copy() -> void:
 	_fight.effect_runtime.emit_trigger(BattleEffectDefinition.Trigger.ECHO, {"actor": _fight.player_states[0]})
 	_fight.effect_runtime.process_due(_fight.elapsed_seconds)
 	_check(enemy.current_health == 16.0, "虫刃目标只有一个时两次固定伤害都命中")
+	_check(_quests == [insect.instance_id], "虫刃达标提示装备实例，解锁后的回响不重复提示")
 
 func _test_helmet_settlement() -> void:
 	var collection := OwnedCardCollection.new()
@@ -287,3 +299,21 @@ func _test_mission_battle_tracking() -> void:
 	_check(kill_task.progress_by_source.get(OwnedCard.MISSION_PROGRESS, 0) == 1, "击杀按实际来源累计")
 	_check(spell_task.progress_by_source.get(OwnedCard.MISSION_PROGRESS, 0) == 1, "未佩戴的隐秘任务也记录实际释放的友方法术")
 	_check(_fight.owned_card_change_ledger.get_entries().any(func(entry: Dictionary) -> bool: return entry.owned_card_instance_id == spell_task.instance_id and entry.parameters.get("counter_key") == OwnedCard.MISSION_PROGRESS), "未佩戴的法术进度进入正式战斗账本")
+	_check(_quests.is_empty(), "隐秘任务进度不会提前通知领奖")
+
+
+func _test_quest_and_trade() -> void:
+	var singer := _owned("seraphina_starsinger")
+	singer.progress_by_source[OwnedCard.SERAPHINA_PROGRESS] = OwnedCard.SERAPHINA_REQUIRED - 1
+	_start([SquadData.from_owned_card(singer), _squad("recruiter")], [_squad("militia")])
+	_check(_quests == [singer.instance_id], "塞拉菲娜达标后相邻突击重触，不会重复提示")
+	var payer := _fight.player_states[0]
+	var payee := _fight.enemy_states[0]
+	var player := BattleEffectOwnerRef.for_state(payer, BattleEffectDefinition.OwnerKind.OWNING_PLAYER)
+	_check(_fight.record_pending_run_reward(player, BattleRunRewardLedger.KIND_GOLD, 5, &"quest_test_gold", payer.runtime_id, 0) and _trades.is_empty(), "真实金币入账不等于触发交易关键词")
+	_fight.present_keyword(&"trade", null, payee, singer.instance_id)
+	_fight.present_keyword(&"trade", payer)
+	_fight.present_keyword(&"trade", payer, payer)
+	_check(_trades.is_empty(), "缺少独立付款方、收款方时不播交易")
+	_fight.present_keyword(&"trade", payer, payee)
+	_check(_trades == [[payer, payee]], "显式交易从付款小队指向收款小队")

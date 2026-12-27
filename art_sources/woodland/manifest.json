@@ -2,7 +2,7 @@
   {
     "file": "01_fir.glb",
     "bytes": 459788,
-    "sha256": "5a81708ff3eca7079029f11fc4dbed4ee61713555d60ef75949ea2fb099ee6c1",
+    "sha256": "a7382d40c9a03f19f7d3202ec30b057024643097dd8ac717913dd0bb7861d0b6",
     "mesh_objects": 1,
     "triangles": 7518,
     "near_zero_area": 0,
@@ -22,15 +22,14 @@
       "KHR_materials_specular"
     ],
     "label": "大冷杉",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 51
   },
   {
     "file": "02_fir_young.glb",
     "bytes": 337372,
-    "sha256": "9ac9fad5ab79e1c55e16482e0e25bf0b213e0343fdc35c72ffa1a7b6eba975f0",
+    "sha256": "b529864651208457a174181c565b287e383db3e35dc3e09d30c871a3f2f0c3b7",
     "mesh_objects": 1,
     "triangles": 5594,
     "near_zero_area": 0,
@@ -50,15 +49,14 @@
       "KHR_materials_specular"
     ],
     "label": "小冷杉",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 37
   },
   {
     "file": "03_elder.glb",
-    "bytes": 517484,
-    "sha256": "ab446870a0f9fd4e55cb33ffe01a2a9407809154e98307b6fdbb58f5768ed8b5",
+    "bytes": 527088,
+    "sha256": "70a1b3a6b59b748bb80451bca9306482d3eae4991f99245e2289fcda6b2ed422",
     "mesh_objects": 1,
     "triangles": 10374,
     "near_zero_area": 0,
@@ -79,15 +77,14 @@
       "KHR_materials_specular"
     ],
     "label": "盘根古树",
-    "version": 3,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 22
   },
   {
     "file": "04_oak.glb",
-    "bytes": 422524,
-    "sha256": "0cb3bbbd55ac1e885cb9a7a62f54728bae0bed42934ba606d174ec354cfc70ee",
+    "bytes": 420608,
+    "sha256": "62f40f85a3994e1a2bbc42463b97314809d09cf93af41b9de15b5fd0cb873d23",
     "mesh_objects": 1,
     "triangles": 8362,
     "near_zero_area": 0,
@@ -108,15 +105,14 @@
       "KHR_materials_specular"
     ],
     "label": "弯干栎树",
-    "version": 3,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 22
   },
   {
     "file": "05_sapling.glb",
-    "bytes": 359196,
-    "sha256": "79bd8db53aac6b74fea09c2500f3a63a7975e7359777b680f835716bf899de67",
+    "bytes": 355836,
+    "sha256": "96f9f94bc62b9b81f7e0e3a7afe1d195fffbb6caf5e0330a0af4dfac7f81d4aa",
     "mesh_objects": 1,
     "triangles": 7096,
     "near_zero_area": 0,
@@ -137,17 +133,16 @@
       "KHR_materials_specular"
     ],
     "label": "小栎树",
-    "version": 3,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 21
   },
   {
     "file": "06_gateway.glb",
-    "bytes": 499692,
-    "sha256": "c5783aaae3b54aa005e88ce2930cd35f7c77c37e968776ca60ba0479bf5d570a",
+    "bytes": 371660,
+    "sha256": "cf721bc01f0f3be421868c8f2cbb4c0045e59f715a2b62bd7f2bebf86d9cf66c",
     "mesh_objects": 1,
-    "triangles": 8220,
+    "triangles": 5560,
     "near_zero_area": 0,
     "size_xyz_m": [
       2.71,
@@ -167,15 +162,14 @@
       "KHR_materials_specular"
     ],
     "label": "青藤符文拱门",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
-    "parts": 66
+    "parts": 29
   },
   {
     "file": "07_bluff.glb",
-    "bytes": 322948,
-    "sha256": "61c6dce22ad962571319903cbc97eb834a59be1c39a24f8732200b15ee33c155",
+    "bytes": 344840,
+    "sha256": "6903fb6c026960a7cfaf97c63076e15fe24da7159ec03e257be5e0e5a44b3587",
     "mesh_objects": 1,
     "triangles": 4898,
     "near_zero_area": 0,
@@ -196,15 +190,14 @@
       "KHR_materials_specular"
     ],
     "label": "苔覆巨岩",
-    "version": 2,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 10
   },
   {
     "file": "08_crag.glb",
-    "bytes": 251444,
-    "sha256": "d5cca488695023eb34360d62f753f1b422ef7a9e657e86bc808ea9205841e021",
+    "bytes": 265620,
+    "sha256": "1977678abd83a7ef39b2e9293cdefa4a790ab03fc049c25ac68a5436c1849d4a",
     "mesh_objects": 1,
     "triangles": 3754,
     "near_zero_area": 0,
@@ -225,15 +218,14 @@
       "KHR_materials_specular"
     ],
     "label": "双生苔石",
-    "version": 2,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 8
   },
   {
     "file": "09_cairn.glb",
-    "bytes": 148056,
-    "sha256": "a93c1702d609a33acd38bc5248e472ba7a5aece971598a394db0c2eef53ffe49",
+    "bytes": 159384,
+    "sha256": "f72ccaef0a6aa6d7957740df39d9a9c4ec0e5cf773e760497d7ebf08e507fdd4",
     "mesh_objects": 1,
     "triangles": 2230,
     "near_zero_area": 0,
@@ -254,15 +246,14 @@
       "KHR_materials_specular"
     ],
     "label": "叠石路标",
-    "version": 2,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 5
   },
   {
     "file": "10_waystone.glb",
-    "bytes": 426264,
-    "sha256": "7bdca4802aeac79f110dc4da0706bca382dac57d3171eca4c30d606988c67d1d",
+    "bytes": 427224,
+    "sha256": "9924d50f8bacfaaeaa4cf5cb56a3b8d73c0b248a9f766eb2a4419e9acb3dae5e",
     "mesh_objects": 1,
     "triangles": 6438,
     "near_zero_area": 0,
@@ -284,17 +275,16 @@
       "KHR_materials_specular"
     ],
     "label": "螺旋碑",
-    "version": 2,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 24
   },
   {
     "file": "11_log.glb",
-    "bytes": 927000,
-    "sha256": "e002a98f314924d814e57ac300e44e65898ea8d69bcc1b7102b63e5088bd5df8",
+    "bytes": 569344,
+    "sha256": "454363eb3f768e5fded779d428cb3ac4159b24fcbc4cef965b7f1963bc23aa2d",
     "mesh_objects": 1,
-    "triangles": 17988,
+    "triangles": 9198,
     "near_zero_area": 0,
     "size_xyz_m": [
       2.21,
@@ -303,7 +293,10 @@
     ],
     "bottom_z_m": 0.0,
     "materials": [
-      "Dry paint"
+      "Dry paint",
+      "Gill",
+      "Stone",
+      "Verdigris"
     ],
     "images": 0,
     "animations": 0,
@@ -312,15 +305,14 @@
       "KHR_materials_specular"
     ],
     "label": "空心菌木",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
-    "parts": 52
+    "parts": 36
   },
   {
     "file": "12_snag.glb",
-    "bytes": 710048,
-    "sha256": "f8a8189704909d3857ed8e0a10ea94ef75e783b6f80ae7a27a75dbd1d86131ff",
+    "bytes": 775776,
+    "sha256": "7a25b45d8e38e760b9558a03da6109dc9f25ce7d6fb4909eb3c14d7a7163a128",
     "mesh_objects": 1,
     "triangles": 12838,
     "near_zero_area": 0,
@@ -340,17 +332,16 @@
       "KHR_materials_specular"
     ],
     "label": "劈裂枯木",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 50
   },
   {
     "file": "13_stump.glb",
-    "bytes": 692928,
-    "sha256": "55ee60843f24e11f13437436e3b3d5dea920e75130aebba03146fa836a737a87",
+    "bytes": 654804,
+    "sha256": "7a6753102440b7c63460113530294d89dfc32b9de42c640ed72b4cc7f72773af",
     "mesh_objects": 1,
-    "triangles": 12896,
+    "triangles": 10924,
     "near_zero_area": 0,
     "size_xyz_m": [
       1.96,
@@ -359,7 +350,8 @@
     ],
     "bottom_z_m": 0.0,
     "materials": [
-      "Dry paint"
+      "Dry paint",
+      "Verdigris"
     ],
     "images": 0,
     "animations": 0,
@@ -368,15 +360,14 @@
       "KHR_materials_specular"
     ],
     "label": "年轮树桩",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
-    "parts": 45
+    "parts": 46
   },
   {
     "file": "14_stump_small.glb",
-    "bytes": 503148,
-    "sha256": "ec35d35a9a03cc8231cc245a9756c2d0f16702c4b8da5b4383dbe023c14b9060",
+    "bytes": 597964,
+    "sha256": "56b585dcb27fd4baf9e420c6fbe2dc7c09eabc36b8110e2346e867d87a4df5cc",
     "mesh_objects": 1,
     "triangles": 9616,
     "near_zero_area": 0,
@@ -396,15 +387,14 @@
       "KHR_materials_specular"
     ],
     "label": "幼树桩",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 26
   },
   {
     "file": "15_root.glb",
-    "bytes": 251004,
-    "sha256": "ac96bb04a35b28935ec74d1927ed1742378b7458dc8e53672d66032a0e50dca9",
+    "bytes": 251708,
+    "sha256": "71e5b79dd793a125da37c6f919004fa337943ae35bb970e765c1f05f0f8e47b7",
     "mesh_objects": 1,
     "triangles": 4392,
     "near_zero_area": 0,
@@ -425,15 +415,14 @@
       "KHR_materials_specular"
     ],
     "label": "拱形老根",
-    "version": 2,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 13
   },
   {
     "file": "16_directions.glb",
-    "bytes": 389012,
-    "sha256": "0ecf353bd501a812dac65ea9ee007316f19771d80428a324fd1e9f207725361c",
+    "bytes": 401300,
+    "sha256": "51743af99251c12243a0cfb7266e22d218085af9d2b38342ce495e740761a532",
     "mesh_objects": 1,
     "triangles": 6596,
     "near_zero_area": 0,
@@ -455,15 +444,14 @@
       "KHR_materials_specular"
     ],
     "label": "双向木牌",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 45
   },
   {
     "file": "17_fence.glb",
-    "bytes": 443768,
-    "sha256": "e50c0f62ad941870c2f7cc6a42a919ec74c9d82f9d5e2f0687eb718234d9a933",
+    "bytes": 450904,
+    "sha256": "f9eff250ef5d50776befa7da530758e7c1d2951beadd9b3f5a9c3d31e0ba0838",
     "mesh_objects": 1,
     "triangles": 7790,
     "near_zero_area": 0,
@@ -484,17 +472,16 @@
       "KHR_materials_specular"
     ],
     "label": "绳扎围栏",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 52
   },
   {
     "file": "18_lantern.glb",
-    "bytes": 398084,
-    "sha256": "86d78ca3461935767d20539c92a47212472bf1bcb0fadf627d877066180838b5",
+    "bytes": 408524,
+    "sha256": "0a8b1c8c2eb0098850b88178a26d12cffe21ad9f6d250557b4a542b99c577d80",
     "mesh_objects": 1,
-    "triangles": 6616,
+    "triangles": 6552,
     "near_zero_area": 0,
     "size_xyz_m": [
       1.56,
@@ -504,7 +491,7 @@
     "bottom_z_m": -0.0,
     "materials": [
       "Dry paint",
-      "Lantern",
+      "Lamplight",
       "Polished",
       "Stone"
     ],
@@ -512,19 +499,17 @@
     "animations": 0,
     "cameras": 0,
     "extensions": [
-      "KHR_materials_emissive_strength",
       "KHR_materials_specular"
     ],
     "label": "提灯路柱",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 44
   },
   {
     "file": "19_briar.glb",
     "bytes": 838912,
-    "sha256": "db9919836f62b7e46c87665d77323187eb931f1ce8421581355432da585ff827",
+    "sha256": "3bc5cab25e8da48bd71ea636fff735cd0e50ca76bc23a18a4278f7b2dab47921",
     "mesh_objects": 1,
     "triangles": 15302,
     "near_zero_area": 0,
@@ -544,15 +529,14 @@
       "KHR_materials_specular"
     ],
     "label": "环刺荆棘",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 86
   },
   {
     "file": "20_shrub.glb",
-    "bytes": 82240,
-    "sha256": "9907596a1ca9011bbd5274a74969097db9c970b25592e0e092c85995f8c7e3c2",
+    "bytes": 82368,
+    "sha256": "2fab07b553b6660ec13be4f719f231805f202069a6c7e0b19261bfd7e478b1c1",
     "mesh_objects": 1,
     "triangles": 1832,
     "near_zero_area": 0,
@@ -572,15 +556,14 @@
       "KHR_materials_specular"
     ],
     "label": "翡翠灌木",
-    "version": 3,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 1
   },
   {
     "file": "21_holly.glb",
-    "bytes": 200696,
-    "sha256": "25eb877eb57569f1e997dc655936cac1944b3aa66130e93d12740ed32143db6d",
+    "bytes": 201048,
+    "sha256": "036e8f43667dd15e18d4f853c01e0f4b08ac6efd88085fd125fb1e7337396a93",
     "mesh_objects": 1,
     "triangles": 4374,
     "near_zero_area": 0,
@@ -600,15 +583,14 @@
       "KHR_materials_specular"
     ],
     "label": "红果灌木",
-    "version": 3,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 25
   },
   {
     "file": "22_toadstools.glb",
-    "bytes": 401976,
-    "sha256": "0a79c715c54a2d29a7828ee63122e46e17f900499ab105e4254f2e3116fd9fa0",
+    "bytes": 414968,
+    "sha256": "2c4651e31919f03a7e79a29dba0ae49ad6eeb8d8e2cc8e02ad16622ce1985687",
     "mesh_objects": 1,
     "triangles": 7966,
     "near_zero_area": 0,
@@ -629,17 +611,16 @@
       "KHR_materials_specular"
     ],
     "label": "赤伞菇",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 47
   },
   {
     "file": "23_glowcaps.glb",
-    "bytes": 525584,
-    "sha256": "ed822d41f21ad1570bce548088cbf3f6e21914f7fbf55bcfdc647606fa9059a4",
+    "bytes": 447152,
+    "sha256": "5bcb03f4767a1a4b6ed5d3ff5191b89a6878f26a8399b2c2191c00bc02843804",
     "mesh_objects": 1,
-    "triangles": 9384,
+    "triangles": 7806,
     "near_zero_area": 0,
     "size_xyz_m": [
       0.98,
@@ -660,15 +641,14 @@
       "KHR_materials_specular"
     ],
     "label": "萤蓝菇",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 58
   },
   {
     "file": "24_daisies.glb",
     "bytes": 272264,
-    "sha256": "a0c8138be08e8e50d70df1106e996b718e1381979acea68138a4d37d8358a6e4",
+    "sha256": "ba0f59803cf775f8fe08bc666f1e6f0b15c26fe638043717d430ecdf5bc4cf64",
     "mesh_objects": 1,
     "triangles": 5564,
     "near_zero_area": 0,
@@ -688,26 +668,26 @@
       "KHR_materials_specular"
     ],
     "label": "白雏菊",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 37
   },
   {
     "file": "25_bells.glb",
-    "bytes": 306004,
-    "sha256": "188aaa13d5c60636015624d7caa01d7f5152286614b416653268ee82ad3ce67a",
+    "bytes": 251584,
+    "sha256": "53deb78a07e5cc05d9f7096e4578b874182c36b5adf0bc0365f5fcf8ebf4b27a",
     "mesh_objects": 1,
-    "triangles": 5904,
+    "triangles": 5154,
     "near_zero_area": 0,
     "size_xyz_m": [
       1.14,
       0.940412,
       1.461189
     ],
-    "bottom_z_m": -0.0,
+    "bottom_z_m": 0.0,
     "materials": [
-      "Dry paint"
+      "Dry paint",
+      "Firelight"
     ],
     "images": 0,
     "animations": 0,
@@ -716,15 +696,14 @@
       "KHR_materials_specular"
     ],
     "label": "紫风铃",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
-    "parts": 36
+    "parts": 22
   },
   {
     "file": "26_acorns.glb",
     "bytes": 182848,
-    "sha256": "b0d20f4cf5c53bee27e6820bb00891b4b6bc29cd0ddd1df6d5f45d9d78bb7fc0",
+    "sha256": "d8a8d885a45c00f59ef1ea2d2c49c619fac8a3f18e80e1b6642a9ac251777cae",
     "mesh_objects": 1,
     "triangles": 4098,
     "near_zero_area": 0,
@@ -744,15 +723,14 @@
       "KHR_materials_specular"
     ],
     "label": "橡果",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 39
   },
   {
     "file": "27_chestnuts.glb",
     "bytes": 115648,
-    "sha256": "61f0b9140b7786f874e87efdc7639651881e4c91c975a3c34c0d8abea3f8f951",
+    "sha256": "2270a07071d9c773fe97cb12f124b36b8969054a86945eb745d9d53220c0e008",
     "mesh_objects": 1,
     "triangles": 2016,
     "near_zero_area": 0,
@@ -772,15 +750,14 @@
       "KHR_materials_specular"
     ],
     "label": "栗实",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 18
   },
   {
     "file": "28_cone.glb",
     "bytes": 352580,
-    "sha256": "ff9405e2d1156bc6c34bafcf0165b1c4a9cc592589158c9d2ea7e597b8622a23",
+    "sha256": "a5e494682dff2ba9ee85705b389f7311478f44d769a4954b2b243b3aaa70170d",
     "mesh_objects": 1,
     "triangles": 5260,
     "near_zero_area": 0,
@@ -800,17 +777,16 @@
       "KHR_materials_specular"
     ],
     "label": "松果",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 43
   },
   {
     "file": "29_berries.glb",
-    "bytes": 112812,
-    "sha256": "277a7629003d568a4e58b279e7b025b2cbb057b74ff1a75e0566c6e1630afbb7",
+    "bytes": 112908,
+    "sha256": "f7653a76f1e9446e187500399af356f40995f57f33d90bd11f03fd97c16f31ec",
     "mesh_objects": 1,
-    "triangles": 2152,
+    "triangles": 2168,
     "near_zero_area": 0,
     "size_xyz_m": [
       0.94,
@@ -828,15 +804,14 @@
       "KHR_materials_specular"
     ],
     "label": "蓝莓",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 15
   },
   {
     "file": "30_herb.glb",
     "bytes": 160704,
-    "sha256": "48cd5b828a21647ab881066303453500bb1047f9f9303f253fa929157612ccb0",
+    "sha256": "ac171756e0b4235dd4961e0b3d6cc7cbd998d799043b1dc183a8128cb944347f",
     "mesh_objects": 1,
     "triangles": 2668,
     "near_zero_area": 0,
@@ -856,15 +831,14 @@
       "KHR_materials_specular"
     ],
     "label": "阔叶草",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 18
   },
   {
     "file": "31_fern.glb",
     "bytes": 750496,
-    "sha256": "ddef4117b05530ad6855b6794845ef0dbc28c4d84ec70085ab7a0ba995f9498a",
+    "sha256": "83219718b9cf3f6aa78723a126193b3335d6beec056b20f1766f4670e3e06e1f",
     "mesh_objects": 1,
     "triangles": 13488,
     "near_zero_area": 0,
@@ -884,15 +858,14 @@
       "KHR_materials_specular"
     ],
     "label": "卷芽蕨",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 69
   },
   {
     "file": "32_satchel.glb",
-    "bytes": 267120,
-    "sha256": "4383c35f965dec80591b2812504f3c5528222ca7f7e284026dbc8666703a6da4",
+    "bytes": 290576,
+    "sha256": "5e30a2b3ea39d37b91d6eb1f46b4bc03766f1bb8c56f7a230282ef47eae845e1",
     "mesh_objects": 1,
     "triangles": 5472,
     "near_zero_area": 0,
@@ -913,15 +886,14 @@
       "KHR_materials_specular"
     ],
     "label": "行囊",
-    "version": 1,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 36
   },
   {
     "file": "33_shrine.glb",
-    "bytes": 489024,
-    "sha256": "923da28ecd36962e5db567416155c07590d7edcf1ac12c97814fc9996da2c61d",
+    "bytes": 494240,
+    "sha256": "4182c08591fac6da4df5fca8c30aa51a7bea1de6a0ee1ca52f893b51a973ec56",
     "mesh_objects": 1,
     "triangles": 7604,
     "near_zero_area": 0,
@@ -945,9 +917,407 @@
       "KHR_materials_specular"
     ],
     "label": "叶纹小祠",
-    "version": 2,
+    "version": 4,
     "uv": "ok",
-    "godot": "ok",
     "parts": 47
+  },
+  {
+    "file": "34_spirit_cottage.glb",
+    "bytes": 978992,
+    "sha256": "dba33c07d87ed0278ed561c8e5a511d1db584325575cfd1f1e56e242195f4b87",
+    "mesh_objects": 1,
+    "triangles": 14980,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.64,
+      2.639296,
+      1.951407
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Firelight",
+      "Polished",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ],
+    "label": "灵火林舍",
+    "version": 1,
+    "uv": "ok",
+    "parts": 137
+  },
+  {
+    "file": "35_owl.glb",
+    "bytes": 937700,
+    "sha256": "517ca02f8b89ea2aa89105b56e6559df7bee60f595fb6ef0afca66f9347ecca6",
+    "mesh_objects": 1,
+    "triangles": 14912,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.41,
+      1.455933,
+      1.547801
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Firelight",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ],
+    "label": "守林石鸮",
+    "version": 1,
+    "uv": "ok",
+    "parts": 54
+  },
+  {
+    "file": "36_trail_lamp.glb",
+    "bytes": 370656,
+    "sha256": "fee04ee8626091d54788ef8bfd5ad53c82e0c814af3a9a0066167b59b29b8f62",
+    "mesh_objects": 1,
+    "triangles": 5574,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.66,
+      0.724899,
+      1.896346
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Firelight",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ],
+    "label": "引路灯牌",
+    "version": 1,
+    "uv": "ok",
+    "parts": 36
+  },
+  {
+    "file": "37_spring.glb",
+    "bytes": 562032,
+    "sha256": "fe8d3cef6091f96a61d82f3710559f7cbd6db0611d992a042764f5f390dc1c29",
+    "mesh_objects": 1,
+    "triangles": 9260,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.96,
+      1.991352,
+      0.949948
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Firelight",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ],
+    "label": "灵泉井",
+    "version": 1,
+    "uv": "ok",
+    "parts": 48
+  },
+  {
+    "file": "38_oathblade.glb",
+    "bytes": 436536,
+    "sha256": "05a25ba40cefa69a4432bc55cc438ce4360ba77d7ef4260957c88dfad1918d53",
+    "mesh_objects": 1,
+    "triangles": 6736,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.75,
+      1.114757,
+      1.796837
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Polished",
+      "Stone",
+      "Verdigris"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ],
+    "label": "断盾誓剑",
+    "version": 1,
+    "uv": "ok",
+    "parts": 42
+  },
+  {
+    "file": "39_handcart.glb",
+    "bytes": 915180,
+    "sha256": "19447515f36dfee1bcc09b61df2fb814cb727692b9680e6c743360004c1d1cbf",
+    "mesh_objects": 1,
+    "triangles": 14488,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.14,
+      2.062839,
+      1.091445
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Gill",
+      "Polished"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ],
+    "label": "苔木推车",
+    "version": 1,
+    "uv": "ok",
+    "parts": 84
+  },
+  {
+    "file": "40_stag.glb",
+    "bytes": 751108,
+    "sha256": "7a9f5025d57194ed84b7fc638f6a61d097361b7de10b8d9a087acc3cddeecab4",
+    "mesh_objects": 1,
+    "triangles": 12874,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.58,
+      1.376297,
+      1.143458
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Firelight"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ],
+    "label": "鹿骨灵火",
+    "version": 1,
+    "uv": "ok",
+    "parts": 65
+  },
+  {
+    "file": "41_rune_path.glb",
+    "bytes": 513360,
+    "sha256": "d9788227625cd963367ac280036bdcfd9d7eee6f2ad7aaa3b7cf0ac4374b070f",
+    "mesh_objects": 1,
+    "triangles": 8678,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.71,
+      1.877578,
+      0.484848
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Stone",
+      "Verdigris"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ],
+    "label": "花间符径",
+    "version": 1,
+    "uv": "ok",
+    "parts": 52
+  },
+  {
+    "file": "42_curl_fir.glb",
+    "bytes": 296424,
+    "sha256": "63755623a635710aef30306238a11ec4e12e1536d7e0a54049f8cdc424aa8e80",
+    "mesh_objects": 1,
+    "triangles": 5068,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.94,
+      1.94,
+      2.297007
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ],
+    "label": "卷顶冷杉",
+    "version": 1,
+    "uv": "ok",
+    "parts": 5
+  },
+  {
+    "file": "43_hollow_tree.glb",
+    "bytes": 359196,
+    "sha256": "7d436865003cbf844c1f92a6d47ac67c717d0f4e856d4a4ed95dceedf12bf686",
+    "mesh_objects": 1,
+    "triangles": 6018,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.93,
+      2.100455,
+      2.170999
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Firelight"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ],
+    "label": "藏火古树",
+    "version": 1,
+    "uv": "ok",
+    "parts": 16
+  },
+  {
+    "file": "44_willow.glb",
+    "bytes": 462860,
+    "sha256": "160fe48845e3853c1a4c6f895619fbd8cc5767c2efe3ff87973122b93ec341c7",
+    "mesh_objects": 1,
+    "triangles": 7964,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      2.55,
+      1.394825,
+      2.330131
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ],
+    "label": "垂叶灵柳",
+    "version": 1,
+    "uv": "ok",
+    "parts": 44
+  },
+  {
+    "file": "45_wisp_rock.glb",
+    "bytes": 482732,
+    "sha256": "f363c15742e25fc6dfeab7ff7a2b63a872b99aac154847eaa6057da09f227e6f",
+    "mesh_objects": 1,
+    "triangles": 6698,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.71,
+      1.223155,
+      1.096329
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Firelight",
+      "Stone"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ],
+    "label": "萤火苔岩",
+    "version": 1,
+    "uv": "ok",
+    "parts": 15
+  },
+  {
+    "file": "46_spotted_caps.glb",
+    "bytes": 232568,
+    "sha256": "7d8bba143e482a7ac1a263307cefe2fb84fa332112eed1257ff20ecb4985c008",
+    "mesh_objects": 1,
+    "triangles": 5682,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.19,
+      0.899611,
+      0.991619
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ],
+    "label": "白斑青菇",
+    "version": 1,
+    "uv": "ok",
+    "parts": 35
+  },
+  {
+    "file": "47_dewberry.glb",
+    "bytes": 431320,
+    "sha256": "b4c46b65bc738e4a46991918685d6ab948b211c01ca8c3b73ac02efeb0377f6c",
+    "mesh_objects": 1,
+    "triangles": 6862,
+    "near_zero_area": 0,
+    "size_xyz_m": [
+      1.32,
+      1.375824,
+      0.825384
+    ],
+    "bottom_z_m": 0.0,
+    "materials": [
+      "Dry paint",
+      "Firelight"
+    ],
+    "images": 0,
+    "animations": 0,
+    "cameras": 0,
+    "extensions": [
+      "KHR_materials_specular"
+    ],
+    "label": "露珠莓丛",
+    "version": 1,
+    "uv": "ok",
+    "parts": 46
   }
 ]

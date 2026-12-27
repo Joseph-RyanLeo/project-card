@@ -41,6 +41,11 @@ func _ready() -> void:
 	background.color = Color.BLACK
 	background.size = CANVAS
 	add_child(background)
+	var title := _label(self, ProjectSettings.get_setting("application/config/name"), Rect2(0, 12, CANVAS.x, 44), 34)
+	title.name = "GameTitle"
+	var localized: Dictionary = ProjectSettings.get_setting("application/config/name_localized", {})
+	var subtitle := _label(self, localized.get("en", title.text), Rect2(0, 58, CANVAS.x, 26), 17)
+	subtitle.name = "GameSubtitle"
 	_machines.resize(RunSlotService.SLOT_COUNT)
 	_slot_decorations.resize(RunSlotService.SLOT_COUNT)
 	_slot_buttons.resize(RunSlotService.SLOT_COUNT)

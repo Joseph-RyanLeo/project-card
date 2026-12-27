@@ -89,6 +89,7 @@ func _test_precise_channels_and_attribution() -> void:
 	var single_event := _raw_event(source_a, target, 2.7)
 	target.apply_damage_exact(2.7, source_a, single_event)
 	_expect(int(commits[-1]["amount"]) == 2 and is_equal_approx(float(target.fractional_accumulators[BattleSquadState.CHANNEL_HEALTH_DAMAGE]), 0.7), "单次2.7只发一个amount=2事件并保留0.7")
+	commits.clear() # 回调中的结算记录含 target，比较完即断开这个循环引用
 	var full := _state(_single_squad(CardData.ActionType.HEAL, 1, 10, 0, 9.0), BattleSquadState.Side.PLAYER, &"player_front", 0)
 	full.apply_healing_exact(3.5, source_a, _raw_event(source_a, full, 3.5))
 	_expect(is_equal_approx(float(full.fractional_accumulators[BattleSquadState.CHANNEL_HEALING]), 0.0), "过量治疗不进入小数累计")
@@ -723,7 +724,9 @@ func _test_formula_popup_ui() -> void:
 	var event := _raw_event(source, target, 0.03)
 	event.group_id = 8801
 	event.formula = BattleFormulaData.create("远程伤害", CardData.ActionType.RANGED, 10.0, 1.5, 0.002, source, target)
-	event.exact_amount = 0.03
+	# 与真实受击一样附上牌型来源和结转快照，弹窗才有对应的行。
+	event.formula.pattern_multiplier_sources = main.battle_controller._capture_pattern_sources(source, source.get_rune_pattern_result())
+	event.effective_amount = target.apply_direct_health_damage_exact(event.exact_amount, source, event)
 	main._on_battle_effect_resolved(event)
 	main._on_battle_log_meta_hover_started("formula:8801:0")
 	var popup_end: Vector2 = main.formula_popup.position + main.formula_popup.size
@@ -741,10 +744,11 @@ func _test_formula_popup_ui() -> void:
 		[{"name": "装备加成", "value": 2.0}, {"name": "祝福加成", "value": 1.0}]
 	)
 	var detailed_size: Vector2 = main._measure_formula_popup_size(main._format_formula_popup(detailed_formula), viewport_size)
-	_expect(main.formula_popup.visible and main.formula_popup_text.text.contains("基础攻击力") and main.formula_popup_text.text.contains("牌型倍率") and main.formula_popup_text.text.contains("本次进入小数累计"), "日志完整结果短语悬停显示公式弹窗")
+	_expect(main.formula_popup.visible and main.formula_popup_text.text.contains("基础攻击力") and main.formula_popup_text.text.contains("牌型倍率") and main.formula_popup_text.text.contains("小数结转  生命 0.03"), "日志完整结果短语悬停显示公式弹窗")
 	_expect(main.battle_log_text.meta_underlined, "日志中的完整结果链接始终显示下划线")
 	_expect(compact_size.y < 238.0 and detailed_size.y > compact_size.y, "公式弹窗按实际行数收缩并随详细条目自动增高")
 	_expect(main.formula_popup.position.x >= 0.0 and main.formula_popup.position.y >= 0.0 and popup_end.x <= viewport_size.x and popup_end.y <= viewport_size.y, "公式弹窗始终限制在窗口内")
+	preload("res://scripts/battle/hand_drawn/catalog.gd").set_live(&"water_spread", -1)
 	var water_color: Color = main._element_attack_color(CardData.ElementType.WATER)
 	main._play_element_line(
 		PackedVector2Array([Vector2(300, 120), Vector2(500, 180)]),
@@ -796,8 +800,8 @@ func _test_formula_popup_ui() -> void:
 		and beam_material != null
 		and beam_material.shader.resource_path == "res://shaders/battle_energy_beam.gdshader"
 		and is_equal_approx(float(beam_material.get_shader_parameter("pixel_size")), float(water_profile["pixel_size"]))
-		and is_equal_approx(float(beam_material.get_shader_parameter("trail_length")), float(water_profile["trail_length"]))
-		and bool(beam_material.get_shader_parameter("water_flow"))
+		and is_equal_approx(float(beam_material.get_shader_parameter("wave_width")), float(water_profile["beam_height"]))
+		and is_equal_approx(float(beam_segment.get_meta("visual_duration")), float(water_profile["duration"]))
 		and beam_material.get_shader_parameter("head_color") == water_color
 		and beam_material.get_shader_parameter("tail_color") == water_color
 		and is_equal_approx(
@@ -808,9 +812,7 @@ func _test_formula_popup_ui() -> void:
 			float(beam_material.get_shader_parameter("flow_frequency")),
 			float(water_profile["flow_frequency"])
 		)
-		and is_equal_approx(float(beam_material.get_shader_parameter("warp_speed")), float(water_profile["warp_speed"]))
-		and is_equal_approx(float(beam_material.get_shader_parameter("warp_frequency")), float(water_profile["warp_frequency"]))
-		and is_equal_approx(float(beam_material.get_shader_parameter("twirl_frequency")), float(water_profile["twirl_frequency"]))
+		and is_equal_approx(float(beam_material.get_shader_parameter("flow_strength")), float(water_profile["flow_strength"]))
 		and is_equal_approx(float(beam_material.get_shader_parameter("warp_strength")), float(water_profile["warp_strength"]))
 		and is_equal_approx(float(beam_material.get_shader_parameter("edge_threshold")), float(water_profile["edge_threshold"]))
 		and is_equal_approx(float(beam_material.get_shader_parameter("edge_softness")), float(water_profile["edge_softness"]))
@@ -861,7 +863,7 @@ func _test_formula_popup_ui() -> void:
 		&"player_front",
 		0
 	)
-	var full_house_colors: Dictionary = main._attack_element_colors(full_house_actor)
+	var full_house_colors: Dictionary = preload("res://scripts/battle/battle_action_palette.gd").from_pattern(full_house_actor.get_rune_pattern_result())
 	var two_pair_actor := _state(
 		_squad_with_runes([
 			CardData.ElementType.WOOD,
@@ -874,8 +876,8 @@ func _test_formula_popup_ui() -> void:
 		&"player_front",
 		1
 	)
-	var two_pair_colors: Dictionary = main._attack_element_colors(two_pair_actor)
-	var no_element_colors: Dictionary = main._attack_element_colors(source)
+	var two_pair_colors: Dictionary = preload("res://scripts/battle/battle_action_palette.gd").from_pattern(two_pair_actor.get_rune_pattern_result())
+	var no_element_colors: Dictionary = preload("res://scripts/battle/battle_action_palette.gd").from_pattern(source.get_rune_pattern_result())
 	_expect(
 		full_house_colors["head"] == main.EFFECT_COLOR_LIGHT
 		and full_house_colors["tail"] == main.EFFECT_COLOR_WATER
@@ -883,10 +885,14 @@ func _test_formula_popup_ui() -> void:
 		and two_pair_colors["tail"] == main.EFFECT_COLOR_FIRE
 		and no_element_colors["head"] == main.EFFECT_COLOR_NONE
 		and no_element_colors["tail"] == main.EFFECT_COLOR_NONE,
-		"三相双鸣按三相→双鸣、双环按左组→右组生成头尾渐变，无元素保持纯白"
+		"三相双鸣按三相→双鸣、双环按左组→右组生成主副色，无元素保持纯白"
 	)
 	main._on_battle_log_meta_hover_ended("formula:8801:0")
+	for player: AudioStreamPlayer in main.battle_audio_service.get_children(): player.stop()
 	main.queue_free()
+	await process_frame
+	# 固定帧率测试可能早于混音线程退出，等最后一次播放记录释放。
+	OS.delay_msec(160)
 	await process_frame
 
 

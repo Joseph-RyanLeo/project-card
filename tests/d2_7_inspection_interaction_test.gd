@@ -73,7 +73,7 @@ func _run() -> void:
 			owned = candidate
 			source = slot.get_child(0)
 			break
-	check(main.emblem_library.position.x + main.emblem_library.size.x < 216, "横放工具箱常规状态沿用收藏书左侧边界")
+	check(main.emblem_library.get_parent() == main.get_node("%BookPanel/RightPageInsert") and main.emblem_library.get_global_rect().end.x >= 1057, "常驻贴纸页夹在收藏书右侧并露出可点击纸角")
 	main._open_card_inspection(owned.card_data, owned, source)
 	await process_frame
 	var hidden_rune_index := -1
@@ -90,7 +90,7 @@ func _run() -> void:
 	check(not first_scale.is_equal_approx(surface.scale), "打开检视逐渐放大而非瞬移")
 	check(surface.scale == Vector2(4, 4), "整卡合成显示达到4倍原生尺寸")
 	check(surface.position.is_equal_approx(main._inspection_card_position(true)), "检视卡牌展开时按可见卡框目标位置让位")
-	check(main.emblem_library.position.x + main.emblem_library.size.x * main.emblem_library.scale.x == 812.0, "展开工具箱右侧边界按固定4×尺寸定位")
+	check(main.emblem_library.position.x == 468.0 and surface.position.x + surface.content_padding.x * surface.scale.x == 24.0, "展开贴纸页位于右侧468，卡面真实左边界让到24")
 	check(main._inspection_carry_layer.get_parent() == main._inspection_overlay and main._inspection_carry_layer.z_index <= 4096, "检视携带预览使用前景层且z-index合法")
 	var visible_pattern_labels_hidden := true
 	for row: BattlefieldRow in [main.front_row, main.back_row, main.enemy_back_row, main.enemy_front_row]:
@@ -205,9 +205,8 @@ func _run() -> void:
 		and restored_wound.get("kind") == "wound"
 		and restored_wound.get("wound_id") == saved_wound.get("wound_id")
 		and restored_wound.get("level") == saved_wound.get("level")
-		and restored_wound.get("grid_x") == saved_wound.get("grid_x")
-		and restored_wound.get("grid_y") == saved_wound.get("grid_y"),
-		"JSON保存再读取保留伤势实例身份、类型、等级与占格坐标"
+		and restored_wound.get("paper_position") == saved_wound.get("paper_position"),
+		"JSON保存再读取保留伤势实例身份、类型、等级与纸面坐标"
 	)
 	var rune_center: Vector2 = main._inspection_card_view.rune_area_position + main._inspection_card_view.rune_slot_size * 0.5
 	await _click(scraper_control.get_global_rect().get_center())
@@ -354,7 +353,10 @@ func _run() -> void:
 		await create_timer(0.3, true).timeout
 		check(main._inspection_overlay == null and tree.paused, "Viewport 分发右键可关闭战斗检视并恢复手动暂停状态")
 		tree.paused = false
+	# 让最后一次退出检视的卡面与纸页动画结束再销毁根场景。
+	await create_timer(0.6).timeout
 	main.queue_free()
+	await process_frame
 	await process_frame
 	print("Inspection interaction failures: ", failures)
 	quit(1 if failures else 0)

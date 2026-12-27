@@ -1,14 +1,15 @@
 shader_type canvas_item;
 render_mode unshaded;
 #include "res://shaders/pixel_shadow.gdshaderinc"
+#include "res://shaders/woodland_weather.gdshaderinc"
 
 uniform vec2 board_offset; // 独立托盘在桌面上的原点
 uniform bool tray = false;
 uniform float night = 0.0;
+uniform vec3 night_bounce = vec3(0.026, 0.05, 0.112); // 当前地图夜间环境光，替代固定蓝色补光
 uniform vec2 origins[96]; // 与 EventDecor.MAX_PROPS 相同，只传可见摆件的落点
 uniform int origin_count = 0;
 uniform vec4 deck_rect;
-uniform float sun_x;
 varying vec2 logical_pixel;
 
 // 只用投影上游的落点控制虚实，避免靠近下一个摆件时远端突然变硬。
@@ -62,10 +63,38 @@ void fragment() {
 		vec3 lit = texelFetch(TEXTURE, p, 0).rgb;
 		vec3 dark = texelFetch(TEXTURE, p + ivec2(1, 0), 0).rgb;
 		paint = lit;
-		const float coverage = 0.625; // 实影保留每 16 个网点中的 10 个
-		if (lit.r - dark.r > 0.009 && battle_sample_threshold(ivec2(floor(logical_pixel * 0.5))) < coverage) {
-			float density = shadow_density(TEXTURE, (p / 4) * 4 + ivec2(2), lit.r);
-			paint = mix(lit, dark * 0.84, pixel_coverage(density * coverage, logical_pixel)); // 只加深投影点，不改变覆盖率
+		// 槽底双倍采样的右下角记录真实直射光。树影遮住云隙光，暗部仍有少量散射。
+		if (grove_enabled && (deck_rect.z <= 0.0 || any(greaterThan(abs(logical_pixel - deck_rect.xy), deck_rect.zw)))) {
+			vec2 edge = vec2(420.0, 132.0) - abs(logical_pixel - vec2(451.0, 173.0));
+			float border = min(min(edge.x, edge.y), (edge.x + edge.y - 7.0) * 0.7071);
+			float mask = smoothstep(-0.5, 2.0, border);
+			float actual = texelFetch(TEXTURE, p + ivec2(1, 1), 0).r;
+			float exposure = clamp((actual - dark.r) / max(0.009, lit.r - dark.r), 0.0, 1.0);
+			paint = mix(lit, grove_weather(lit, logical_pixel, exposure), mask);
+			// 木框内沿和牌堆脚下的压暗让绒面有嵌入感。只作用于槽底，不染纸边。
+			float contact = 1.0 - smoothstep(0.0, 10.0, border);
+			if (deck_rect.z > 0.0) {
+				float gap = length(max(abs(logical_pixel - deck_rect.xy) - deck_rect.zw, vec2(0.0)));
+				contact = max(contact, 1.0 - smoothstep(0.0, 9.0, gap));
+			}
+			paint *= 1.0 - mask * 0.34 * contact;
+		}
+		// 模型落点的柔阴影，随编辑器隐藏、移动和重载，牌面与说明纸不参与样本。
+		if (!grove_enabled && origin_count > 0 && (deck_rect.z <= 0.0 || any(greaterThan(abs(logical_pixel - deck_rect.xy), deck_rect.zw)))) {
+			vec2 edge = vec2(420.,132.) - abs(logical_pixel - vec2(451.,173.));
+			float mask = smoothstep(1.,5.,min(edge.x,edge.y));
+			float nearest = 1300.;
+			for (int j=0; j<96; j++){
+				if (j>=origin_count) break;
+				vec2 p0=(logical_pixel-origins[j])*vec2(.82,1.18);
+				nearest=min(nearest,dot(p0,p0));
+			}
+			paint *= 1.0 - .52*mask*(1.-smoothstep(0.,1300.,nearest));
+		}
+		if (lit.r - dark.r > 0.009) {
+			// 以连续密度接住模型下的阴影，减少近处网点造成的硬黑噪声。
+			float density = shadow_density(TEXTURE, p, lit.r);
+			paint = mix(paint, min(paint, dark * 0.86), density * (grove_enabled ? 0.49 : 0.68));
 		}
 	}
 	float value = max(max(paint.r, paint.g), paint.b);
@@ -88,7 +117,7 @@ void fragment() {
 			if (min(inset.x, inset.y) < 1.0) paint = vec3(0.105, 0.035, 0.024);
 		}
 	}
-	paint = mix(paint, paint * vec3(0.72, 0.94, 1.0) + vec3(0.026, 0.05, 0.112), cool);
+	paint = mix(paint, paint * vec3(0.84, 0.94, 1.0) + night_bounce, cool);
 	paint = mix(paint, vec3(dot(paint, vec3(0.299, 0.587, 0.114))), 0.17 * cool);
 	// 无火把的右上、左下两角缓慢压暗，避开棋盘中央与像素界面。
 	vec2 pos = logical_pixel + board_offset;

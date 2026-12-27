@@ -1,0 +1,23 @@
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+
+ERROR: Condition "!actions.custom_samplers.has(function->arguments[j].tex_builtin)" is true. Continuing.
+   at: _dump_node_code (servers/rendering/shader_compiler.cpp:1346)
+ERROR: Condition "!actions.custom_samplers.has(function->arguments[j].tex_builtin)" is true. Continuing.
+   at: _dump_node_code (servers/rendering/shader_compiler.cpp:1346)
+ERROR: Condition "!actions.custom_samplers.has(function->arguments[j].tex_builtin)" is true. Continuing.
+   at: _dump_node_code (servers/rendering/shader_compiler.cpp:1346)
+ERROR: Condition "!actions.custom_samplers.has(function->arguments[j].tex_builtin)" is true. Continuing.
+   at: _dump_node_code (servers/rendering/shader_compiler.cpp:1346)
+ERROR: Condition "ret != noErr" is true. Returning: ""
+   at: get_system_ca_certificates (platform/macos/os_macos.mm:1015)
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+CHECK 独立临时存档目录可写 true
+CHECK 使用当前正式天赋进入流程 true
+CHECK 正式战斗准备与卡面可见 true
+CHECK 公共桌面仅挂入本图 true
+CHECK 石灰岩正面与法线朝桌面上方 true
+CHECK 全部矿脉 GLB 投影避开收藏实体保留框 true
+CHECK 时段天气不消耗对局 RNG true
+CHECK 真实切图释放矿脉节点 true
+CHECK 返回矿脉重建且不重复挂载 true
+TWISTED_VEIN_FULL failures=0

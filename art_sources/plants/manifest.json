@@ -1,0 +1,157 @@
+[
+  {
+    "label": "蓝斑菇",
+    "parts": 29,
+    "file": "plant_azure_caps.glb",
+    "bytes": 377872,
+    "sha256": "c7744a2ab279e2a4e259ce722c19d0d75dfe0a140227e33e8fd31b447d7aa03c",
+    "triangles": 7500,
+    "size_xyz_m": [
+      1.24,
+      0.83502,
+      0.98277
+    ],
+    "materials": [
+      "Dry paint",
+      "Firefly",
+      "Gill",
+      "Stone"
+    ]
+  },
+  {
+    "label": "金灯花",
+    "parts": 22,
+    "file": "plant_lantern_bloom.glb",
+    "bytes": 451780,
+    "sha256": "e219df1d4b91ef2ffadb16f6965dea602b98e62c4be580e6c697966cadc2a597",
+    "triangles": 7228,
+    "size_xyz_m": [
+      1.15,
+      0.65737,
+      0.93596
+    ],
+    "materials": [
+      "Dry paint",
+      "Lantern"
+    ]
+  },
+  {
+    "label": "紫缘层菌",
+    "parts": 29,
+    "file": "plant_violet_shelf.glb",
+    "bytes": 300188,
+    "sha256": "7978100df3c91c0f7f27a881a6c6845cb06c493b8fb6bd935f5ffdc781ab2252",
+    "triangles": 7464,
+    "size_xyz_m": [
+      1.42,
+      0.96836,
+      0.96304
+    ],
+    "materials": [
+      "Stone",
+      "Dry paint"
+    ]
+  },
+  {
+    "label": "双卷蕨",
+    "parts": 8,
+    "file": "plant_curl_fern.glb",
+    "bytes": 398812,
+    "sha256": "3d287ae336f98a3aead313577854278d577fe9509b1d1c66319dfbd493fde122",
+    "triangles": 6448,
+    "size_xyz_m": [
+      1.45,
+      0.79386,
+      1.00913
+    ],
+    "materials": [
+      "Polished",
+      "Dry paint"
+    ]
+  },
+  {
+    "label": "星辉花",
+    "parts": 32,
+    "file": "plant_star_bloom.glb",
+    "bytes": 472728,
+    "sha256": "fa382217d60b90fc192be5ffe2ccf60634caaf1f016a3a3d35a4af8d1dcd84e3",
+    "triangles": 7740,
+    "size_xyz_m": [
+      1.34,
+      1.04632,
+      0.7834
+    ],
+    "materials": [
+      "Dry paint",
+      "Firefly"
+    ]
+  },
+  {
+    "label": "荆棘拱门",
+    "parts": 15,
+    "file": "plant_thorn_arch.glb",
+    "bytes": 325740,
+    "sha256": "ede26d7541ea4a5738024ba6052bb693d31c9f2c4368877384d22ddb980c4d28",
+    "triangles": 7326,
+    "size_xyz_m": [
+      2.09,
+      0.93239,
+      1.18118
+    ],
+    "materials": [
+      "Dry paint",
+      "Polished"
+    ]
+  },
+  {
+    "label": "黄泡荚",
+    "parts": 30,
+    "file": "plant_puff_pods.glb",
+    "bytes": 337720,
+    "sha256": "00191563b89c6429e6797f6f5d01339e198eeed6d2f603b55fc68357f3ceb07a",
+    "triangles": 6416,
+    "size_xyz_m": [
+      1.24,
+      1.00316,
+      0.81493
+    ],
+    "materials": [
+      "Dry paint",
+      "Polished"
+    ]
+  },
+  {
+    "label": "红玉果",
+    "parts": 24,
+    "file": "plant_ruby_berries.glb",
+    "bytes": 372728,
+    "sha256": "513e656991cb5a23ffa79c4f5216c5e7d53a1ff151b7b88fdf2ae466ecd3394d",
+    "triangles": 6426,
+    "size_xyz_m": [
+      1.29,
+      0.8684,
+      0.75799
+    ],
+    "materials": [
+      "Dry paint",
+      "Polished"
+    ]
+  },
+  {
+    "label": "双生瓶草",
+    "parts": 12,
+    "file": "plant_twin_pitchers.glb",
+    "bytes": 288156,
+    "sha256": "256475b0ba73dfed549a79b96ef90de8cf53cee72ec0aefb9d3dbe96276e4fc3",
+    "triangles": 5120,
+    "size_xyz_m": [
+      1.26,
+      0.76085,
+      1.05052
+    ],
+    "materials": [
+      "Dry paint",
+      "Polished"
+    ]
+  }
+]

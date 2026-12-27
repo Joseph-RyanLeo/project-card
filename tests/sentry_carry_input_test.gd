@@ -56,9 +56,17 @@ func view_for(id: String) -> Control:
 		if view.sentry_data.instance_id == id: return view
 	return null
 
+func park_panels() -> void:
+	if not main._tabletop_panels_parked and main._can_park_tabletop_panels():
+		main._park_tabletop_panels()
+		await create_timer(0.4).timeout
+
+func pickup_point(view: Control) -> Vector2:
+	return view.get_global_rect().get_center()
+
 func pick_up(id: String, gesture: String) -> void:
 	var view := view_for(id)
-	var source := view.get_global_rect().get_center()
+	var source := pickup_point(view)
 	await move(source)
 	await button(source, true)
 	if gesture == "长按":
@@ -90,6 +98,8 @@ func close_game() -> void:
 
 func _run() -> void:
 	shell = DISPLAY.instantiate()
+	shell.run_slots.directory = "/private/tmp/project-card-sentry-carry-%d" % OS.get_process_id()
+	DirAccess.make_dir_recursive_absolute(shell.run_slots.directory)
 	main = shell.get_node("RenderContainer/InternalViewport/DesignCanvas/Main")
 	main.run_save_path = SAVE_PATH
 	root.add_child(shell)
@@ -103,6 +113,7 @@ func _run() -> void:
 	main.set_world_view(main.WorldView.COLLECTION, false)
 	await process_frame
 	await process_frame
+	await park_panels()
 	var id: String = maze.stock[0].instance_id
 	var variant: int = maze.stock[0].visual_variant
 	for gesture: String in ["点按", "长按"]:

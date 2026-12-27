@@ -42,38 +42,38 @@ func verify_binding() -> void:
 		and model.has_node("ClaspHinge/Buckle"), "实体封面、前后纸叠与独立搭扣")
 	check(not panel.get_node("BookBaseArt").visible and not main.get_node("%PageStackArt").visible,
 		"主画面没有原平面书皮与纸叠重影")
-	check(stage.render_target_update_mode == SubViewport.UPDATE_DISABLED and ink.render_target_update_mode == SubViewport.UPDATE_DISABLED,
-		"战场视角暂停书册绘制")
-	# 同帧暂停镜头，首次编译材质花费的时间不能跳过闭合入画。
-	var tab := InputEventKey.new()
-	tab.keycode = KEY_TAB
-	tab.pressed = true
-	root.push_input(tab, true)
-	var camera: Tween = main._view_tween
-	tab = tab.duplicate()
-	tab.pressed = false
-	root.push_input(tab, true)
-	check(camera != null and camera.is_valid() and main.current_world_view == main.WorldView.COLLECTION, "Tab 带动镜头与书本")
-	if not camera or not camera.is_valid(): return
-	camera.pause()
-	var total: float = main.VIEW_TWEEN_DURATION + main.VIEW_SETTLE_DURATION
-	camera.custom_step(total * 0.25)
-	check(cover.animating and cover._lid.rotation.z < 0.1 and cover._screen.is_visible_in_tree(), "闭合入画，封皮和扣舌都在")
-	var lift_z: int = main._get_canvas_draw_z(cover._screen)
-	check(lift_z > main._get_canvas_draw_z(maze._panel) and lift_z < main._get_canvas_draw_z(main.ordinary_shop_layer),
-		"抬起时封面越过事件面板，仍处于商店下方")
-	var closed := await capture_book("01-closed")
-	if closed:
-		check(closed.get_pixel(300, 256).a < 0.1 and closed.get_pixel(750, 256).a > 0.9,
-			"合拢后左半桌面可见，右半为实体皮封")
-	camera.custom_step(total * 0.32)
-	check(cover._lid.rotation.z > 0.2 and cover._lid.rotation.z < PI and absf(cover._buckle.rotation.z) > 1.0,
-		"解扣后封皮抬起")
-	await capture_book("02-unfastened")
-	camera.custom_step(total * 0.12)
-	await capture_book("03-opening")
-	camera.play()
-	await camera.finished
+	check(cover.openness == 0.0 and cover.visible, "初始战场下方有合上的实景书")
+	main.set_world_view(main.WorldView.COLLECTION)
+	main._view_tween.pause()
+	main._view_tween.custom_step(0.18)
+	check(cover.openness == 0.0 and cover._screen.position == Vector2.ZERO, "镜头未到收藏区时书封不动")
+	main.set_world_view(main.WorldView.BATTLEFIELDS, false)
+	check(cover.openness == 0.0, "提前折返不消耗首次开书")
+	main.set_world_view(main.WorldView.COLLECTION)
+	await main._view_tween.finished
+	check(cover.openness == 1.0 and not cover.animating, "首次到达收藏区后完整展开")
+	main.set_world_view(main.WorldView.BATTLEFIELDS, false)
+	var angle: float = cover._lid.rotation.z
+	for turn: int in 5:
+		var tab := InputEventKey.new()
+		tab.keycode = KEY_TAB
+		tab.pressed = true
+		root.push_input(tab, true)
+		tab = tab.duplicate()
+		tab.pressed = false
+		root.push_input(tab, true)
+		var camera: Tween = main._view_tween
+		check(camera != null and camera.is_valid(), "Tab 连按启动镜头 %d" % turn)
+		if not camera or not camera.is_valid(): return
+		camera.pause()
+		for frame: int in 8:
+			camera.custom_step(0.02)
+			check(cover.visible and not cover.animating and cover.openness == 1.0
+				and cover._lid.rotation.z == angle, "Tab 反向中间帧书封始终摊开")
+		if turn == 0: await capture_book("01-tab")
+		if turn == 4:
+			camera.play()
+			await camera.finished
 	await process_frame
 	check(cover.openness == 1.0 and not cover.animating and cover._model == model and main.collection_card_row.get_children() == slots,
 		"展开后保留同一实体与卡位")
@@ -134,6 +134,8 @@ func verify_page_turn(forward: bool) -> void:
 		and moving.spatial.get_parent() == cover._view and cover._leaves.size() == 1,
 		"单页按原生尺寸在同一三维视口翻过书脊")
 	check(cover._view.render_target_update_mode == SubViewport.UPDATE_ALWAYS, "卷页和纸面投影连续绘制")
+	cover._lighting.light_updated.emit()
+	check(cover._view.render_target_update_mode == SubViewport.UPDATE_ALWAYS, "火光更新不会打断卷页连续绘制")
 	check(texture == main._get_regular_page_texture(1 if forward else 0), "正反翻页使用对应的原稿裁切")
 	check(cover._leaves[0].get_node("Sheet").mesh is PlaneMesh and cover._leaves[0].shadow.y > 200,
 		"卷纸网格与投影随抬升移动")
@@ -264,18 +266,18 @@ func verify_interruptions() -> void:
 	camera.pause()
 	camera.custom_step(0.18)
 	check(cover._leaves.is_empty() and not main.is_page_turning() and main.collection_card_row.get_child(0) == target,
-		"翻页中合书先收回目标实卡与网格")
-	await capture_book("12-closing")
+		"翻页中切战场收回目标实卡与网格")
+	await capture_book("12-interrupt")
 	var angle: float = cover._lid.rotation.z
 	main.set_world_view(main.WorldView.COLLECTION)
-	check(is_equal_approx(cover._lid.rotation.z, angle), "中途反向从原封面角度继续")
+	check(is_equal_approx(cover._lid.rotation.z, angle), "中途反向保持摊开角度")
 	await main._view_tween.finished
 	check(cover._model == model and cover.openness == 1.0 and main.collection_card_row.get_child(0) == target
-		and target.get_child(0)._drag_enabled, "重开复用实体、页码与拖放来源")
+		and target.get_child(0)._drag_enabled, "切回复用实体、页码与拖放来源")
 	main.set_world_view(main.WorldView.BATTLEFIELDS)
 	await main._view_tween.finished
-	check(not cover.visible and cover._view.render_target_update_mode == SubViewport.UPDATE_DISABLED
-		and cover._snapshot.render_target_update_mode == SubViewport.UPDATE_DISABLED, "收起后两个书册视口均停绘")
+	check(cover.visible and cover.openness == 1.0 and not cover.animating, "战场视角仍摊开")
+	await verify_idle_redraw()
 
 
 func _run() -> void:
@@ -307,11 +309,18 @@ func _run() -> void:
 	await verify_return_and_recent()
 	await verify_interruptions()
 	_deal("loose_coins")
-	await create_timer(0.4).timeout
+	# 选路时两侧的抽屉收在棋盘下，进入真实备战再取鼠标落点。
+	maze.run.round_index = ShortMazeRunState.ROUND_KINDS.find("battle")
+	maze.run.paths.clear()
+	maze._generate_paths()
+	check(maze.select_path(maze.run.paths[0].path_id), "选定遭遇并展开备战抽屉")
 	main.set_world_view(main.WorldView.COLLECTION, false)
+	while not main._side_tray_tweens.is_empty(): await process_frame
+	check(main.player_resource_tray.visible and main.spell_preparation_tray.visible, "两侧抽屉已展开")
 	await verify_resource_drag()
 	await verify_spell_drag()
 	check(main.save_run_to_path(main.run_save_path) == OK and main.load_run_from_path(main.run_save_path), "本局存读档恢复")
+	check(cover.openness == 1.0 and not cover.animating, "内部恢复保持摊开")
 	paused = false
 	shell.queue_free()
 	await process_frame

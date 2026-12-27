@@ -189,17 +189,17 @@ func test_main_rewards() -> void:
 	check(items.size() == 2 and items.all(func(item: Dictionary) -> bool: return item.element_sticker), "真实主场景把奖励作为元素贴纸入包")
 	var full: Array[Dictionary] = []
 	for i: int in 28: full.append({"instance_id": "full_%d" % i, "emblem_id": "面包", "temporary": false})
-	check(main.emblem_library.restore_inventory_state(full), "建立真实满工具箱")
+	check(main.emblem_library.restore_inventory_state(full), "建立已有28枚贴纸的真实纸面库存")
 	main.run_reward_state.pending_emblem_instances.assign(rewards.pending_emblem_instances.duplicate(true))
 	for entry: Dictionary in main.run_reward_state.pending_emblem_instances: entry.battle_instance_id = snapshot.battle_instance_id
 	main._add_settled_emblem_rewards_to_library()
-	var dropped: Array = main.emblem_library.get_inventory_state().filter(func(item: Dictionary) -> bool: return EmblemStickerInventory.is_dropped(item))
-	check(dropped.size() == 2 and dropped[0].element_sticker and main.run_reward_state.pending_ground_items.is_empty(), "满包元素奖励进入同一工具箱临时区域，保留类型")
+	var dropped: Array = main.emblem_library.get_inventory_state().filter(func(item: Dictionary) -> bool: return bool(item.get("element_sticker", false)))
+	check(dropped.size() == 2 and dropped[0].element_sticker and main.run_reward_state.pending_ground_items.is_empty(), "大量库存中元素奖励完整进入纸面，保留类型且没有地面溢出")
 	var retained: Array[Dictionary] = []
 	retained.assign(dropped)
 	main.emblem_library.restore_inventory_state(retained)
 	var first_id := StringName(String(dropped[0].instance_id))
-	check(main.emblem_library.move_sticker(first_id, Vector2i(0, 0)) and not EmblemStickerInventory.is_dropped(main.emblem_library.get_inventory_item(first_id)), "临时元素贴纸回包保持2×2类别与原实例")
+	check(main.emblem_library.move_sticker(first_id, Vector2(25, 80)) and main.emblem_library.get_inventory_item(first_id).paper_position == [25.0, 80.0], "元素贴纸自由移动保留31像素类别与原实例")
 	main.front_row.clear_squads()
 	var deploy: OwnedCard = main.owned_card_collection.create_card(load("res://resources/cards/rune_engraver.tres"))
 	main.front_row.add_squad(SquadData.from_owned_card(deploy), 0)
@@ -210,7 +210,7 @@ func test_main_rewards() -> void:
 		if StringName(String(entry.definition.returned_state.instance_id)) == second_id:
 			drag_data = entry._build_drag_data(Vector2.ZERO, false)
 	var rune_point: Vector2 = main._inspection_card_view.rune_area_position + main._inspection_card_view.rune_slot_size * 0.5
-	check(main._drop_emblem_on_inspection_card(main._inspection_card_view, rune_point, drag_data) and deploy.rune_stickers.any(func(item: Dictionary) -> bool: return not item.is_empty()), "临时元素奖励通过真实检视贴入符文槽，并从临时区域移除")
+	check(main._drop_emblem_on_inspection_card(main._inspection_card_view, rune_point, drag_data) and deploy.rune_stickers.any(func(item: Dictionary) -> bool: return not item.is_empty()), "元素奖励通过真实检视贴入符文槽，并从纸面库存移除")
 	(drag_data.drag_visual as Control).free()
 	main._close_card_inspection(true)
 	main.queue_free()

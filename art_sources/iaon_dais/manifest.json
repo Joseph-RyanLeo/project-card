@@ -1,0 +1,40 @@
+{
+  "mesh": "Dais",
+  "vertices": 13592,
+  "triangles": 26776,
+  "bounds_blender_m": {
+    "min": [
+      -0.8100000023841858,
+      -0.7200000286102295,
+      0.0
+    ],
+    "max": [
+      0.8100000023841858,
+      0.7200000286102295,
+      0.3956539034843445
+    ]
+  },
+  "skill_surface_m": 0.075,
+  "empty_pedestal_surface_m": 0.12,
+  "pillar_centers_m": [
+    [
+      -0.57,
+      0.48
+    ],
+    [
+      0.57,
+      0.48
+    ],
+    [
+      -0.57,
+      -0.48
+    ],
+    [
+      0.57,
+      -0.48
+    ]
+  ],
+  "color_attribute": "Enamel / FLOAT_COLOR / POINT / linear",
+  "textures": 0,
+  "source": "本项目程序化原创；沿用 table_relief 几何/AO/颜色输出规范。"
+}

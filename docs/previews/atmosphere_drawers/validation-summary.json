@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "checks": 283,
+    "failures": 0,
+    "fixture": "/private/tmp/project-card-atmosphere-drawers-8431",
+    "images": [
+      {
+        "image": "res://docs/previews/atmosphere_drawers/spirit_stained_forest.png",
+        "map_id": "spirit_stained_forest"
+      },
+      {
+        "image": "res://docs/previews/atmosphere_drawers/twisted_vein.png",
+        "map_id": "twisted_vein"
+      },
+      {
+        "image": "res://docs/previews/atmosphere_drawers/styx_tomb.png",
+        "map_id": "styx_tomb"
+      },
+      {
+        "image": "res://docs/previews/atmosphere_drawers/bone_tribe.png",
+        "map_id": "bone_tribe"
+      }
+    ]
+  },
+  "regressions": [
+    {
+      "test": "short_shoot",
+      "exit_code": 0,
+      "log": "docs/previews/atmosphere_drawers/short_shoot.log"
+    },
+    {
+      "test": "spell_preparation",
+      "exit_code": 0,
+      "log": "docs/previews/atmosphere_drawers/spell_preparation.log"
+    },
+    {
+      "test": "sentry_drawer",
+      "exit_code": 0,
+      "log": "docs/previews/atmosphere_drawers/sentry_drawer.log"
+    },
+    {
+      "test": "resource_720p",
+      "exit_code": 0,
+      "log": "docs/previews/atmosphere_drawers/resource_720p.log"
+    },
+    {
+      "test": "resource_2k",
+      "exit_code": 0,
+      "log": "docs/previews/atmosphere_drawers/resource_2k.log"
+    }
+  ],
+  "review": "四图法术与资源区均检查了摆件投影、昼夜、天气与槽位。原生拖放在 720p 和 2K 窗口通过。"
+}

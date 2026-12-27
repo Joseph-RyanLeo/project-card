@@ -1,0 +1,209 @@
+{
+  "engine": "Godot 4.8 stable / macOS / Compatibility OpenGL / Apple M4",
+  "clips": [
+    {
+      "file": "docs/previews/keyword_cels_20261226/rush.mp4",
+      "frames": 49,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/incantation.mp4",
+      "frames": 53,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/last_wish.mp4",
+      "frames": 54,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/neighbor.mp4",
+      "frames": 92,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/echo.mp4",
+      "frames": 38,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/balance.mp4",
+      "frames": 47,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/glory.mp4",
+      "frames": 44,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/banish.mp4",
+      "frames": 92,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/cover.mp4",
+      "frames": 76,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/sleep.mp4",
+      "frames": 97,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/fatigue.mp4",
+      "frames": 80,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/quest.mp4",
+      "frames": 45,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/trade.mp4",
+      "frames": 43,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/dazzling.mp4",
+      "frames": 164,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/shadow.mp4",
+      "frames": 188,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/previous/rush.mp4",
+      "frames": 49,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/previous/incantation.mp4",
+      "frames": 53,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/previous/last_wish.mp4",
+      "frames": 54,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/previous/neighbor.mp4",
+      "frames": 81,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/previous/echo.mp4",
+      "frames": 38,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/previous/balance.mp4",
+      "frames": 47,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/previous/glory.mp4",
+      "frames": 44,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/previous/banish.mp4",
+      "frames": 81,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/previous/cover.mp4",
+      "frames": 65,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/previous/sleep.mp4",
+      "frames": 86,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/previous/fatigue.mp4",
+      "frames": 69,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/previous/quest.mp4",
+      "frames": 45,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/previous/trade.mp4",
+      "frames": 43,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/previous/dazzling.mp4",
+      "frames": 153,
+      "fps": 30
+    },
+    {
+      "file": "docs/previews/keyword_cels_20261226/previous/shadow.mp4",
+      "frames": 177,
+      "fps": 30
+    }
+  ],
+  "current_frames": 1162,
+  "previous_frames": 1085,
+  "render_errors": 0,
+  "script_errors": 0,
+  "native_graphics_logs": [
+    "/private/tmp/project-card-cli-i3wg_amm.log",
+    "/private/tmp/project-card-cli-y40rqf4e.log",
+    "/private/tmp/project-card-cli-6e8r_z0l.log",
+    "/private/tmp/project-card-cli-8g218rop.log",
+    "/private/tmp/project-card-cli-yn5va2g_.log",
+    "/private/tmp/project-card-cli-shf3dh3i.log",
+    "/private/tmp/project-card-cli-yq9mj2mq.log",
+    "/private/tmp/project-card-cli-s_c5jl1x.log"
+  ],
+  "tests": {
+    "defaults": "passed, legacy index 5 and disabled -1 preserved",
+    "geometry": {
+      "checks": 6329,
+      "failures": 0
+    },
+    "presenter": {
+      "checks": 68,
+      "failures": 0
+    },
+    "status": {
+      "checks": 35,
+      "failures": 0
+    },
+    "moments": {
+      "checks": 31,
+      "failures": 0
+    },
+    "scenes": {
+      "checks": 22,
+      "failures": 0
+    },
+    "lab": {
+      "checks": 503,
+      "failures": 0
+    },
+    "echo_legacy_and_icons": {
+      "versions": 7,
+      "native_action_icons": 5,
+      "frames": 140,
+      "errors": 0,
+      "log": "/private/tmp/project-card-cli-s_c5jl1x.log"
+    }
+  },
+  "battle": {
+    "frames": 186,
+    "fps": 30,
+    "speed": 1,
+    "phase": 4
+  }
+}

@@ -1,0 +1,10 @@
+联调避让前的实机性能基线（Apple M4，OpenGL Compatibility，正常帧率，未截帧）。最终避让后仅删除和移位摆件，减少可见动态实例；最终专项另见 validation.txt。
+
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+BONE_TRIBE_LIVE weather=clear frame_p50_ms=11.44 frame_p95_ms=16.51 update_p95_ms=0.156 draws=765
+BONE_TRIBE_LIVE weather=sand frame_p50_ms=12.76 frame_p95_ms=19.70 update_p95_ms=0.394 draws=770
+BONE_TRIBE_LIVE weather=blood_rain frame_p50_ms=15.82 frame_p95_ms=19.15 update_p95_ms=0.951 draws=775
+BONE_TRIBE_RELEASED true

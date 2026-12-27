@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>余烬秘渊 · 事件板摆件图鉴</title>
+<style>
+:root{color-scheme:dark;--ink:#eee9de;--gold:#e5c183;--line:#383949;--mute:#b3b6c5;--aqua:#89e0d4}
+*{box-sizing:border-box}
+body{margin:0;background:#10121b;color:var(--ink);font:15px/1.5 system-ui,"PingFang SC",sans-serif}
+main{margin:auto;width:min(1440px,94%);padding-bottom:36px}
+header,nav,.toolbar,.row,.actions,footer{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header{padding:24px 0 20px;justify-content:space-between}
+h1,h2,p{margin:0}
+h1{font:700 25px "Songti SC",serif;letter-spacing:4px}
+small,footer{font-size:13px;color:var(--mute)}
+h1 small{font:600 14px system-ui,sans-serif;letter-spacing:2px;color:var(--gold);margin-right:20px}
+button,input,a{border:1px solid transparent;background:transparent;border-radius:6px;padding:7px 12px;font:inherit;color:inherit;cursor:pointer;text-decoration:none}
+input{border-color:var(--line);background:#171a27;width:220px;cursor:text}
+button:hover,a:hover{background:#25293b}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--gold)}
+button[aria-pressed=true]{background:#332e2a;border-color:#66523d;color:var(--gold)}
+nav{gap:5px}
+nav small{margin-left:8px}
+.toolbar{justify-content:space-between;border-block:1px solid var(--line);padding:12px 0;margin-bottom:20px}
+.toolbar label{display:flex;align-items:center;gap:7px;padding:6px;color:var(--mute);font-size:14px}
+input[type=checkbox]{accent-color:var(--gold);cursor:pointer;width:15px;height:15px}
+section{display:grid;grid-template-columns:minmax(0,1fr) 370px;align-items:start;gap:26px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:10px}
+.tile{position:relative;min-width:0;display:grid;justify-items:center;background:linear-gradient(#1d2132,#191d29);padding:6px 0 10px;gap:0}
+.tile[aria-pressed=true]{background:#282938;border-color:var(--gold);box-shadow:inset 0 0 0 1px #ae8b5544}
+.tile:hover{background:#2a3043}
+.tile span{width:95%;aspect-ratio:1}
+.tile strong{font-weight:500;font-size:14px}
+.tile i{position:absolute;top:6px;left:8px;color:var(--aqua);font-size:10px;font-style:normal;letter-spacing:1px}
+.sprite{display:block;background-repeat:no-repeat;filter:drop-shadow(0 5px 4px #060a1477)}
+aside{position:sticky;top:16px;min-width:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#191c28}
+.meta{padding:18px 18px 12px}
+.row{justify-content:space-between}
+h2{font-size:20px;letter-spacing:1px;font-weight:600}
+#tag{font-size:13px;color:var(--aqua)}
+code{display:block;margin-top:3px;font:13px/1.5 ui-monospace,monospace;color:var(--mute);user-select:all}
+#stage{display:grid;place-items:center;position:relative;aspect-ratio:1.08;background:radial-gradient(ellipse at 50% 35%,#353951,#202339 75%)}
+#hero{width:92%;aspect-ratio:1;filter:drop-shadow(0 10px 7px #06081b99)}
+.actions{justify-content:center;padding:12px 8px;gap:4px;border-bottom:1px solid var(--line)}
+.actions button{padding:6px 10px;font-size:14px}
+a{color:var(--gold);font-size:13px}
+footer{margin-top:25px;border-top:1px solid var(--line);padding-top:14px;justify-content:space-between}
+#empty{padding:15px 0;color:var(--mute);grid-column:1/-1}
+[hidden]{display:none!important}
+@media(max-width:850px){section{grid-template-columns:minmax(0,1fr) min(42vw,340px);gap:12px}#grid{grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}}
+@media(max-width:610px){header{padding:14px 0}h1{font-size:20px}h1 small{margin-right:14px}input{width:100%}nav button{padding:5px 8px;font-size:14px}.toolbar{margin-bottom:10px;gap:4px}section{display:flex;flex-direction:column-reverse;gap:10px}aside,#grid{width:100%}aside{position:static}#stage{aspect-ratio:auto}#hero{width:58%}#grid{grid-template-columns:repeat(3,1fr);gap:6px}.meta,.actions{padding:8px 12px}.tile strong{font-size:12px}}
+</style>
+<main>
+<header><h1><small>余烬秘渊</small>事件板摆件图鉴</h1><input id="find" type="search" placeholder="在本组搜索名称或编号" aria-label="在本组搜索名称或编号"></header>
+<div class="toolbar"><nav id="tabs" aria-label="摆件分组"></nav><label><input id="newOnly" type="checkbox">仅看新增</label></div>
+<section>
+<div id="grid"></div>
+<aside id="detail">
+<div class="meta"><div class="row"><h2 id="title"></h2><span id="tag"></span></div><code id="slug"></code></div>
+<div id="stage"><span class="sprite" id="hero"></span></div>
+<div class="actions" id="angles">
+<button data-view="model">斜视</button><button data-view="table">桌面俯视</button><button data-view="back">背面</button><button data-view="before">调整前</button>
+</div>
+<div class="row"><a id="source">Blender 源文件 ↗</a><a id="glb">游戏模型 ↗</a></div>
+</aside>
+</section>
+<footer><span id="count"></span><span>Godot 固定光照预览 · 各件等比放大到格内，桌面视角俯角 66°</span></footer>
+</main>
+<script>
+const groups = {"woodland":{"title":"灵染之森","items":[["01_fir","大冷杉"],
+["02_fir_young","小冷杉"],
+["03_elder","盘根古树"],
+["04_oak","弯干栎树"],
+["05_sapling","小栎树"],
+["06_gateway","青藤符文拱门"],
+["07_bluff","苔覆巨岩"],
+["08_crag","双生苔石"],
+["09_cairn","叠石路标"],
+["10_waystone","螺旋碑"],
+["11_log","空心菌木"],
+["12_snag","劈裂枯木"],
+["13_stump","年轮树桩"],
+["14_stump_small","幼树桩"],
+["15_root","拱形老根"],
+["16_directions","双向木牌"],
+["17_fence","绳扎围栏"],
+["18_lantern","提灯路柱"],
+["19_briar","环刺荆棘"],
+["20_shrub","翡翠灌木"],
+["21_holly","红果灌木"],
+["22_toadstools","赤伞菇"],
+["23_glowcaps","萤蓝菇"],
+["24_daisies","白雏菊"],
+["25_bells","紫风铃"],
+["26_acorns","橡果"],
+["27_chestnuts","栗实"],
+["28_cone","松果"],
+["29_berries","蓝莓"],
+["30_herb","阔叶草"],
+["31_fern","卷芽蕨"],
+["32_satchel","行囊"],
+["33_shrine","叶纹小祠"],
+["34_spirit_cottage","灵火林舍"],
+["35_owl","守林石鸮"],
+["36_trail_lamp","引路灯牌"],
+["37_spring","灵泉井"],
+["38_oathblade","断盾誓剑"],
+["39_handcart","苔木推车"],
+["40_stag","鹿骨灵火"],
+["41_rune_path","花间符径"],
+["42_curl_fir","卷顶冷杉"],
+["43_hollow_tree","藏火古树"],
+["44_willow","垂叶灵柳"],
+["45_wisp_rock","萤火苔岩"],
+["46_spotted_caps","白斑青菇"],
+["47_dewberry","露珠莓丛"]],"previous":33,"order":[33,5,34,35,36,37,38,39,40,41,42,43,12,10,44,45,46,24,0,1,2,3,4,6,7,8,9,11,13,14,15,16,17,18,19,20,21,22,23,25,26,27,28,29,30,31,32]},"bone_tribe":{"title":"嚼骨部落","items":[["tribe_bone_pile","兽骨堆"],
+["tribe_drying_rack","晾肉架"],
+["tribe_ribcage","巨兽肋骨"],
+["tribe_bone_axe","骨斧木墩"],
+["tribe_war_horn","集结号角"],
+["tribe_skull_brazier","颅骨火盆"],
+["tribe_bone_fence","长骨篱笆"],
+["tribe_tusk_shield","獠牙盾"],
+["tribe_mortar","骨杵药臼"],
+["tribe_hide_tent","兽皮大帐"],
+["tribe_totem","独眼图腾"],
+["tribe_throne","巨牙王座"],
+["tribe_roast","篝火烤肉"],
+["tribe_stew","炖肉锅"],
+["tribe_barricade","爪痕木栅"],
+["tribe_war_club","尖刺战棍"],
+["tribe_war_drum","旋纹战鼓"],
+["tribe_loot_crate","战利品箱"],
+["tribe_workshop","绿顶工坊"],
+["tribe_lookout","瞭望塔"],
+["tribe_market_cart","绿篷货车"],
+["tribe_still","炼金蒸馏器"],
+["tribe_banner","狞笑战旗"],
+["tribe_catapult","投石车"],
+["tribe_jaw_trap","捕兽夹"],
+["tribe_potion_carrier","药剂提篮"],
+["tribe_coin_sack","短刀钱袋"]],"previous":0,"order":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26]},"plants":{"title":"通用植物","items":[["plant_azure_caps","蓝斑菇"],
+["plant_lantern_bloom","金灯花"],
+["plant_violet_shelf","紫缘层菌"],
+["plant_curl_fern","双卷蕨"],
+["plant_star_bloom","星辉花"],
+["plant_thorn_arch","荆棘拱门"],
+["plant_puff_pods","黄泡荚"],
+["plant_ruby_berries","红玉果"],
+["plant_twin_pitchers","双生瓶草"]],"previous":0,"order":[0,1,2,3,4,5,6,7,8]},"styx_tomb":{"title":"冥河墓穴","items":[["tomb_crown_bones","遗骨金链"],
+["tomb_ossuary","藏骨龛"],
+["tomb_broken_urn","碎骨瓮"],
+["tomb_hourglass","凝霜沙漏"],
+["tomb_angel","祈祷天使"],
+["tomb_frozen_pool","封冻圣池"],
+["tomb_lilies","彼岸花"],
+["tomb_rose_skull","骷髅玫瑰"],
+["tomb_flower_steps","花藤王阶"],
+["tomb_crown","紫绒王冠"],
+["tomb_sword_shield","王室剑盾"],
+["tomb_urn","双耳灵瓮"],
+["tomb_candelabrum","三枝烛台"],
+["tomb_soul_fire","幽焰火盆"],
+["tomb_treasure","陪葬宝箱"],
+["tomb_regalia","权杖宝球"],
+["tomb_mask","先王金面"],
+["tomb_vase","倾倒花瓶"],
+["tomb_king","先王石棺"],
+["tomb_vault","王陵石门"],
+["tomb_lion","冠狮石像"],
+["tomb_stele","王徽墓碑"],
+["tomb_descent","幽冥墓道"],
+["tomb_altar","王室祭坛"],
+["tomb_column","苔覆断柱"],
+["tomb_open_coffin","半启石棺"],
+["tomb_fence","陵园铁栏"],
+["tomb_frost_crown","霜封王冠棺"],
+["tomb_frost_knight","霜封骑士棺"],
+["tomb_frost_coffin","霜封半启棺"],
+["tomb_frost_lily","霜封百合碑"],
+["tomb_frost_wings","霜封翼碑"],
+["tomb_frost_cross","霜封十字碑"],
+["tomb_frost_bones","霜覆遗骨"],
+["tomb_frost_skulls","霜覆颅堆"],
+["tomb_frost_ribs","霜覆肋骨"]],"previous":0,"order":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35]},"twisted_vein":{"title":"扭曲矿脉","items":[["mine_bent_double_track","弯轨"],
+["mine_prospector_wagon","矿车"],
+["mine_shipping_crate","木箱"],
+["mine_oak_barrel","橡木桶"],
+["mine_firefly_lamp","提灯"],
+["mine_scattered_crowns","金币堆"],
+["mine_golden_chanterelles","金黄菇"],
+["mine_pyrite_bed","黄铁矿"],
+["mine_sprig","嫩芽"],
+["mine_trackside_weeds","轨边草"],
+["mine_moonstone_vein","月辉矿脉"],
+["mine_fly_agaric","红伞菇"],
+["mine_agate","玛瑙"],
+["mine_survey_journal","勘探笔记"],
+["mine_claim_certificate","契约卷"],
+["mine_claim_certificate_001","采矿卷"],
+["mine_scattered_crowns_001","金币簇"],
+["mine_lost_crown","散落金币"],
+["vein_adit","晶灯矿洞"],
+["vein_reef","裂隙晶壁"],
+["vein_needles","三峰石笋"],
+["vein_arch","苔石拱门"],
+["vein_crate","蓝晶木箱"],
+["vein_cask","铁箍酒桶"],
+["vein_sack","矿工布袋"],
+["vein_handlamp","手提矿灯"],
+["vein_cart","蓝晶矿车"],
+["vein_spill","倾覆金矿车"],
+["vein_cluster","幽蓝菌岩"],
+["vein_trio","幼菇丛"],
+["vein_track","短直轨"],
+["vein_breach","断裂轨道"],
+["vein_buffer","木挡车器"],
+["vein_aurum","金矿堆"],
+["vein_azure","蓝晶矿堆"],
+["vein_skull","遗骨岩"],
+["vein_ribs","肋骨堆"],
+["vein_pick","矿镐岩"],
+["vein_post","绳结灯柱"],
+["vein_stems","长柄萤菇"],
+["vein_stump","菌生树桩"],
+["vein_spire","双刃石笋"],
+["vein_rift_gate","裂光轨道矿洞"],
+["vein_moon_cart","月钩岩矿车"],
+["vein_curl_rail","回弯矿轨"],
+["vein_winch","绳钩绞盘"],
+["vein_shaft","涡晶竖井"],
+["vein_fissure_pick","裂岩长镐"],
+["vein_vortex_lamp","涡火矿灯"],
+["vein_ore_keg","倾倒金矿桶"],
+["vein_survey_helm","晶眼矿盔"],
+["vein_coil_track","卷翘矿轨"]],"previous":42,"order":[42,43,44,45,46,47,48,49,50,51,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]}};
+const $ = id => document.getElementById(id);
+let group = 'woodland', chosen, view = 'model';
+const index = new Map();
+for(const [id,g] of Object.entries(groups)){
+  const b=document.createElement('button');
+  b.innerHTML=g.title+'<small>'+g.items.length+'</small>';
+  b.dataset.group=id;
+  b.onclick=()=>{group=id; $('find').value=''; showGrid()};
+  $('tabs').append(b);
+  g.items.forEach((item,i)=>index.set(item[0],{id:item[0],name:item[1],slot:i,group:id,old:i<g.previous}));
+}
+function sprite(el,item,angle){
+  const g=groups[item.group], n=angle==='before'?g.previous:g.items.length;
+  const cols=Math.ceil(Math.sqrt(n)), rows=Math.ceil(n/cols);
+  const x=item.slot%cols,y=Math.floor(item.slot/cols);
+  el.style.backgroundImage='url("'+item.group+'-'+angle+'.webp")';
+  el.style.backgroundSize=cols*100+'% '+rows*100+'%';
+  el.style.backgroundPosition=(100*x/(cols-1))+'% '+(100*y/(rows-1))+'%';
+}
+function choose(item){
+  chosen=item;
+  if(!item.old && view==='before') view='model';
+  $('detail').hidden=false;
+  $('title').textContent=item.name;
+  $('tag').textContent=item.old?'原有款':'新增款';
+  $('slug').textContent=item.id;
+  const mine=item.id.startsWith('mine_'), base=item.group+'/'+item.id+'/'+item.id;
+  $('source').href='../../../art_sources/'+(mine?'event_mine/Moonstone.blend':base+'.blend');
+  $('glb').href='../../../assets/'+(mine?'ui/event_mine/mine_parts.glb':'props/'+base+'.glb');
+  $('glb').textContent=mine?'矿脉分件合集 ↗':'游戏模型 ↗';
+  for(const el of $('grid').querySelectorAll('button'))el.setAttribute('aria-pressed',el.dataset.key===item.id);
+  for(const el of $('angles').children){
+    el.hidden=el.dataset.view==='before'&&!item.old;
+    el.setAttribute('aria-pressed',el.dataset.view===view);
+  }
+  sprite($('hero'),item,view);
+}
+function showGrid(){
+  const g=groups[group], q=$('find').value.trim().toLowerCase();
+  for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.group===group);
+  const items=g.order.map(k=>index.get(g.items[k][0])).filter(item=>(!$('newOnly').checked||!item.old)&&(item.name+item.id).includes(q));
+  $('grid').replaceChildren();
+  $('count').textContent=g.title+'  ·  显示 '+items.length+' / '+g.items.length+' 件';
+  if(!items.length){
+    $('grid').innerHTML='<div id="empty">本组没有匹配的摆件，请换个关键词或关闭筛选。</div>';
+    $('detail').hidden=true;return;
+  }
+  for(const item of items){
+    const b=document.createElement('button');
+    b.className='tile'; b.dataset.key=item.id;
+    b.innerHTML='<span class="sprite"></span><strong>'+item.name+'</strong>'+(item.old?'':'<i>新增</i>');
+    sprite(b.firstChild,item,'model');
+    b.onclick=()=>{choose(item);if(innerWidth<=610)$('detail').scrollIntoView({block:'start'})};
+    $('grid').append(b);
+  }
+  choose(items.includes(chosen)?chosen:items[0]);
+}
+for(const b of $('angles').children)b.onclick=()=>{view=b.dataset.view;choose(chosen)};
+$('find').oninput=showGrid;$('newOnly').onchange=showGrid;
+const direct=index.get(location.hash.slice(1));
+if(direct){group=direct.group;chosen=direct}
+showGrid();
+</script>
+</html>

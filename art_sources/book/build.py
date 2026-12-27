@@ -1,4 +1,4 @@
-"""余烬秘渊书册。只在 Blender 工厂后台进程生成，坐标以原稿像素计。"""
+"""迷宫牌书册。只在 Blender 工厂后台进程生成，坐标以原稿像素计。"""
 import bpy, bmesh
 from mathutils import Vector
 from pathlib import Path

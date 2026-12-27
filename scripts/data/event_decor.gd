@@ -5,8 +5,17 @@ const FORMAL := "res://data/events/board_decor.json"
 const LOCAL := "user://board_decor.json"
 const DETAIL := "detail/"
 const KINDS := {"event":"事件抽牌", "shop":"商店抽牌", "battle":"战斗抽牌"}
+# 视觉预览和地图池包含嚼骨部落，正式关卡仍只由 MAPS 与 days 控制。
+const PREVIEW_MAPS := {"spirit_stained_forest":"灵染之森", "twisted_vein":"扭曲矿脉", "styx_tomb":"冥河墓穴", "bone_tribe":"嚼骨部落"}
+const PREVIEW_WEATHER := {
+	"spirit_stained_forest":["自动", "晴天", "细雨", "雨后"],
+	"twisted_vein":["自动", "晴朗", "晶雾", "渗流", "震动"],
+	"styx_tomb":["自动", "晴朗", "冰风", "游魂"],
+	"bone_tribe":["自动", "晴朗", "沙尘", "血雨"],
+}
 const MAPS := {"twisted_vein":"扭曲矿脉", "spirit_stained_forest":"灵染之森", "styx_tomb":"冥河墓穴", "tutorial":"新手教程"}
-const LIMITS := {"x":[0,824], "y":[0,252], "height":[-100,300], "yaw":[-180,180], "pitch":[-180,180], "roll":[-180,180], "scale":[5,300]}
+# 保存的 XY 仍相对原槽底。落点可上木框，树冠等模型外沿可以继续向外伸展。
+const LIMITS := {"x":[-14,838], "y":[-14,266], "height":[-100,300], "yaw":[-180,180], "pitch":[-180,180], "roll":[-180,180], "scale":[5,300]}
 const MAX_PROPS := 96 # 每个布景的摆件上限
 const MAX_LAYOUTS := 40 # 每组可保存的布景数
 const MAX_BYTES := 16777216 # 导入 JSON 最大 16 MiB
@@ -44,6 +53,20 @@ const ASSETS := {
 	"31_fern":"卷芽蕨",
 	"32_satchel":"行囊",
 	"33_shrine":"叶纹小祠",
+	"34_spirit_cottage":"灵火林舍",
+	"35_owl":"守林石鸮",
+	"36_trail_lamp":"引路灯牌",
+	"37_spring":"灵泉井",
+	"38_oathblade":"断盾誓剑",
+	"39_handcart":"苔木推车",
+	"40_stag":"鹿骨灵火",
+	"41_rune_path":"花间符径",
+	"42_curl_fir":"卷顶冷杉",
+	"43_hollow_tree":"藏火古树",
+	"44_willow":"垂叶灵柳",
+	"45_wisp_rock":"萤火苔岩",
+	"46_spotted_caps":"白斑青菇",
+	"47_dewberry":"露珠莓丛",
 	"mine_bent_double_track":"弯轨",
 	"mine_prospector_wagon":"矿车",
 	"mine_shipping_crate":"木箱",
@@ -86,6 +109,88 @@ const ASSETS := {
 	"vein_stems":"长柄萤菇",
 	"vein_stump":"菌生树桩",
 	"vein_spire":"双刃石笋",
+	"vein_rift_gate":"裂光轨道矿洞",
+	"vein_moon_cart":"月钩岩矿车",
+	"vein_curl_rail":"回弯矿轨",
+	"vein_winch":"绳钩绞盘",
+	"vein_shaft":"涡晶竖井",
+	"vein_fissure_pick":"裂岩长镐",
+	"vein_vortex_lamp":"涡火矿灯",
+	"vein_ore_keg":"倾倒金矿桶",
+	"vein_survey_helm":"晶眼矿盔",
+	"vein_coil_track":"卷翘矿轨",
+	"tribe_bone_pile":"兽骨堆",
+	"tribe_drying_rack":"晾肉架",
+	"tribe_ribcage":"巨兽肋骨",
+	"tribe_bone_axe":"骨斧木墩",
+	"tribe_war_horn":"集结号角",
+	"tribe_skull_brazier":"颅骨火盆",
+	"tribe_bone_fence":"长骨篱笆",
+	"tribe_tusk_shield":"獠牙盾",
+	"tribe_mortar":"骨杵药臼",
+	"tribe_hide_tent":"兽皮大帐",
+	"tribe_totem":"独眼图腾",
+	"tribe_throne":"巨牙王座",
+	"tribe_roast":"篝火烤肉",
+	"tribe_stew":"炖肉锅",
+	"tribe_barricade":"爪痕木栅",
+	"tribe_war_club":"尖刺战棍",
+	"tribe_war_drum":"旋纹战鼓",
+	"tribe_loot_crate":"战利品箱",
+	"tribe_workshop":"绿顶工坊",
+	"tribe_lookout":"瞭望塔",
+	"tribe_market_cart":"绿篷货车",
+	"tribe_still":"炼金蒸馏器",
+	"tribe_banner":"狞笑战旗",
+	"tribe_catapult":"投石车",
+	"tribe_jaw_trap":"捕兽夹",
+	"tribe_potion_carrier":"药剂提篮",
+	"tribe_coin_sack":"短刀钱袋",
+	"tomb_crown_bones":"遗骨金链",
+	"tomb_ossuary":"藏骨龛",
+	"tomb_broken_urn":"碎骨瓮",
+	"tomb_hourglass":"凝霜沙漏",
+	"tomb_angel":"祈祷天使",
+	"tomb_frozen_pool":"封冻圣池",
+	"tomb_lilies":"彼岸花",
+	"tomb_rose_skull":"骷髅玫瑰",
+	"tomb_flower_steps":"花藤王阶",
+	"tomb_crown":"紫绒王冠",
+	"tomb_sword_shield":"王室剑盾",
+	"tomb_urn":"双耳灵瓮",
+	"tomb_candelabrum":"三枝烛台",
+	"tomb_soul_fire":"幽焰火盆",
+	"tomb_treasure":"陪葬宝箱",
+	"tomb_regalia":"权杖宝球",
+	"tomb_mask":"先王金面",
+	"tomb_vase":"倾倒花瓶",
+	"tomb_king":"先王石棺",
+	"tomb_vault":"王陵石门",
+	"tomb_lion":"冠狮石像",
+	"tomb_stele":"王徽墓碑",
+	"tomb_descent":"幽冥墓道",
+	"tomb_altar":"王室祭坛",
+	"tomb_column":"苔覆断柱",
+	"tomb_open_coffin":"半启石棺",
+	"tomb_fence":"陵园铁栏",
+	"tomb_frost_crown":"霜封王冠棺",
+	"tomb_frost_knight":"霜封骑士棺",
+	"tomb_frost_coffin":"霜封半启棺",
+	"tomb_frost_lily":"霜封百合碑",
+	"tomb_frost_wings":"霜封翼碑",
+	"tomb_frost_cross":"霜封十字碑",
+	"tomb_frost_bones":"霜覆遗骨",
+	"tomb_frost_skulls":"霜覆颅堆",
+	"tomb_frost_ribs":"霜覆肋骨",
+	"plant_azure_caps":"蓝斑菇",
+	"plant_lantern_bloom":"金灯花",
+	"plant_violet_shelf":"紫缘层菌",
+	"plant_curl_fern":"双卷蕨",
+	"plant_star_bloom":"星辉花",
+	"plant_thorn_arch":"荆棘拱门",
+	"plant_puff_pods":"黄泡荚",
+	"plant_ruby_berries":"红玉果",
+	"plant_twin_pitchers":"双生瓶草",
 	"market_freight":"铁角大木箱",
 	"market_crate":"中号货箱",
 	"market_parcel":"小货箱",
@@ -135,10 +240,14 @@ static var _loaded := false
 
 
 static func asset_folder(asset: String) -> String:
-	if asset.begins_with("mine_"): return "event_mine"
-	if asset.begins_with("vein_"): return "twisted_vein"
-	if asset.begins_with("market_"): return "market"
-	return "woodland"
+	# 月辉分件沿用原 ID 和合并模型，素材库统一归入扭曲矿脉。
+	match asset.get_slice("_", 0):
+		"mine", "vein": return "twisted_vein"
+		"tribe": return "bone_tribe"
+		"plant": return "plants"
+		"tomb": return "styx_tomb"
+		"market": return "market"
+		_: return "woodland"
 
 
 static func prop(asset: String, point: Vector2, percent := 100) -> Dictionary:
@@ -177,7 +286,7 @@ static func title(key: String) -> String:
 	if key.begins_with(DETAIL): return "事件详情 · " + title(key.trim_prefix(DETAIL))
 	if key == "global": return "全局通用池"
 	var parts := key.split("/")
-	if parts[0] == "map": return MAPS[parts[1]] + "通用池"
+	if parts[0] == "map": return PREVIEW_MAPS.get(parts[1], MAPS.get(parts[1], parts[1])) + "通用池"
 	return KINDS[parts[0]] + " · " + EnemyLineupCatalog.level_name(int(parts[2]), parts[1] == "tutorial", parts[1])
 
 
@@ -199,8 +308,9 @@ static func _valid_key(key: String) -> bool:
 		if key.begins_with("shop/") or key.begins_with(DETAIL): return false
 	if key == "global": return true
 	var parts := key.split("/")
-	if parts.size() < 2 or not MAPS.has(parts[1]): return false
-	if parts[0] == "map": return parts.size() == 2
+	if parts.size() < 2: return false
+	if parts[0] == "map": return parts.size() == 2 and (MAPS.has(parts[1]) or PREVIEW_MAPS.has(parts[1]))
+	if not MAPS.has(parts[1]): return false
 	return parts.size() == 3 and is_level(key) and parts[2] == str(int(parts[2])) and int(parts[2]) in days(parts[1])
 
 

@@ -28,8 +28,17 @@ func run() -> void:
 	main._sync_legacy_collection_cards()
 	main.current_collection_page = 0
 	main._build_collection_cards()
-	await process_frame
+	main.set_world_view(main.WorldView.COLLECTION, false)
+	for frame: int in 14: await process_frame
+	var buffer: Control = main._adjacent_pages
+	var owned: Array[OwnedCard] = main.owned_card_collection.get_cards()
+	var prepared := buffer._ready_slots.get(owned[12]) as Control
+	var stale := buffer._ready_slots.get(owned[13]) as Control
+	check(is_instance_valid(prepared) and is_instance_valid(stale) and buffer.get_child_count() == 12
+		and not buffer.is_visible_in_tree() and not prepared.can_process(), "相邻页按帧准备，隐藏卡位不参与交互")
+	owned[13].apply_permanent_growth(OwnedCard.STAT_MAX_HEALTH, 3)
 	var originals: Array[Control] = main._get_collection_card_slots()
+	owned[1].apply_permanent_growth(OwnedCard.STAT_BASE_VALUE, 1)
 	check(main.turn_collection_page(1), "37 张实例可以向后翻页")
 	check(main._battle_trace_page_turn_usec > 0, "诊断直接记录收藏翻页的同步构建耗时")
 	main._record_battle_performance_frame(0.016)
@@ -45,6 +54,8 @@ func run() -> void:
 	check(old_layer.get_child(0) == originals[6], "活动纸面复用真实旧卡，保持符文实例身份")
 	var targets: Array[Control] = main._get_collection_card_slots()
 	check(targets.size() == 12, "动画中查询得到目标页的 12 张真实卡")
+	check(targets[0] == prepared and targets[0].can_process() and targets[1] != stale
+		and targets[1].get_meta("owned_card") == owned[13], "复用准备好的卡位，成长变化的单卡按当前状态重新创建")
 	var target_card := targets[0].get_child(0) as CardView
 	var first_cover := target_card.rune_row.get_child(0).get_node("RuneRevealCover")
 	check(target_card.get_owned_card() == targets[0].get_meta("owned_card") and first_cover != null, "目标页仍绑定隐藏符文的原单卡实例与覆盖层")
@@ -61,6 +72,8 @@ func run() -> void:
 	check(target_card.click_carry_requested.is_connected(main._on_click_carry_requested), "归还后点按携带信号仍然有效")
 	check(main.turn_collection_page(0), "可以反向翻页")
 	var reverse_target: Control = main._get_collection_card_slots()[0]
+	check(reverse_target == originals[0], "反向翻页直接取回上一张纸面的原卡位")
+	check(main._get_collection_card_slots()[1] != originals[1], "离页前已发生的成长也会让原卡面失效")
 	main._clear_page_turn_overlay()
 	check(not main.is_page_turning() and main.collection_card_row.get_child(0) == reverse_target, "中点前取消也归还正确目标页")
 	check(main.turn_collection_page(3), "可以直接翻至只有一张卡的尾页")
@@ -84,6 +97,9 @@ func run() -> void:
 		main._page_tween.play()
 	await main._page_tween.finished
 	check(main.collection_card_row.visible and main._get_collection_card_slots().is_empty(), "种类翻页结束后正确显示空收藏分类")
+	main.set_world_view(main.WorldView.BATTLEFIELDS, false)
+	await process_frame
+	check(not buffer.is_processing() and buffer.get_child_count() == 0, "离开收藏停止准备，清空隐藏卡位")
 	main.queue_free()
 	await process_frame
 	print("收藏翻页复用检查完成，失败数：", failures)

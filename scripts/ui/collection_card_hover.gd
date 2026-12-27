@@ -11,7 +11,7 @@ var _warming := false
 var _selection_halo: Control
 const REST_THRESHOLD := 0.01 # 倾斜接近正面后归还原图
 const MIN_RENDER_SCALE := 4.0 # 只读卡面至少4倍采样，原画保持最近邻；高分辨率窗口按需提高
-const DISPLAY_Z := 100 # 高于1倍游戏合成纹理，低于窗口菜单及转场
+const DISPLAY_Z := 100 # 高于局内合成纹理，低于窗口菜单及转场
 const WARM_Z := -1 # 在不透明主画布后方绘制预热，避免低透明度被渲染器裁掉而未编译GPU管线
 
 static func add_read_only_hit(value: CardView) -> Control:
@@ -107,6 +107,7 @@ func setup_collection(value: CardView, readonly: bool = false) -> void:
 	while _main_host != null and not _main_host.has_method("_get_collection_card_slots"):
 		_main_host = _main_host.get_parent()
 	card.copy_snapshot_from(source)
+	card.bind_table_light(source.table_light)
 	_sync_selection_halo()
 	returning = false
 	modulate = Color.WHITE
@@ -118,6 +119,7 @@ func setup_collection(value: CardView, readonly: bool = false) -> void:
 	set_process(true)
 
 func release_collection() -> void:
+	if is_instance_valid(card): card.bind_table_light(null)
 	if read_only and is_instance_valid(source): source.modulate.a = 1.0
 	if is_instance_valid(_selection_halo): _selection_halo.set_selected(false)
 	read_only = false

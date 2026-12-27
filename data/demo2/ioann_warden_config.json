@@ -166,8 +166,8 @@
     "firmament_blessing": {
       "level": 7,
       "display_name": "至高天",
-      "source_text": "每四天可在准备阶段消耗两枚哨位获得至高天穹的祝福。",
-      "boundary_status": "特殊商店模型规则已确认；用户要求正式商品内容暂缓，入店货币数与具体商品后续配置",
+      "source_text": "可在英雄圆盘的两座柱基上放置或取回哨位。当前不消耗哨位，不发放祝福。",
+      "boundary_status": "已开放天赋选择与柱座摆放。以下商店、消耗与冷却为后续设计，当前不结算。",
       "confirmed_rules": {
         "kind": "special_shop",
         "price": 0,

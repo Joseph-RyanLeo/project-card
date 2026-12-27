@@ -6,7 +6,7 @@ signal finished
 
 const Art = preload("res://scripts/ui/sticker_pack_art.gd")
 const ClickSpeed = preload("res://scripts/ui/animation_click_speed.gd")
-const Grid = preload("res://scripts/ui/emblem_library_grid.gd")
+
 const PEEL_SECONDS := 0.55 # 单击自动揭开上封皮的时长
 const PULL_SECONDS := 0.45 # 整张贴纸抽出、包装下落的时长
 const SETTLE_SECONDS := 0.22 # 抽出的贴纸回到屏幕中心的时长
@@ -18,17 +18,17 @@ const CLICK_THRESHOLD := 6.0 # 按下后移动小于此逻辑像素距离仍视�
 const MAX_PEEL_ANGLE := 25.0 # 上半封皮相对向上揭开的左右最大偏转角度
 const ANGLE_FOLLOW_SPEED := 14.0 # 翻皮角度平滑跟随鼠标的速度
 const FOCUS_SECONDS := 0.18 # 收平底纸并压暗背景的过渡时长
-const BACKDROP_ALPHA := 0.62 # 剥离时除五枚贴纸与工具箱外额外压暗的透明度
+const BACKDROP_ALPHA := 0.62 # 剥离时除五枚贴纸与贴纸页外额外压暗的透明度
 const STICKER_LIFT := 26.0 # 单枚贴纸先向上剥离的逻辑像素距离
 const STICKER_LIFT_ANGLE := 18.0 # 剥离时在原随机角度上附加的旋转角度
 const STICKER_LIFT_SECONDS := 0.14 # 单枚贴纸揭起的时长
 const ARRANGE_SECONDS := 0.30 # 单枚贴纸从底纸移动到中央队列的时长
 const STICKER_ROW_STEP := 112.0 # 五枚贴纸并排时的中心间距，兼容27像素元素贴纸
 const STICKER_ROW_Y := 0.44 # 贴纸队列在画面高度中的位置比例
-const TOOLBOX_SECONDS := 0.36 # 工具箱半展开、收回及底纸让位的时长
-const TOOLBOX_MARGIN := 20.0 # 露出的纹章槽左缘距屏幕左边的距离
-const CONTENT_SHIFT := 100.0 # 工具箱展开时队列与底纸共同向右让位的距离
-const STORE_SECONDS := 0.32 # 单枚贴纸飞入其真实工具箱槽位的时长
+const TOOLBOX_SECONDS := 0.36 # 贴纸页半展开、收回及底纸让位的时长
+const PAPER_MARGIN := 24.0 # 贴纸页右边缘留白
+const PAPER_ZOOM := 3.0 # 入库动画三倍展示，左侧留足五枚图案并排的宽度
+const STORE_SECONDS := 0.32 # 单枚贴纸飞入其真实纸面位置的时长
 enum Phase { ENLARGING, SEALED, PEELING, EXTRACTING, REVEALED, DETACHING, TOOLBOX_ENTERING, STORING, TOOLBOX_RETURNING, EMPTY_REVEALED, COLLECTING, FINISHED }
 
 var phase := Phase.ENLARGING
@@ -196,7 +196,7 @@ func _extract_sheet() -> void:
 		pack_surface.queue_free()
 		surface.tilt_locked = false
 		phase = Phase.REVEALED
-		_set_help("移动鼠标检视整张贴纸；点击剥离并收入工具箱，连点加速连续播放")
+		_set_help("移动鼠标检视整张贴纸；点击剥离并收入贴纸页，连点加速连续播放")
 		if _auto_advance: collect()
 	)
 
@@ -259,19 +259,19 @@ func _open_toolbox() -> void:
 	_library.reparent(overlay)
 	_library.set_drag_enabled(false)
 	_library.set_hidden_item_ids(_sticker_ids)
-	_library.scale = surface.scale
+	_library.scale = Vector2.ONE * PAPER_ZOOM
 	_library.rotation = 0.0
 	_library.z_index = 40
 	_library.show()
 	var zoom := _library.scale.x
-	_library.position = Vector2(-_library.size.x * zoom, (overlay.size.y - _library.size.y * zoom) * 0.5)
-	var has_drop := _sticker_ids.any(func(id: StringName): return EmblemStickerInventory.is_dropped(_library.get_inventory_item(id)))
-	_library_rest = Vector2(TOOLBOX_MARGIN if has_drop else TOOLBOX_MARGIN - Grid.GRID_ORIGIN.x * zoom, _library.position.y)
+	_library.position = Vector2(overlay.size.x, (overlay.size.y - _library.size.y * zoom) * 0.5)
+	_library_rest = Vector2(overlay.size.x - _library.size.x * zoom - PAPER_MARGIN, _library.position.y)
+	var shift := (_library_rest.x - overlay.size.x) * 0.5
 	_start_animation().set_parallel(true)
 	animation.tween_property(_library, "position", _library_rest, TOOLBOX_SECONDS)
-	animation.tween_property(surface, "position", _sheet_center + Vector2(CONTENT_SHIFT, 0), TOOLBOX_SECONDS)
+	animation.tween_property(surface, "position", _sheet_center + Vector2(shift, 0), TOOLBOX_SECONDS)
 	for icon: TextureRect in _flying:
-		animation.tween_property(icon, "position:x", icon.position.x + CONTENT_SHIFT, TOOLBOX_SECONDS)
+		animation.tween_property(icon, "position:x", icon.position.x + shift, TOOLBOX_SECONDS)
 	animation.chain().tween_callback(_store_next)
 
 
@@ -283,11 +283,11 @@ func _store_next() -> void:
 	var icon := _flying[stored_count]
 	var slot := _library.get_item_canvas_rect(_sticker_ids[stored_count])
 	var target := overlay.get_global_transform_with_canvas().affine_inverse() * slot.get_center()
-	var dropped := EmblemStickerInventory.is_dropped(_library.get_inventory_item(_sticker_ids[stored_count]))
-	_set_help(("正在放入临时区域 %d / %d；离开前请整理" if dropped else "正在收入工具箱 %d / %d；连点加速") % [stored_count + 1, _flying.size()])
+	_set_help("正在贴入纸页 %d / %d，连点加速" % [stored_count + 1, _flying.size()])
 	_start_animation()
 	animation.tween_property(icon, "position", target - icon.pivot_offset, STORE_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	animation.parallel().tween_property(icon, "rotation", 0.0, STORE_SECONDS)
+	animation.parallel().tween_property(icon, "scale", _library.scale, STORE_SECONDS)
 	animation.tween_callback(func():
 		icon.hide()
 		stored_count += 1
@@ -302,7 +302,7 @@ func _store_next() -> void:
 func _return_toolbox() -> void:
 	phase = Phase.TOOLBOX_RETURNING
 	_start_animation().set_parallel(true)
-	animation.tween_property(_library, "position:x", -_library.size.x * _library.scale.x, TOOLBOX_SECONDS)
+	animation.tween_property(_library, "position:x", overlay.size.x, TOOLBOX_SECONDS)
 	animation.tween_property(surface, "position", _sheet_center, TOOLBOX_SECONDS)
 	animation.tween_property(_dim, "modulate:a", 0.0, TOOLBOX_SECONDS)
 	animation.chain().tween_callback(func():
@@ -313,7 +313,7 @@ func _return_toolbox() -> void:
 		surface.tilt_locked = false
 		surface.set_process(true)
 		phase = Phase.EMPTY_REVEALED
-		_set_help("贴纸已收入工具箱；移动鼠标检视空底纸，点击让它飞走")
+		_set_help("贴纸已收入贴纸页；移动鼠标检视空底纸，点击让它飞走")
 		if _auto_advance: _fly_sheet_away()
 	)
 

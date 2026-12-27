@@ -16,8 +16,11 @@ func _run() -> void:
 	main.set_world_view(main.WorldView.BATTLEFIELDS, false)
 	main.set_process(false)
 	main.set_battle_speed(0) # 一倍速下验证通用受击动画的完整时长
+	var style := 0
 	for mode: int in [CardData.ActionType.MELEE, CardData.ActionType.HEAL, CardData.ActionType.DEFENSE]:
+		Fire.Catalog.set_live(&"fire_burn", style)
 		await _test_mode(mode)
+		style += 1
 	main.set_process(true)
 	await _test_lab()
 	DirAccess.remove_absolute(main.run_save_path)
@@ -74,7 +77,8 @@ func _test_mode(mode: int) -> void:
 		if not is_instance_valid(flash): return
 		slot._battle_hit_tween.pause()
 	check(flash.visible and flash.get_child_count() == slot.squad_data.get_card_count() and is_equal_approx(flash.modulate.a, peak), "%s：同一跳立即使每张目标卡面瞬白" % mode)
-	var point := Vector2i(slot.get_global_rect().get_center())
+	# 逻辑卡位映射到当前渲染分辨率，避免 2K 下误采左上角背景。
+	var point := Vector2i(main.get_viewport().get_final_transform() * slot.get_global_rect().get_center())
 	await process_frame
 	RenderingServer.force_draw(false)
 	var white := main.get_viewport().get_texture().get_image()

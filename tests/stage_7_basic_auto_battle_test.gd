@@ -632,12 +632,13 @@ func _test_main_battle_loop_and_restart() -> void:
 	)
 	_expect(
 		main.battle_seed_panel != null
-		and main.battle_seed_panel.position == main.BATTLE_SEED_PANEL_POSITION
+		and main._escape_pause_menu._tasks.is_ancestor_of(main.battle_seed_panel)
+		and not main.battle_seed_panel.is_visible_in_tree()
 		and main.battle_seed_spin.value >= 0.0
 		and main.battle_seed_spin.value <= float(main.BATTLE_SEED_MAX)
 		and main.battle_seed_spin.get_line_edit().editable
 		and not main.battle_seed_random_button.disabled,
-		"准备阶段已生成可手动修改的战斗种子，并把种子器放在计时器下方"
+		"准备阶段已生成可编辑的战斗种子，控件收在 Esc 首页，不在桌面常驻"
 	)
 	_expect(
 		main.battle_log_panel != null
@@ -687,6 +688,7 @@ func _test_main_battle_loop_and_restart() -> void:
 		and main.battle_speed_bar.visible
 		and main.battle_timer_label.visible
 		and main.battle_seed_panel.visible
+		and not main.battle_seed_panel.is_visible_in_tree()
 		and main.battle_controller.battle_seed == 1007
 		and roundi(main.battle_seed_spin.value) == 1007
 		and not main.battle_seed_spin.get_line_edit().editable

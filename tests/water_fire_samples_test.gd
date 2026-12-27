@@ -10,6 +10,7 @@ var hits := 0
 func _run() -> void:
 	create_timer(50.0).timeout.connect(func(): push_error("水火样板验收超时"); quit(1))
 	Profiles.reload_profiles(false)
+	FireVisual.Catalog.set_live(&"fire_burn", -1) # 此用例验证原有火焰材质，独立于本机手绘选款
 	shell = DISPLAY.instantiate()
 	shell.get_node("RenderContainer/InternalViewport/DesignCanvas/Main").short_maze_enabled = false
 	root.add_child(shell)
@@ -26,13 +27,16 @@ func _run() -> void:
 	(lab._numeric_controls[&"trail_length"].slider as HSlider).value = 0.61
 	var before: Dictionary = lab._drafts[&"water_spread"].duplicate(true)
 	(lab.find_child("WaterFlowPresetButton", true, false) as Button).pressed.emit()
+	# 参数面板换行会重排画布并重建预览。等最后一次布局完成再取弹道。
+	await process_frame
+	await process_frame
 	var water: Dictionary = lab._drafts[&"water_spread"]
 	check(water.mask_kind == &"water_flow" and lab.mask_option.get_item_text(lab.mask_option.selected) == "像素水流", "调整器真实按钮应用水流样板")
 	for variant: int in Timing.TRAVEL_SPEED_VARIANT_COUNT:
 		check(is_equal_approx(Timing.calculate_impact_delay(water, variant), Timing.calculate_impact_delay(before, variant)), "水流预设保留变速%d的命中时间" % variant)
 	var effect := lab.effect_layer.get_child(-1) as Node2D
 	var material := (effect.get_node("BeamMesh") as MeshInstance2D).material as ShaderMaterial
-	check(bool(material.get_shader_parameter("water_flow")), "正式共用渲染器开启实际水流shader分支")
+	check(material.shader == Renderer.BATTLE_ENERGY_BEAM_SHADER and is_equal_approx(material.get_shader_parameter("wave_width"), water.beam_height), "正式共用渲染器读取水流材质与实际波面宽度")
 	var wave_mesh := (effect.get_node("BeamMesh") as MeshInstance2D).mesh
 	var vertices: PackedVector2Array = wave_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	check(vertices[0].distance_to(vertices[1]) > absf(vertices[2].x - vertices[0].x) * 1.9, "水波横向厚度小于波面宽度的一半")
@@ -136,13 +140,16 @@ func _check_fire_behind_card(viewport: Viewport, center: Vector2, visual: FireVi
 	if DisplayServer.get_name() == "headless": return
 	# 侧缘取在中线下方，避开战斗伤害提示横条。
 	var rim_x := 0.5 + (0.08 - 0.5) / FireVisual.CANVAS_WIDTH_SCALE
-	var rim := Vector2i(visual.flame.get_global_transform_with_canvas() * (visual.flame.size * Vector2(rim_x, 0.65)))
-	var art := Vector2i(center)
-	await RenderingServer.frame_post_draw
+	var to_pixels := viewport.get_final_transform()
+	var rim := Vector2i(to_pixels * visual.flame.get_global_transform_with_canvas() * (visual.flame.size * Vector2(rim_x, 0.65)))
+	var art := Vector2i(to_pixels * center)
+	# 同一逻辑时刻只切换火焰，避免下一帧的卡面受击位移与闪白混入像素差。
+	await process_frame
+	RenderingServer.force_draw(false)
 	var with_fire := viewport.get_texture().get_image()
 	# 正式同步会按放逐状态刷新根节点可见性；仅隐藏实际绘制子节点做像素对照。
 	visual.flame.hide()
-	await RenderingServer.frame_post_draw
+	RenderingServer.force_draw(false)
 	var without_fire := viewport.get_texture().get_image()
 	check(with_fire.get_pixelv(art).is_equal_approx(without_fire.get_pixelv(art)), label + "实际画面中卡牌中央像素不被火团染色")
 	check(not with_fire.get_pixelv(rim).is_equal_approx(without_fire.get_pixelv(rim)), label + "实际画面中火团侧缘可见，未被背景遮住")

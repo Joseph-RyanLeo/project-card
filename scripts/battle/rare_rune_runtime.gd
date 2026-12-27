@@ -27,7 +27,9 @@ func opening() -> void:
 func copy_rush(state: BattleSquadState) -> void:
 	if state.battle_summoned or not living(state): return
 	for slot: Dictionary in state.rare_slots("邪异"):
-		c.summon_content_minion(state, slot.card, state.squad_data.get_owned_card(slot.card))
+		var owner := state.squad_data.get_owned_card(slot.card)
+		var copy := c.summon_content_minion(state, slot.card, owner)
+		if copy != null: c.present_keyword(&"rush", state, copy, owner.instance_id)
 
 
 func after_rush() -> void:
@@ -69,6 +71,7 @@ func echo(actor: BattleSquadState) -> void:
 		var target := random_enemy(actor)
 		if target == null: return
 		c.launch_content_effect(c.twisted_vein.make_event(actor, target, 1.0, CardData.ActionType.MAGIC, true, "法杖"))
+		c.present_keyword(&"echo", actor, target, actor.squad_data.get_owned_card(slot.card).instance_id)
 
 
 func ranged_finished(event: BattleEffectEvent) -> void:

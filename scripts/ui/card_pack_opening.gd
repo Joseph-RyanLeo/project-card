@@ -327,7 +327,7 @@ func update_inspection_help(toolbox_expanded: bool) -> void:
 		var tools_help := "左侧工具包可处理当前卡；" if cards[current_index].card_data.card_type == CardData.CardType.MINION else "当前卡无法使用工具；"
 		var owned := cards[current_index]
 		var appearance := "%s／%s；" % [CardAppearance.SURFACE_LABELS[owned.surface_finish], CardAppearance.ART_LABELS[owned.art_finish]]
-		_set_help(appearance + "鼠标移动检视；" + tools_help + ("先收起工具箱，再点击卡面显示下一张" if toolbox_expanded else "点击卡面收起并显示下一张"))
+		_set_help(appearance + "鼠标移动检视；" + tools_help + ("先收起贴纸页，再点击卡面显示下一张" if toolbox_expanded else "点击卡面收起并显示下一张"))
 
 
 func collect_current() -> void:

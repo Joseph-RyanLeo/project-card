@@ -1,0 +1,67 @@
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+PASS: 真实英雄日初产生哨位
+PASS: 点按共用携带状态中的哨位实例
+PASS: 点按放置后完整结束携带
+PASS: 点按实际放入front
+PASS: 点按保留实例和外观
+PASS: 点按共用携带状态中的哨位实例
+PASS: 点按放置后完整结束携带
+PASS: 点按实际放入back
+PASS: 点按保留实例和外观
+PASS: 点按共用携带状态中的哨位实例
+PASS: 点按放置后完整结束携带
+PASS: 点按实际放入spells
+PASS: 点按保留实例和外观
+PASS: 点按共用携带状态中的哨位实例
+PASS: 点按放置后完整结束携带
+PASS: 点按回收入库存并保存位置
+PASS: 长按进入真实原生拖动
+PASS: 长按共用携带状态中的哨位实例
+PASS: 长按放置后完整结束携带
+PASS: 长按实际放入front
+PASS: 长按保留实例和外观
+PASS: 长按进入真实原生拖动
+PASS: 长按共用携带状态中的哨位实例
+PASS: 长按放置后完整结束携带
+PASS: 长按实际放入back
+PASS: 长按保留实例和外观
+PASS: 长按进入真实原生拖动
+PASS: 长按共用携带状态中的哨位实例
+PASS: 长按放置后完整结束携带
+PASS: 长按实际放入spells
+PASS: 长按保留实例和外观
+PASS: 长按进入真实原生拖动
+PASS: 长按共用携带状态中的哨位实例
+PASS: 长按放置后完整结束携带
+PASS: 长按回收入库存并保存位置
+PASS: 真实事务建立已占用的前排
+PASS: 点按共用携带状态中的哨位实例
+PASS: 点按放置后完整结束携带
+PASS: 点按拒绝已占用／非法位置，保持数据并回位
+PASS: 点按共用携带状态中的哨位实例
+PASS: 点按放置后完整结束携带
+PASS: 点按拒绝已占用／非法位置，保持数据并回位
+PASS: 点按共用携带状态中的哨位实例
+PASS: 点按右键取消不改数据、不误开暂停菜单
+PASS: 点按共用携带状态中的哨位实例
+PASS: 点按Esc取消不改数据、不误开暂停菜单
+PASS: 长按进入真实原生拖动
+PASS: 长按共用携带状态中的哨位实例
+PASS: 长按放置后完整结束携带
+PASS: 长按拒绝已占用／非法位置，保持数据并回位
+PASS: 长按进入真实原生拖动
+PASS: 长按共用携带状态中的哨位实例
+PASS: 长按放置后完整结束携带
+PASS: 长按拒绝已占用／非法位置，保持数据并回位
+PASS: 长按进入真实原生拖动
+PASS: 长按共用携带状态中的哨位实例
+PASS: 长按右键取消不改数据、不误开暂停菜单
+PASS: 长按进入真实原生拖动
+PASS: 长按共用携带状态中的哨位实例
+PASS: 长按Esc取消不改数据、不误开暂停菜单
+PASS: 合法投放保存的数据真实读档后保持一致
+哨位双输入专项：61条断言，0失败
+Godot 日志 /private/tmp/project-card-cli-_yuv4g5b.log

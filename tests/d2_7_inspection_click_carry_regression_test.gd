@@ -25,6 +25,12 @@ func _run() -> void:
 	main.emblem_library.return_sticker({"instance_id": &"click_coin_a", "emblem_id": &"金币"})
 	main.emblem_library.return_sticker({"instance_id": &"click_coin_b", "emblem_id": &"金币"})
 	main._on_developer_console_command_submitted("wound add 中毒Ⅰ")
+	# 固定初始纸面位置以隔离点击携带行为；自动分散算法由库存专项验证。
+	var initial_positions := {"click_torch": [20, 70], "click_sword": [55, 70], "click_light": [90, 70], "click_toast": [20, 108], "click_coin_a": [55, 108], "click_coin_b": [90, 108]}
+	var initial_states: Array = main.emblem_library.get_inventory_state()
+	for state: Dictionary in initial_states:
+		state["paper_position"] = initial_positions.get(String(state.instance_id), [125, 108])
+	main.emblem_library.restore_inventory_state(initial_states)
 	var owned: OwnedCard
 	var source: CardView
 	for slot: Control in main._get_collection_card_slots():
@@ -46,9 +52,9 @@ func _run() -> void:
 	var first_coin_entry := _entry_for_id(main, &"金币") as EmblemLibraryEntry
 	var first_coin_state: Dictionary = main.emblem_library.get_inventory_item(&"click_coin_a")
 	var second_coin_state_before: Dictionary = main.emblem_library.get_inventory_item(&"click_coin_b")
-	var first_coin_cell := Vector2i(int(first_coin_state.grid_x), int(first_coin_state.grid_y))
-	var first_coin_target := Vector2i(0, 5)
-	var first_coin_target_global := _inventory_cell_center_global(main, first_coin_target)
+	var first_coin_position: Array = first_coin_state.paper_position
+	var first_coin_target := Vector2(30, 85)
+	var first_coin_target_global := _inventory_point_center_global(main, first_coin_target)
 	await _click(first_coin_entry.get_global_rect().get_center())
 	_expect(
 		main._click_carry_data.get("kind") == &"emblem_library"
@@ -71,21 +77,18 @@ func _run() -> void:
 	_expect(
 		main._click_carry_data.is_empty()
 		and main._click_carry_preview == null
-		and main.emblem_library.get_inventory_item(&"click_coin_a").get("grid_x") == first_coin_target.x
-		and main.emblem_library.get_inventory_item(&"click_coin_a").get("grid_y") == first_coin_target.y
-		and main.emblem_library.get_inventory_item(&"click_coin_b").get("grid_x") == second_coin_state_before.grid_x
-		and main.emblem_library.get_inventory_item(&"click_coin_b").get("grid_y") == second_coin_state_before.grid_y
-		and first_coin_cell != first_coin_target,
-		"单击选中再单击空格只移动所选金币实例，另一枚同名实例仍独立存在"
+		and main.emblem_library.get_inventory_item(&"click_coin_a").paper_position == [first_coin_target.x, first_coin_target.y]
+		and main.emblem_library.get_inventory_item(&"click_coin_b").paper_position == second_coin_state_before.paper_position
+		and first_coin_position != [first_coin_target.x, first_coin_target.y],
+		"单击选中再单击纸面只移动所选金币实例，另一枚同名实例仍独立存在"
 	)
 	var second_coin_entry := _entry_for_instance_id(main, &"click_coin_b") as EmblemLibraryEntry
-	var second_coin_target := Vector2i(1, 5)
+	var second_coin_target := Vector2(55, 85)
 	await _click(second_coin_entry.get_global_rect().get_center())
-	await _click(_inventory_cell_center_global(main, second_coin_target))
+	await _click(_inventory_point_center_global(main, second_coin_target))
 	_expect(
-		main.emblem_library.get_inventory_item(&"click_coin_b").get("grid_x") == second_coin_target.x
-		and main.emblem_library.get_inventory_item(&"click_coin_b").get("grid_y") == second_coin_target.y
-		and main.emblem_library.get_inventory_item(&"click_coin_a").get("grid_x") == first_coin_target.x,
+		main.emblem_library.get_inventory_item(&"click_coin_b").paper_position == [second_coin_target.x, second_coin_target.y]
+		and main.emblem_library.get_inventory_item(&"click_coin_a").paper_position == [first_coin_target.x, first_coin_target.y],
 		"第二次点击移动另一枚同名金币时不串改第一枚实例"
 	)
 	var element_entry := _entry_for_instance_id(main, &"click_light") as EmblemLibraryEntry
@@ -94,76 +97,30 @@ func _run() -> void:
 		element_entry.size == Vector2(31, 31)
 		and element_entry._icon.size == Vector2(27, 27)
 		and element_entry._icon.position == Vector2(2, 2),
-		"元素贴纸占31×31像素格，27×27图案居中并留2像素内边距"
+		"元素贴纸保留31×31实体，27×27图案居中并留2像素内边距"
 	)
 	var corner_grabs: Array[Vector2] = [Vector2(15.5, 15.5), Vector2(3, 27), Vector2(28, 3)]
-	var light_state: Dictionary = main.emblem_library.get_inventory_item(&"click_light")
-	var target_cell := Vector2i(int(light_state.grid_x), int(light_state.grid_y))
-	for row: int in StickerInventory.ROW_COUNT - 1:
-		for column: int in StickerInventory.COLUMN_COUNT - 1:
-			var candidate := Vector2i(column, row)
-			if candidate != target_cell and main.emblem_library.can_move_sticker(&"click_light", candidate):
-				target_cell = candidate
-				break
-		if target_cell != Vector2i(int(light_state.grid_x), int(light_state.grid_y)):
-			break
-	for index: int in corner_grabs.size():
-		_expect(
-			main.emblem_library.can_move_sticker(&"click_light", target_cell),
-			"三个元素贴纸抓取点共用的回归目标格可容纳完整2×2格"
-		)
+	var target_point := Vector2(90, 85)
+	for grab: Vector2 in corner_grabs:
 		element_entry = _entry_for_instance_id(main, &"click_light") as EmblemLibraryEntry
-		var grab := corner_grabs[index]
 		var drag_data := element_entry._build_drag_data(grab, false)
-		var target_origin := grid.get_global_transform_with_canvas() * (
-			Vector2(114, 16) + Vector2(target_cell) * 17.0
-		)
+		var target_origin := grid.get_global_transform_with_canvas() * target_point
 		var drop_pointer: Vector2 = target_origin - (drag_data.placement_offset as Vector2)
 		await _click(element_entry.get_global_transform_with_canvas() * grab)
 		await _move_mouse(drop_pointer)
-		_expect(
-			main.emblem_library._grid._preview_cell == target_cell
-			and main.emblem_library._grid._drop_preview.visible,
-			"中心、左下角或右上角抓取时，元素预览按贴纸占格锚点高亮相同候选格"
-		)
+		_expect(main.emblem_library.preview_sticker_move_global(&"click_light", drop_pointer, drag_data), "中心与角落抓取都接受同一任意纸面落点")
 		await _click(drop_pointer)
 		var moved_light: Dictionary = main.emblem_library.get_inventory_item(&"click_light")
-		_expect(
-			moved_light.get("grid_x") == target_cell.x
-			and moved_light.get("grid_y") == target_cell.y,
-			"点击携带提交格与该抓取锚点的预览格完全一致"
-		)
-	var gap_target := Vector2i(-1, -1)
-	for row: int in StickerInventory.ROW_COUNT - 2:
-		for column: int in StickerInventory.COLUMN_COUNT - 2:
-			var candidate := Vector2i(column + 1, row + 1)
-			if main.emblem_library.can_move_sticker(&"click_light", candidate):
-				gap_target = Vector2i(column, row)
-				break
-		if gap_target.x >= 0:
-			break
-	if gap_target.x >= 0:
-		var gap_entry := _entry_for_instance_id(main, &"click_light") as EmblemLibraryEntry
-		var gap_drag := gap_entry._build_drag_data(Vector2(15.5, 15.5), false)
-		var gap_anchor := grid.get_global_transform_with_canvas() * (
-			Vector2(114, 16) + Vector2(gap_target) * 17.0 + Vector2(15.5, 15.5)
-		)
-		var gap_pointer: Vector2 = gap_anchor - (gap_drag.placement_offset as Vector2)
-		var snapped_gap_cell := gap_target + Vector2i.ONE
-		await _click(gap_entry.get_global_transform_with_canvas() * Vector2(15.5, 15.5))
-		await _move_mouse(gap_pointer)
-		_expect(
-			main.emblem_library._grid._preview_cell == snapped_gap_cell
-			and main.emblem_library._grid._drop_preview.visible,
-			"跨过两轴各3像素间隙时，最近格候选连续切换且不会出现无效预览"
-		)
-		await _click(gap_pointer)
-		var gap_moved: Dictionary = main.emblem_library.get_inventory_item(&"click_light")
-		_expect(
-			gap_moved.get("grid_x") == snapped_gap_cell.x
-			and gap_moved.get("grid_y") == snapped_gap_cell.y,
-			"格间隙候选高亮与最终提交位置一致"
-		)
+		_expect(moved_light.paper_position == [target_point.x, target_point.y], "各抓取锚点均保存同一纸面坐标，不吸附旧格位")
+	var free_entry := _entry_for_instance_id(main, &"click_light") as EmblemLibraryEntry
+	var free_drag := free_entry._build_drag_data(Vector2(15.5, 15.5), false)
+	var free_target := Vector2(49.3, 85.7)
+	var free_pointer: Vector2 = grid.get_global_transform_with_canvas() * free_target - (free_drag.placement_offset as Vector2)
+	await _click(free_entry.get_global_transform_with_canvas() * Vector2(15.5, 15.5))
+	await _move_mouse(free_pointer)
+	_expect(main.emblem_library.preview_sticker_move_global(&"click_light", free_pointer, free_drag), "纸面任意连续位置都可投放，即使覆盖另一枚贴纸")
+	await _click(free_pointer)
+	_expect(main.emblem_library.get_inventory_item(&"click_light").paper_position == [49.0, 86.0], "自由坐标仅按原生像素取整，保留非17像素格距落点")
 	var scraper: Control = main.emblem_library._scraper
 	var blank := Vector2(380, 600)
 
@@ -381,19 +338,18 @@ func _run() -> void:
 
 
 func _click(position: Vector2) -> void:
-	var down := InputEventMouseButton.new()
-	down.position = position
-	down.global_position = position
-	down.button_index = MOUSE_BUTTON_LEFT
-	down.pressed = true
-	root.push_input(down, true)
+	var motion := InputEventMouseMotion.new()
+	motion.position = position
+	motion.global_position = position
+	root.push_input(motion, true)
+	for pressed: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = position
+		event.global_position = position
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = pressed
+		root.push_input(event, true)
 	await process_frame
-	var up := InputEventMouseButton.new()
-	up.position = position
-	up.global_position = position
-	up.button_index = MOUSE_BUTTON_LEFT
-	up.pressed = false
-	root.push_input(up, true)
 	await process_frame
 
 
@@ -424,9 +380,9 @@ func _move_mouse(position: Vector2) -> void:
 	await process_frame
 
 
-func _inventory_cell_center_global(main: MainScript, cell: Vector2i) -> Vector2:
+func _inventory_point_center_global(main: MainScript, point: Vector2) -> Vector2:
 	var grid: Control = main.emblem_library.get_node("Scroll/Grid")
-	var local_point := Vector2(114.0, 16.0) + Vector2(cell) * 17.0 + Vector2(7.0, 7.0)
+	var local_point := point + Vector2(7.0, 7.0)
 	return grid.get_global_transform_with_canvas() * local_point
 
 

@@ -1,0 +1,136 @@
+{
+	"benchmarks": [],
+	"captured_utc": "2026-12-26T05:42:27",
+	"clip_start_frame": 0,
+	"failures": [],
+	"map_sources": {
+		"bone_tribe": "4abd7e577dd0911af6c3370baedde9561d42bf6e6b65145ed5495be584bb30e7",
+		"spirit_stained_forest": "1ee840f3a42f09d7ca2d2dffe97743cf347d1481626cf023f02d1bb3b71ef539",
+		"styx_tomb": "bc5e9e1f4030d838c2d956d47b272453afb91176054dc59d23201ee3c9ec7627",
+		"twisted_vein": "49d884c02c0f6036ba6f35db963cd875bc7c00c5f194021bc16d716674fd872d"
+	},
+	"screens": [
+		{
+			"battle_states": 7,
+			"event_decor_scope": "map/spirit_stained_forest",
+			"fps": 44.0,
+			"map": "spirit_stained_forest",
+			"map_attached": true,
+			"phase": 0.0,
+			"process_ms": 332.051,
+			"seconds": 0.667642999999998,
+			"tag": "spirit_stained_forest-draw-morning",
+			"weather": "clear"
+		},
+		{
+			"battle_states": 7,
+			"event_decor_scope": "map/twisted_vein",
+			"fps": 153.0,
+			"map": "twisted_vein",
+			"map_attached": true,
+			"phase": 0.0,
+			"process_ms": 255.827,
+			"seconds": 4.21774800000001,
+			"tag": "twisted_vein-draw-morning",
+			"weather": "clear"
+		},
+		{
+			"battle_states": 7,
+			"event_decor_scope": "map/styx_tomb",
+			"fps": 5.0,
+			"map": "styx_tomb",
+			"map_attached": true,
+			"phase": 0.0,
+			"process_ms": 747.478,
+			"seconds": 4.57963611111112,
+			"tag": "styx_tomb-draw-morning",
+			"weather": "clear"
+		},
+		{
+			"battle_states": 7,
+			"event_decor_scope": "map/styx_tomb",
+			"fps": 5.0,
+			"map": "styx_tomb",
+			"map_attached": true,
+			"phase": 3.0,
+			"process_ms": 747.478,
+			"seconds": 4.81903033333334,
+			"tag": "styx_tomb-draw-night",
+			"weather": "clear"
+		},
+		{
+			"battle_states": 7,
+			"event_decor_scope": "map/styx_tomb",
+			"fps": 5.0,
+			"map": "styx_tomb",
+			"map_attached": true,
+			"phase": 0.0,
+			"process_ms": 747.478,
+			"seconds": 5.02732433333334,
+			"tag": "styx_tomb-detail-morning",
+			"weather": "clear"
+		},
+		{
+			"battle_states": 7,
+			"event_decor_scope": "map/styx_tomb",
+			"fps": 5.0,
+			"map": "styx_tomb",
+			"map_attached": true,
+			"phase": 3.0,
+			"process_ms": 747.478,
+			"seconds": 5.16666666666667,
+			"tag": "styx_tomb-detail-night",
+			"weather": "clear"
+		},
+		{
+			"battle_states": 7,
+			"event_decor_scope": "map/bone_tribe",
+			"fps": 20.0,
+			"map": "bone_tribe",
+			"map_attached": true,
+			"phase": 0.0,
+			"process_ms": 469.921,
+			"seconds": 5.53032633333334,
+			"tag": "bone_tribe-draw-morning",
+			"weather": "clear"
+		},
+		{
+			"battle_states": 7,
+			"event_decor_scope": "map/bone_tribe",
+			"fps": 20.0,
+			"map": "bone_tribe",
+			"map_attached": true,
+			"phase": 3.0,
+			"process_ms": 469.921,
+			"seconds": 5.71666666666667,
+			"tag": "bone_tribe-draw-night",
+			"weather": "clear"
+		},
+		{
+			"battle_states": 7,
+			"event_decor_scope": "map/bone_tribe",
+			"fps": 17.0,
+			"map": "bone_tribe",
+			"map_attached": true,
+			"phase": 0.0,
+			"process_ms": 124.171,
+			"seconds": 5.92346433333334,
+			"tag": "bone_tribe-detail-morning",
+			"weather": "clear"
+		},
+		{
+			"battle_states": 7,
+			"event_decor_scope": "map/bone_tribe",
+			"fps": 17.0,
+			"map": "bone_tribe",
+			"map_attached": true,
+			"phase": 3.0,
+			"process_ms": 124.171,
+			"seconds": 6.05045287501417,
+			"tag": "bone_tribe-detail-night",
+			"weather": "clear"
+		}
+	],
+	"status": "complete",
+	"temporary_save": "/private/tmp/project-card-table-preview-8581"
+}

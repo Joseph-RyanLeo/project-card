@@ -4,13 +4,17 @@
 
 ![三款分类牌的斜视、俯视和正交贴图](headers.png)
 
-双方的[准备栏](../../../scripts/ui/spell_preparation_tray.gd)使用三张独立的 168 × 172 透明贴图。每张按 42 × 43 设计像素原位绘制，最底一行留给接触影。三列按未释放的令牌数充能，释放时原有的边缘光在实物上方叠加。展厅「法术栏」可旋转模型或点「三款并排」。
+双方的[准备栏](../../../scripts/ui/spell_preparation_tray.gd)使用三张独立的 168 × 172 透明贴图。保持源图比例，把方座放大到 46 × 46 设计像素，下沿另有底影留白。左右[抽屉模型](../../battle_kit/build.py)的分类槽口贴合方座切角，三列按未释放的令牌数充能，释放时边缘光沿金边亮起。展厅「法术栏」可旋转模型或点「三款并排」。
+
+![实战法术栏调整前、贴合后与释放时](slots.png)
+
+三件立标共用切角胡桃木色方台。底脚、凹槽和台身形成侧面层次，顶面只沿外轮廓收一道细金边。闪电、卷轴上的星形蜡印和沙漏框上的蓝绿饰石均为主体细节。
 
 | 栏位 | 分件源文件 | GLB | 高度（米） | 三角面 |
 |---|---|---|---:|---:|
-| 即时 · 闪电 | [instant.blend](instant/instant.blend) | [instant.glb](../../../assets/props/indicators/spell/instant.glb) | 0.189515 | 7,124 |
-| 条件 · 封蜡卷轴 | [conditional.blend](conditional/conditional.blend) | [conditional.glb](../../../assets/props/indicators/spell/conditional.glb) | 0.198995 | 8,608 |
-| 准备 · 沙漏 | [prepared.blend](prepared/prepared.blend) | [prepared.glb](../../../assets/props/indicators/spell/prepared.glb) | 0.267028 | 8,842 |
+| 即时 · 闪电 | [instant.blend](instant/instant.blend) | [instant.glb](../../../assets/props/indicators/spell/instant.glb) | 0.189515 | 872 |
+| 条件 · 封蜡卷轴 | [conditional.blend](conditional/conditional.blend) | [conditional.glb](../../../assets/props/indicators/spell/conditional.glb) | 0.198995 | 3,516 |
+| 准备 · 沙漏 | [prepared.blend](prepared/prepared.blend) | [prepared.glb](../../../assets/props/indicators/spell/prepared.glb) | 0.267028 | 3,750 |
 
 ## 下方可拖动的令牌
 
@@ -46,11 +50,11 @@ python3 tools/run_godot.py -- --scene res://scenes/Main.tscn -- --spell-token=cr
 
 ## 调整和重建
 
-在 Blender 5.3.1 的独立工厂后台进程执行。下列命令中的 `blender` 指本机 Blender 可执行文件。第一条会重建指定的三块分类牌，省略末尾的三个英文名时重建全部八件。手工修改过的源文件请先另存。只重拍贴图时可直接执行第二、三条，脚本会回读原 GLB，不会改写模型。分类牌保持 77° 俯角，令牌保持 52° 俯角。每个输出纹素按 2 × 2 次采样计算覆盖率，保留轮廓的半透明过渡。去掉 `--review` 将跳过斜视与顶视预览。
+在 Blender 5.3.1 的独立工厂后台进程执行。下列命令中的 `blender` 指本机 Blender 可执行文件。第一条会重建指定的三块分类牌，省略末尾的三个英文名时重建全部八件。手工修改过的源文件请先另存。只更新顶部立标时执行前两条。第二条回读立标 GLB 并重拍分类牌，第三条单独重拍下方五款令牌。重拍不会改写模型。分类牌保持 77° 俯角，令牌保持 52° 俯角。每个输出纹素按 2 × 2 次采样计算覆盖率，保留轮廓的半透明过渡。去掉 `--review` 将跳过斜视与顶视预览。
 
 ```sh
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P art_sources/indicators/spell/make_spells.py -- instant conditional prepared
-blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P art_sources/indicators/spell/render.py -- --headers --review
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P art_sources/indicators/spell/render.py -- --headers --review --samples 48
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P art_sources/indicators/spell/render.py -- --review
 ```
 

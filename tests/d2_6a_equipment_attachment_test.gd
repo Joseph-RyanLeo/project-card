@@ -491,28 +491,42 @@ func _test_model_finishes(path: String) -> void:
 	var scene := load(path + ".glb") as PackedScene
 	var model := scene.instantiate() as Node3D
 	var peer := scene.instantiate() as Node3D
-	var mesh := model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	var parts := model.find_children("*", "MeshInstance3D", true, false)
+	var mesh := parts[0] as MeshInstance3D
 	var other := peer.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 	var names := ["Stone", "Copper", "Silver", "Gold", "Diamond"]
-	var valid := mesh.mesh == other.mesh and mesh.mesh.get_surface_count() == 2
+	var colours := ["5c5c6f", "a25d36", "a5bccc", "d18f38", "a9d9f4"]
+	var bases := ["808798", "427efe", "dd3133", "44cc2c", "f97717", "ac2ccc"]
+	var valid := parts.size() == 1 and mesh.mesh == other.mesh and mesh.mesh.get_surface_count() == 2
 	var bounds := mesh.transform * mesh.get_aabb()
-	valid = valid and absf(bounds.position.y) < 0.0001
+	valid = valid and absf(bounds.position.y) < 0.0001 and bounds.size.y > 0.05 and bounds.size.y < 0.07
 	valid = valid and absf(bounds.size.x - 0.3) < 0.0001 and absf(bounds.size.z - 0.3) < 0.0001
+	var body := -1
+	var base := -1
+	for surface in mesh.mesh.get_surface_count():
+		match mesh.mesh.surface_get_material(surface).resource_name:
+			"EquipmentBody": body = surface
+			"FactionBase": base = surface
+	if body < 0 or base < 0:
+		_expect(false, "%s 缺少浮雕或底盘材质" % path.get_file())
+		model.free()
+		peer.free()
+		return
 	EquipmentIndicatorStyle.apply_model(peer, CardData.Rarity.I, CardFaction.Id.RADIANT_ALLIANCE)
-	for rarity in CardData.Rarity.values():
-		EquipmentIndicatorStyle.apply_model(model, rarity, CardFaction.Id.HANSA_FEDERATION)
-		for i in mesh.mesh.get_surface_count():
-			var active := mesh.get_surface_override_material(i)
-			var original := other.get_surface_override_material(i)
-			if active == null or original == null:
-				valid = false
-			elif mesh.mesh.surface_get_material(i).resource_name == "FactionBase":
-				var red := (active as StandardMaterial3D).albedo_color
-				var blue := (original as StandardMaterial3D).albedo_color
-				valid = valid and red.r > red.b and blue.b > blue.r
-			else:
-				valid = valid and active.resource_name == names[rarity] and original.resource_name == "Stone"
-	_expect(valid, "%s的五级材质顺序正确，切换不影响共用同一网格的其他实例" % path.get_file())
+	for rarity: int in CardData.Rarity.values():
+		for faction: int in CardFaction.Id.values():
+			EquipmentIndicatorStyle.apply_model(model, rarity, faction)
+			var raised := mesh.get_surface_override_material(body) as ShaderMaterial
+			var disc := mesh.get_surface_override_material(base) as StandardMaterial3D
+			valid = valid and raised != null and disc != null and raised.resource_name == names[rarity]
+			valid = valid and raised.get_shader_parameter("tint") == Color(colours[rarity])
+			valid = valid and raised.get_shader_parameter("diamond") == (rarity == CardData.Rarity.V)
+			valid = valid and disc.albedo_color == Color(bases[faction])
+	var original := other.get_surface_override_material(body) as ShaderMaterial
+	var blue := other.get_surface_override_material(base) as StandardMaterial3D
+	valid = valid and original != null and original.resource_name == "Stone"
+	valid = valid and blue != null and blue.albedo_color == Color(bases[CardFaction.Id.RADIANT_ALLIANCE])
+	_expect(valid, "%s单网格浮雕按品级与阵营赋色，切换不影响其他实例" % path.get_file())
 	model.free()
 	peer.free()
 

@@ -65,6 +65,8 @@ func _add_rush_progress(listeners: Array[BattleEffectOwnerRef], at: int) -> void
 		if owner.state.side == BattleSquadState.Side.PLAYER and not owner.state.battle_summoned:
 			if not c.owned_card_change_ledger.record_progress_value(owner, OwnedCard.SERAPHINA_PROGRESS, progress + 1, &"seraphina_starsinger", c.battle_instance_id, at, true): continue
 		card.progress_by_source[OwnedCard.SERAPHINA_PROGRESS] = progress + 1
+		if progress + 1 == OwnedCard.SERAPHINA_REQUIRED:
+			c.present_keyword(&"quest", owner.state, null, card.instance_id)
 
 
 func doubles_rush(actor: BattleSquadState) -> bool:
@@ -86,7 +88,7 @@ func on_defeated(state: BattleSquadState) -> void:
 		ally_deaths += 1
 
 
-func execute_trigger(state: BattleSquadState, key: StringName, trigger: int) -> bool:
+func execute_trigger(state: BattleSquadState, key: StringName, trigger: int, context: Dictionary = {}) -> bool:
 	var c = _controller.get_ref()
 	if c == null or state == null: return false
 	var dead := trigger == BattleEffectDefinition.Trigger.LAST_WISH
@@ -97,8 +99,9 @@ func execute_trigger(state: BattleSquadState, key: StringName, trigger: int) -> 
 	if key == &"balin_helmet":
 		return trigger == BattleEffectDefinition.Trigger.RUSH and c.gilded != null and c.gilded.helmet_rush(state)
 	if key in [&"gravekeepers_notes", &"insect_blade"]:
-		return c.gilded != null and c.gilded.equipment_trigger(state, key, dead)
+		return c.gilded != null and c.gilded.equipment_trigger(state, key, dead, context)
 	if key == &"hild_allrounder":
+		context["keyword_target"] = null
 		if trigger != BattleEffectDefinition.Trigger.RUSH or not c.twisted_vein.active(state, key): return false
 		for ally: BattleSquadState in c.get_living_states(state.side):
 			if ally.current_health <= 0.0: continue
@@ -107,6 +110,7 @@ func execute_trigger(state: BattleSquadState, key: StringName, trigger: int) -> 
 			for index: int in pattern.participating_indices:
 				elements[pattern.visible_runes[index]] = true
 			if elements.size() < 2: continue
+			if context.keyword_target == null: context.keyword_target = ally
 			var bonus := elements.size() if pattern.pattern_type == RunePatternResult.PatternType.STRAIGHT else mini(elements.size(), 2)
 			c.ironwall.add(ally, BattleModifier.Stat.ACTION_VALUE, bonus, key, state)
 			var previous_max := ally.get_max_health()
@@ -115,12 +119,14 @@ func execute_trigger(state: BattleSquadState, key: StringName, trigger: int) -> 
 		return true
 	if key == &"balin_ashslag":
 		if not dead or not c.twisted_vein.active(state, key, false, true): return false
-		_resolve_balin_wish(state)
+		if not _resolve_balin_wish(state): context["keyword_target"] = null
 		return true
 	if key == &"edwin_ash":
+		context["keyword_target"] = null
 		if trigger != BattleEffectDefinition.Trigger.RUSH or not c.twisted_vein.active(state, key): return false
 		for ally: BattleSquadState in c._get_adjacent_allies(state):
 			if not ally.alive or ally.current_health <= 0.0 or ally.is_banished: continue
+			if context.keyword_target == null: context.keyword_target = ally
 			# 消灭仍触发遗愿；只替换本次新增伤势的结果，不绕过死亡流程。
 			c._death_wound_checked[ally.runtime_id] = true
 			var owner := BattleEffectOwnerRef.for_state(state, BattleEffectDefinition.OwnerKind.MINION_CARD_INSTANCE)
@@ -149,21 +155,24 @@ func execute_trigger(state: BattleSquadState, key: StringName, trigger: int) -> 
 					c.twisted_vein.gain_health(ally, 2.0, &"flickering_lantern")
 			_advance(state, item, WISH_REQUIRED, &"blazing_lantern")
 		&"blazing_lantern":
+			context["keyword_target"] = null
 			if not dead: return false
 			# 每点伤害独立分配，沿用当前存活敌军和既有伤害／弹道结算。
 			var amount: int = ally_deaths if state.side == BattleSquadState.Side.PLAYER else c._death_history.filter(func(entry: Dictionary): return entry.state.side == state.side).size()
 			for index: int in amount:
 				var targets: Array = c.get_primary_target_candidates(1 - state.side)
 				if targets.is_empty(): break
-				c.ironwall.independent_damage(state, targets[c._random.randi_range(0, targets.size() - 1)], 1, CardData.ActionType.MAGIC, false, "炽烈青灯遗愿")
+				var target: BattleSquadState = targets[c._random.randi_range(0, targets.size() - 1)]
+				var hit: BattleSquadState = c.ironwall.independent_damage(state, target, 1, CardData.ActionType.MAGIC, false, "炽烈青灯遗愿")
+				if context.keyword_target == null: context.keyword_target = hit
 		_:
 			return false
 	return true
 
 
-func _resolve_balin_wish(state: BattleSquadState) -> void:
+func _resolve_balin_wish(state: BattleSquadState) -> bool:
 	var c = _controller.get_ref()
-	if state.side != BattleSquadState.Side.PLAYER or gallery_equipment_count < 2: return
+	if state.side != BattleSquadState.Side.PLAYER or gallery_equipment_count < 2: return false
 	var card_owner := BattleEffectOwnerRef.for_state(state, BattleEffectDefinition.OwnerKind.MINION_CARD_INSTANCE)
 	var player := BattleEffectOwnerRef.for_state(state, BattleEffectDefinition.OwnerKind.OWNING_PLAYER)
 	var at := roundi(c.elapsed_seconds * 1000000.0)
@@ -187,10 +196,11 @@ func _resolve_balin_wish(state: BattleSquadState) -> void:
 		var id := "%s:balin:%d:%d" % [c.battle_instance_id, state.runtime_id, c.run_reward_ledger.get_entries().size()]
 		c.record_pending_run_reward(player, BattleRunRewardLedger.KIND_RANDOM_EMBLEM_INSTANCE, 1, &"balin_ashslag", state.runtime_id, at, {"emblem_id": emblem.id, "emblem_instance_id": id, "source": "balin_ashslag"})
 	if gold > 0: c.record_pending_run_reward(player, BattleRunRewardLedger.KIND_GOLD, gold, &"balin_ashslag", state.runtime_id, at)
-	if card_owner.owned_card == null: return
+	if card_owner.owned_card == null: return gold > 0
 	for stat: StringName in growth:
 		if growth[stat] > 0 and c.record_pending_permanent_growth(card_owner, stat, growth[stat], &"balin_ashslag", state.runtime_id, at):
 			card_owner.owned_card.apply_permanent_growth(stat, growth[stat])
+	return gold > 0
 
 
 func _advance(state: BattleSquadState, item: OwnedCard, threshold: int, next_id: StringName) -> void:

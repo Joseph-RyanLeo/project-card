@@ -407,27 +407,24 @@ func _test_board() -> void:
 func _test_drag_output() -> void:
 	var host := SubViewportContainer.new()
 	var canvas := SubViewport.new()
-	canvas.size = Vector2i(1280, 720)
+	canvas.size_2d_override = Vector2i(1280, 720)
+	canvas.size_2d_override_stretch = true
 	host.add_child(canvas)
 	root.add_child(host)
 	var layer := Cluster.snapshot(Cluster.build(&"wood", BENT, &"drag"), BENT)
 	layer.position = Vector2(46.5, 71)
 	layer.modulate.a = 0.65
 	canvas.add_child(layer)
-	var output := host.get_node_or_null("ResourceDragOutput") as Cluster.DragOutput
-	_check(output != null, "拖影附着到窗口输出层")
-	if output:
-		for density in [1.0, 1.5, 2.0, 1.0]:
-			host.scale = Vector2.ONE * density
-			output._sync() # 无窗口的逻辑测试没有渲染回调
-			_check(output.visible == (density > 1.0) and is_zero_approx(layer.self_modulate.a) == output.visible,
-				"倍率切换时拖影只显示一份")
-			if not output.visible: continue
-			_check(output.texture == layer.texture and output.size == layer.size and output.position == layer.position
-				and output.modulate == layer.modulate and output.mouse_filter == Control.MOUSE_FILTER_IGNORE,
-				"高清拖影沿用原纹理、逻辑尺寸、抓取位置和透明度，不接管输入")
-		layer.free()
+	var image := layer.texture
+	for extent in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(1280, 720)]:
+		canvas.size = extent
 		await process_frame
-		_check(not is_instance_valid(output), "结束拖动后回收窗口上对应的快照")
+		_check(host.get_child_count() == 1 and layer.texture == image and layer.self_modulate == Color.WHITE
+			and layer.size == Cluster.Base.bounds(BENT).size and layer.position == Vector2(46.5, 71)
+			and image.get_size() == layer.size * 2.0 and layer.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+			"切换画幅时同一张两倍快照留在原位，窗口层无重复绘制或输入")
+	var table := layer.get_node("Table")
+	layer.free()
+	_check(not is_instance_valid(table), "结束拖动时唯一快照随控件回收")
 	host.queue_free()
 	await process_frame

@@ -1,0 +1,8 @@
+{
+	"draw_calls": 291.0,
+	"frame_median_ms": 9.069,
+	"frame_p95_ms": 12.566,
+	"note": "正式显示壳、PNG 截帧关闭，VSync 开启；含完整 UI 与事件托盘",
+	"samples": 107,
+	"triangles": 270514.0
+}

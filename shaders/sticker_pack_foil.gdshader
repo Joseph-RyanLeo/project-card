@@ -16,7 +16,10 @@ uniform float foil_strength = 0.85; // 金边反光的亮度
 uniform vec3 gold_color = vec3(0.7529412, 0.5960784, 0.3215686);
 uniform vec3 back_color = vec3(0.39, 0.20, 0.14); // 封皮背面的棕色
 
+varying vec2 canvas_density;
+
 void vertex() {
+	canvas_density = shadow_canvas_density(CANVAS_MATRIX);
 	// shader可以改变取样，却不能在原四边形之外绘制；同步扩展顶点和UV保留原图位置。
 	vec2 extra = (UV - vec2(0.5)) * 2.0 * draw_padding;
 	VERTEX += extra;
@@ -70,7 +73,7 @@ void fragment() {
 			result = over(result, vec4(back_color, back.a));
 		} else if (distance_to_fold <= radius) {
 			float arc_angle = asin(clamp(distance_to_fold / radius, 0.0, 1.0));
-			float shade = pixel_light(mix(0.55, 1.0, cos(arc_angle)), FRAGCOORD.xy);
+			float shade = pixel_light(mix(0.55, 1.0, cos(arc_angle)), FRAGCOORD.xy / canvas_density);
 			vec2 front_point = point + normal * (radius * arc_angle - distance_to_fold);
 			result = front_color(TEXTURE, front_point, image_size, shade);
 			vec2 back_point = point + normal * (radius * (PI - arc_angle) - distance_to_fold);

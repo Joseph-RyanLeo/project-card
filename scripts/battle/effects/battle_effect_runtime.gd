@@ -25,6 +25,7 @@ var _next_instance_id: int = 1
 var _counter_values: Dictionary = {}
 var _counter_last_root: Dictionary = {}
 var _chain_execution_counts: Dictionary = {}
+var _presented_groups: Dictionary = {}
 
 
 func initialize(value: Node, battle_seed: int) -> void:
@@ -41,6 +42,7 @@ func initialize(value: Node, battle_seed: int) -> void:
 	_counter_values.clear()
 	_counter_last_root.clear()
 	_chain_execution_counts.clear()
+	_presented_groups.clear()
 	# 效果选目标使用独立随机流，避免改变 D2-2 弹道随机序列。
 	_random.seed = battle_seed ^ 0x5EED23
 
@@ -541,6 +543,7 @@ func _apply_definition(
 	if not supported:
 		_end_instance(instance, BattleEffectInstance.EndReason.INSTANT_RESOLVED, event, "操作尚未接入D2-3执行器")
 		return
+	_present_applied_keyword(event, instance.applied_value)
 	if not rush_listeners.is_empty():
 		controller.task_cards.on_rush_applied(event, rush_listeners, rush_neighbors)
 	if definition.stacking.kind == BattleEffectStacking.Kind.SAME_NAME_NONSTACKING:
@@ -551,6 +554,28 @@ func _apply_definition(
 		_mark_end_condition(instance, BattleEffectDefinition.EndCondition.OPERATION_RESOLVED, event)
 
 
+func _present_applied_keyword(event: BattleRuntimeEvent, value: float) -> void:
+	var definition := event.definition
+	var key: StringName
+	match definition.trigger:
+		BattleEffectDefinition.Trigger.RUSH:
+			# 驮夫的乡邻开采也在开场队列中，只有金币效果属于突击。
+			if definition.tags.has(&"乡邻"): return
+			key = &"rush"
+		BattleEffectDefinition.Trigger.ECHO: key = &"echo"
+		BattleEffectDefinition.Trigger.LAST_WISH: key = &"last_wish"
+		_: return
+	if is_zero_approx(value) and definition.operation in [BattleEffectDefinition.Operation.ADD_ATTRIBUTE, BattleEffectDefinition.Operation.ADD_REINFORCEMENT]: return
+	# 内容包在自身内部选目标。不能用空目标改写执行器返回值，否则会影响任务进度和额外执行。
+	var target := event.payload.get("keyword_target", event.target) as BattleSquadState
+	if target == null or event.source.state == null: return
+	var group := definition.effect_group if definition.effect_group != &"" else definition.effect_id
+	var id := "%d:%s:%s:%s:%d" % [event.root_event_id, event.source.stable_key(), key, group, int(event.payload.get("seraphina_repeat", false))]
+	if _presented_groups.has(id): return
+	_presented_groups[id] = true
+	controller.present_keyword(key, event.source.state, target, event.source.owned_card_instance_id)
+
+
 func _apply_operation(instance: BattleEffectInstance, event: BattleRuntimeEvent) -> bool:
 	var definition := instance.definition
 	var target := instance.target
@@ -558,13 +583,13 @@ func _apply_operation(instance: BattleEffectInstance, event: BattleRuntimeEvent)
 		BattleEffectDefinition.Operation.MINE:
 			controller.execute_effect_mining(target, maxi(roundi(instance.applied_value), 0))
 		BattleEffectDefinition.Operation.TASK_CARDS:
-			return controller.task_cards.execute_trigger(instance.source.state, StringName(definition.parameters.get("content_effect", "")), definition.trigger)
+			return controller.task_cards.execute_trigger(instance.source.state, StringName(definition.parameters.get("content_effect", "")), definition.trigger, event.payload)
 		BattleEffectDefinition.Operation.IRONWALL:
 			return controller.ironwall.execute_trigger(instance.source.state, StringName(definition.parameters.get("content_effect", "")), definition.trigger, definition.source_owner == BattleEffectDefinition.OwnerKind.EQUIPMENT_INSTANCE, event.payload)
 		BattleEffectDefinition.Operation.SILVERMOON:
 			return controller.silvermoon.execute_trigger(instance.source.state, StringName(definition.parameters.get("content_effect", "")), definition.trigger, definition.source_owner == BattleEffectDefinition.OwnerKind.EQUIPMENT_INSTANCE, event.payload)
 		BattleEffectDefinition.Operation.TWISTED_VEIN:
-			return controller.twisted_vein.execute_trigger(instance.source.state, StringName(definition.parameters.get("content_effect", "")), definition.trigger, definition.source_owner == BattleEffectDefinition.OwnerKind.EQUIPMENT_INSTANCE)
+			return controller.twisted_vein.execute_trigger(instance.source.state, StringName(definition.parameters.get("content_effect", "")), definition.trigger, definition.source_owner == BattleEffectDefinition.OwnerKind.EQUIPMENT_INSTANCE, event.payload)
 		BattleEffectDefinition.Operation.ADD_ZEAL:
 			_add_modifier(instance, BattleModifier.Stat.ZEAL, BattleModifier.Mode.ADD, instance.applied_value)
 		BattleEffectDefinition.Operation.ADD_ATTRIBUTE:
@@ -647,7 +672,7 @@ func _apply_operation(instance: BattleEffectInstance, event: BattleRuntimeEvent)
 			var forced_action := _action_type_from_name(StringName(definition.parameters.get("forced_action", "")))
 			if forced_action < 0 or controller == null or not controller.has_method("execute_immediate_action"):
 				return false
-			controller.execute_immediate_action(
+			var launched: bool = controller.execute_immediate_action(
 				target,
 				forced_action as CardData.ActionType,
 				float(definition.parameters.get("reinforcement", 0.0)),
@@ -667,6 +692,7 @@ func _apply_operation(instance: BattleEffectInstance, event: BattleRuntimeEvent)
 					"timing": "immediate_action_operation",
 				}
 			)
+			if not launched: event.payload["keyword_target"] = null
 		BattleEffectDefinition.Operation.SET_ACTION_TYPE:
 			var action_name := definition.value.enum_value
 			if action_name == &"":
@@ -736,6 +762,7 @@ func _apply_operation(instance: BattleEffectInstance, event: BattleRuntimeEvent)
 			if controller == null or not controller.has_method("revive_state_at_original_position"):
 				return false
 			if not controller.revive_state_at_original_position(target, instance.applied_value):
+				event.payload["keyword_target"] = null
 				_trace(event, definition, instance.source, target, &"revive", &"original_position_unavailable", "原位置已有存活单位，本次遗愿结束")
 				return true
 			_trace(event, definition, instance.source, target, &"revive", &"applied", "恢复生命=%.2f 基础护甲=%d" % [target.current_health, target.displayed_armor])
@@ -1301,13 +1328,15 @@ func _has_living_same_race_neighbors_on_both_sides(source_state: BattleSquadStat
 	for state: BattleSquadState in controller.get_living_states(source_state.side):
 		if state == source_state or state.current_health <= 0.0 or state.row_key != source_state.row_key:
 			continue
-		if source_card == null or not state.has_effective_race(source_card.race_type):
+		var offset := state.formation_index - source_state.formation_index
+		if absi(offset) != 1 or not state.has_effective_race(source_card.race_type):
 			continue
-		if state.formation_index == source_state.formation_index - 1:
+		if offset == -1:
 			has_left = true
-		elif state.formation_index == source_state.formation_index + 1:
+		else:
 			has_right = true
-	return has_left and has_right
+		if has_left and has_right: return true
+	return false
 
 
 func _binding_matches_event_actor(binding: BattleEffectBinding, event: BattleRuntimeEvent) -> bool:

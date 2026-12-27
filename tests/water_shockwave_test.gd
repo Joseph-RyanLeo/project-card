@@ -17,6 +17,7 @@ func check(ok: bool, label: String) -> void:
 func _run() -> void:
 	create_timer(70).timeout.connect(func(): push_error("水流冲击波验收超时"); quit(1))
 	Profiles.reload_profiles(false)
+	Renderer.Catalog.set_live(&"water_spread", -1) # 明确验证原画分支，避免依赖本机的实战选款
 	check(Profiles.get_profile(&"water_spread").mask_kind == &"water_flow", "新增可选项保留像素水流默认值")
 	await _check_original_frames()
 	shell = DISPLAY.instantiate()

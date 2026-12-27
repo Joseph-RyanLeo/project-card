@@ -32,7 +32,7 @@ void fragment() {
 		float band = 0.5 + 0.5 * cos(dot(local, vec2(4.2, 6.1)) + sun_x * 2.8 - TIME * 1.57);
 		vec3 gold = mix(vec3(0.82, 0.48, 0.13), vec3(1.0, 0.81, 0.34), band);
 		src.rgb = gold * (0.69 - night * 0.20 + incident * 0.31)
-			+ vec3(1.0, 0.94, 0.76) * sweep * (0.43 + incident * 0.21) * (1.0 - 0.66 * night);
+			+ vec3(1.0, 0.87, 0.54) * sweep * (0.30 + incident * 0.15) * (1.0 - 0.66 * night);
 	} else {
 		src.rgb *= sqrt(0.18 + 0.70 * incident);
 	}

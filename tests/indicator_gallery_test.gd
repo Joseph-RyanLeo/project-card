@@ -55,6 +55,7 @@ func _run() -> void:
 	await _test_sentries()
 	await _test_other_icons()
 	await _test_resources()
+	await _test_resolution()
 	await _click(_gallery.get_node("CloseGallery"))
 	_key(KEY_ESCAPE)
 	_check(_closed == 2 and is_instance_valid(_gallery), "返回按钮与 Esc 各发出一次关闭信号，由宿主回收")
@@ -75,7 +76,7 @@ func _check_catalog() -> void:
 		var icon := SpellTray.HEADERS[i]
 		var expected := Gallery.ROOT + "spell/header_" + String(headers[i]).get_file() + ".png"
 		_check(icon.resource_path == expected and icon.get_size() == Vector2(168, 172), "法术栏四倍源图和映射 " + expected)
-	_check(SpellTray.HEADER_SIZE == Vector2(42, 43), "法术栏保留逻辑大小")
+	_check(SpellTray.HEADER_SIZE.is_equal_approx(Vector2(46, 46 * 43.0 / 42.0)), "法术栏方座按原比例贴合 46 像素槽口")
 	for folder: String in EXPECTED:
 		for kind: String in EXPECTED[folder].split(" "):
 			var key := folder + "/" + kind
@@ -97,7 +98,7 @@ func _test_browse() -> void:
 		_check(not pivot.find_children("*", "MeshInstance3D", true, false).is_empty(), "模型含网格 " + _gallery._key)
 		_check(_gallery._captions.get_child_count() == 0, "模型成功载入 " + _gallery._key)
 		_check(_gallery._resources.visible == (_gallery._section == "资源"), "仅资源显示拼图操作")
-		_check(_gallery._compare.visible == (_gallery._section in ["法术", "法术栏", "装备"]), "三类可并排")
+		_check(_gallery._compare.visible == (_gallery._section in ["法术", "法术栏", "装备", "哨位", "日月星"]), "五类可并排")
 		_check(_gallery._equipment.visible == (_gallery._section == "装备"), "仅装备显示材质和阵营")
 		var lighting: Material = null if _gallery._resources.visible else Gallery.LIGHTING
 		_check(_gallery._view.material == lighting and _gallery._table.msaa_3d == Viewport.MSAA_4X, "三维模型保留轮廓抗锯齿和暗部网点")
@@ -153,7 +154,8 @@ func _check_board_icon(index: int, key: String, tex: Texture2D, size: Vector2) -
 	var row := _gallery._rows[key].get_node("BoardIcon") as TextureRect
 	_check(_gallery._icons.visible and _gallery._view.material == null and not _gallery._pivots[index].visible, "每次只显示一种实物 " + key)
 	for view: TextureRect in [row, icon]:
-		_check(view.size == size and view.texture == tex and tex.get_size() == size * 4.0, "目录与实战共用高清图及原占位 " + key)
+		var source_size := Vector2(168, 172) if tex in SpellTray.HEADERS else size * 4.0
+		_check(view.size.is_equal_approx(size) and view.texture == tex and tex.get_size() == source_size, "目录与实战共用高清图及显示尺寸 " + key)
 		_check(view.material == Gallery.LIGHTING and view.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS, "平滑采样和背光网点 " + key)
 		_check(view.mouse_filter == Control.MOUSE_FILTER_IGNORE and view.expand_mode == TextureRect.EXPAND_IGNORE_SIZE, "缩略图不抢输入或撑大控件 " + key)
 		var offset := Spell.SHADOW_OFFSET if key.begins_with("spell/") else Equipment.SHADOW_OFFSET
@@ -196,7 +198,7 @@ func _test_compare() -> void:
 	await _click(_gallery._native)
 	_check(not _gallery._triggers.visible, "三件立标不显示令牌角标选择")
 	for i in SpellTray.HEADERS.size():
-		_check_board_icon(i, _gallery._rows.keys()[i], SpellTray.HEADERS[i], Vector2(42, 43))
+		_check_board_icon(i, _gallery._rows.keys()[i], SpellTray.HEADERS[i], SpellTray.HEADER_SIZE)
 	await _capture("headers-native")
 	_drag_model()
 	_check(not _gallery._icons.visible and _gallery._pivots[0].visible and _gallery._view.material == Gallery.LIGHTING, "立标从原图切回三维")
@@ -206,9 +208,11 @@ func _test_compare() -> void:
 func _test_equipment() -> void:
 	await _click(_gallery._tabs["装备"])
 	var controls := _gallery._equipment
+	_check(Gallery.CATALOG["装备"].values() == ["剑", "弓箭", "戒指", "胸甲", "药剂", "四芒星"], "六种浮雕与装备类型同序")
+	_check(_gallery.get_node("FrontView").text == "侧面", "圆币正视按钮标明侧面")
 	_check(Equipment.MATERIAL_NAMES == ["石", "铜", "银", "金", "钻"], "五档材质顺序")
 	_check(_gallery._rarity == CardData.Rarity.IV and _gallery._faction == CardFaction.Id.RADIANT_ALLIANCE, "金质蓝底默认外观")
-	_check(_gallery._rotation.is_equal_approx(_gallery._camera.basis * Basis(Vector3.RIGHT, deg_to_rad(40.0))), "装备在正向俯角下展示")
+	_check(_gallery._rotation.is_equal_approx(_gallery._camera.basis * Basis(Vector3.RIGHT, deg_to_rad(65.0))), "装备在正向俯角下展示")
 	_check(not _gallery._sun.shadow_enabled and _gallery._lights.basis.is_equal_approx(_gallery._rotation), "放大装备复用正向检视光")
 	var occupied := [_gallery._compare.get_global_rect()]
 	for button: Button in controls.find_children("*", "Button", false, false):
@@ -229,6 +233,11 @@ func _test_equipment() -> void:
 	await _capture("equipment-copper")
 	await _click(_gallery._compare)
 	_check(_gallery._pivots.size() == 6 and _gallery._captions.get_child_count() == 6, "六类装备并排有对应名称")
+	await _click(_gallery.get_node("FrontView"))
+	await _capture("equipment-side")
+	await _click(_gallery.get_node("TopView"))
+	await _capture("equipment-top")
+	await _click(_gallery.get_node("ResetView"))
 	var poses := _gallery._pivots.duplicate()
 	var models := {}
 	var icons := {}
@@ -286,14 +295,14 @@ func _test_equipment() -> void:
 	_drag_model()
 	_check(not _gallery._icons.visible and _gallery._pivots[0].visible and not _gallery._rotation.is_equal_approx(Basis.IDENTITY), "拖动棋盘图恢复三维旋转")
 	await _click(_gallery.get_node("ResetView"))
-	_check(not _gallery._icons.visible and _gallery._pivots[0].visible and _gallery._detail.text.contains("40°"), "重置回到三维检视")
+	_check(not _gallery._icons.visible and _gallery._pivots[0].visible and _gallery._detail.text.contains("65°"), "重置回到三维检视")
 	await _click(_gallery._native)
 	await _click(_gallery._rows["equipment/orb"])
 	_check(_gallery._icons.get_child_count() == 1 and _gallery._native.button_pressed, "选中单件时保持实机尺寸")
 	await _click(controls.get_node("Faction4"))
 	await _click(controls.get_node("Rarity2"))
 	await _click(_gallery._tabs["法术栏"])
-	_check_board_icon(0, "spell/instant", SpellTray.HEADERS[0], Vector2(42, 43))
+	_check_board_icon(0, "spell/instant", SpellTray.HEADERS[0], SpellTray.HEADER_SIZE)
 	_check(_gallery._lights.basis == Basis.IDENTITY and _gallery._sun.shadow_enabled, "法术栏恢复桌面光照")
 	await _click(_gallery._tabs["装备"])
 	_check(_gallery._faction == 4 and _gallery._rarity == 2 and _gallery._native.button_pressed, "切回装备保留设置")
@@ -302,6 +311,8 @@ func _test_equipment() -> void:
 
 func _test_sentries() -> void:
 	await _click(_gallery._tabs["哨位"])
+	_check(_gallery.get_node("FrontView").text == "正面", "哨位恢复正面按钮")
+	_check(_gallery._rotation.is_equal_approx(_gallery._default_rotation()), "哨位采用接近正面的独立检视角度")
 	_check(_gallery._sun.shadow_enabled and _gallery._sun.light_specular < _gallery._table_specular, "哨位保留投影并收弱盔甲反光")
 	for key: String in _gallery._rows:
 		await _click(_gallery._rows[key])
@@ -318,6 +329,15 @@ func _test_other_icons() -> void:
 	await _click(_gallery._native)
 	for section: String in ["哨位", "日月星", "任务卷轴"]:
 		await _click(_gallery._tabs[section])
+		if section != "任务卷轴":
+			await _click(_gallery._compare)
+			var count := 4 if section == "哨位" else 3
+			_check(_gallery._pivots.size() == count and _gallery._icons.get_child_count() == count, "全部实物同屏 " + section)
+			for i in count:
+				var name: String = _gallery._rows.keys()[i]
+				var icon := _gallery._icons.get_child(i) as TextureRect
+				_check_board_icon(i, name, _gallery._rows[name].get_node("BoardIcon").texture, icon.size)
+			await _capture("sentries-group" if count == 4 else "sky-group")
 		for key: String in _gallery._rows:
 			await _click(_gallery._rows[key])
 			_check(_gallery._native.button_pressed and not _gallery._triggers.visible, "跨类保持棋盘实物 " + key)
@@ -333,13 +353,13 @@ func _test_other_icons() -> void:
 	await _click(_gallery.get_node("ResetView"))
 
 
-func _check_resource_lighting(node: Node) -> void:
+func _check_resource_lighting(node: Node, density := 1.0) -> void:
 	var meshes := node.find_children("*", "MeshInstance3D", true, false)
 	_check(not meshes.is_empty(), "资源视口已装入底座和主体")
 	for part: MeshInstance3D in meshes:
 		for surface in part.mesh.get_surface_count():
 			var paint := part.get_active_material(surface) as ShaderMaterial
-			_check(paint != null and paint.shader == Gallery.Cluster.PAINT.shader and is_equal_approx(paint.get_shader_parameter("sample_scale"), 1.0), "资源网点按展厅视口像素换算 " + part.name)
+			_check(paint != null and paint.shader == Gallery.Cluster.PAINT.shader and is_equal_approx(paint.get_shader_parameter("sample_scale"), density), "资源网点按展厅视口像素换算 " + part.name)
 
 
 func _test_resources() -> void:
@@ -392,6 +412,44 @@ func _test_resources() -> void:
 	await _capture("resource-size")
 	_drag_model()
 	_check(_gallery._pivots[0].scale.is_equal_approx(Vector3.ONE), "拖动资源恢复原模型比例")
+
+
+func _test_resolution() -> void:
+	# 与宿主相同，逻辑坐标恒定，单独改变实际绘制像素。
+	_canvas.size_2d_override = Vector2i(1280, 720)
+	_canvas.size_2d_override_stretch = true
+	var rotation := _gallery._rotation
+	var zoom := _gallery._zoom
+	var strip := _gallery._list.get_node("TableLayer/Table") as SubViewport
+	for density: float in [1.5, 2.0, 1.0]:
+		_canvas.size = Vector2i(Vector2(1280, 720) * density)
+		await process_frame
+		await process_frame
+		_check(_gallery.size == Vector2(1280, 720) and _gallery._view.get_rect() == Gallery.STAGE, "展厅逻辑区域不变")
+		_check(_gallery._table.size == Vector2i(Gallery.STAGE.size * density), "舞台按实际输出像素分配")
+		_check(strip.size == Vector2i(Vector2(64, 9 * Gallery.ROW_HEIGHT) * density), "资源目录使用原生分辨率")
+		_check(_gallery._rotation == rotation and _gallery._zoom == zoom, "变更分辨率时保持旋转及倍率")
+		_check_resource_lighting(_gallery._list, density)
+		_check_resource_lighting(_gallery._pivots[0], density)
+		await _capture("resolution-%d" % _canvas.size.y)
+	await _click(_gallery._tabs["装备"])
+	await _click(_gallery._compare)
+	await _click(_gallery._native)
+	for density: float in [1.5, 2.0, 1.0]:
+		_canvas.size = Vector2i(Vector2(1280, 720) * density)
+		await process_frame
+		await process_frame
+		_check(_gallery._native.button_pressed and _gallery._icons.visible, "改分辨率后沿用原大贴图")
+		_check(_gallery._table.size == Vector2i(Gallery.STAGE.size * density), "装备观察区匹配输出分辨率")
+		_check(_gallery._table.size_2d_override == Vector2i(Gallery.STAGE.size), "图格保持逻辑坐标")
+		await _capture("coins-%d" % _canvas.size.y)
+		if DisplayServer.get_name() != "headless":
+			var shot := _gallery._table.get_texture().get_image()
+			var cell := shot.get_width() / 6
+			for i in 6:
+				var pixels := shot.get_region(Rect2i(i * cell, 0, cell, shot.get_height())).get_used_rect()
+				var width := 30.0 * density
+				_check(pixels.size.x >= width - 3 and pixels.size.x <= width + 3 * density, "币缘及阴影随输出倍率绘制")
 
 
 func _click(button: Button) -> void:

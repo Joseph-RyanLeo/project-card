@@ -19,10 +19,10 @@ func verify_world_layout() -> void:
 	var frame: Control = main.world_content.get_node("BattlefieldWoodPad")
 	var frame_image: Image = frame.texture.get_image()
 	var trays: Array[Control] = [main.enemy_resource_tray, main.enemy_spell_preparation_tray, main.spell_preparation_tray, main.player_resource_tray]
-	var positions: Array[Vector2] = [main.ENEMY_RESOURCE_TRAY_STOWED, main.ENEMY_SPELL_TRAY_STOWED, Vector2(6, 367), Vector2(1075, 367)]
+	var positions: Array[Vector2] = [main.ENEMY_RESOURCE_TRAY_STOWED, main.ENEMY_SPELL_TRAY_STOWED, main.PLAYER_SPELL_TRAY_STOWED, main.PLAYER_RESOURCE_TRAY_STOWED]
 	var overlaps: Array[Vector2i] = [Vector2i(190, 250), Vector2i(1085, 150), Vector2i(190, 450), Vector2i(1085, 450)]
 	for index: int in trays.size():
-		check(trays[index].position == positions[index] and trays[index].z_index < frame.z_index, "四个侧栏按备战状态定位且绘制层低于战场框")
+		check(trays[index].position == positions[index] and trays[index].z_index < frame.z_index, "四个侧栏按事件状态定位且绘制层低于战场框")
 		var point := overlaps[index]
 		check(image.get_pixelv(point).is_equal_approx(frame_image.get_pixelv(point - Vector2i(frame.position))), "实际渲染时战场框遮住侧栏重叠边缘")
 	main.set_world_view(main.WorldView.COLLECTION, false)
@@ -48,8 +48,7 @@ func verify_world_layout() -> void:
 	await _click(bookmark)
 	await create_timer(0.3).timeout
 	await verify_search_and_pixels()
-	await verify_resource_drag()
-	await capture_alignment("collection_after_drag")
+	check(not main.player_resource_tray.visible, "事件阶段隐藏我方资源")
 
 
 func resolve_real_battle() -> void:
@@ -62,7 +61,7 @@ func resolve_real_battle() -> void:
 		print("战斗未结束：", main.battle_controller.elapsed_seconds, " running=", main.battle_controller._running, " opening=", main.battle_controller._opening_spell_active)
 	check(main.battle_controller.current_result == main.BattleController.Result.PLAYER_VICTORY, "实际战斗完成胜利结算")
 	main._show_battle_result(main.battle_controller.current_result)
-	await create_timer(main.ENEMY_TRAY_SLIDE_SECONDS + 0.05).timeout
+	await create_timer(main.SIDE_TRAY_SLIDE_SECONDS + 0.05).timeout
 
 
 func verify_spell_drag() -> OwnedCard:
@@ -94,7 +93,7 @@ func verify_battle_result_spells() -> void:
 	main.front_row.add_squad(SquadData.from_owned_card(owned), 0)
 	check(main.start_battle(20261019, false), "启动首日实际战斗")
 	await resolve_real_battle()
-	check(main.spell_preparation_tray.is_visible_in_tree() and not main.enemy_spell_preparation_tray.is_visible_in_tree(), "首日结算隐藏敌方法术区并保留我方")
+	check(not main.spell_preparation_tray.is_visible_in_tree() and not main.enemy_spell_preparation_tray.is_visible_in_tree(), "首日结算收起双方法术区")
 	check(maze.continue_after_battle(), "真实结算进入第二天")
 	finish_events()
 	var path_id := ""
@@ -102,6 +101,10 @@ func verify_battle_result_spells() -> void:
 		if not path.get("spells", []).is_empty(): path_id = path.path_id; break
 	check(not path_id.is_empty() and maze.select_path(path_id), "选择第二天带实际法术的敌方遭遇")
 	check(not main.enemy_spell_preparation_tray.is_visible_in_tree() and main.enemy_spell_preparation_tray._prepared_cards.is_empty(), "选择遭遇后仍完全隐藏敌方法术区")
+	await create_timer(main.SIDE_TRAY_SLIDE_SECONDS + 0.05).timeout
+	main.set_world_view(main.WorldView.COLLECTION, false)
+	await verify_resource_drag()
+	await capture_alignment("collection_after_drag")
 	var spell := await verify_spell_drag()
 	main.set_world_view(main.WorldView.BATTLEFIELDS, false)
 	owned = main.owned_card_collection.find_first_by_definition(load("res://resources/cards/musketeer.tres"))

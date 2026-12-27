@@ -102,7 +102,7 @@ func _run() -> void:
 		await create_timer(0.6).timeout
 		if maze.run.get_round_kind() == "shop":
 			if is_instance_valid(main._shop_open_tween) and main._shop_open_tween.is_running(): await main._shop_open_tween.finished
-			await click_control(main._shop_leave_button)
+			await click_control(main.find_child("LeaveShopButton", true, false))
 			check(not main.ordinary_shop_open, "点击正式按钮离店")
 		else: check(maze.complete_event(false, true), "正式跳过付费奖励")
 		await create_timer(0.4).timeout

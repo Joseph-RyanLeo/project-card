@@ -55,7 +55,7 @@ func _run() -> void:
 		check(maze.select_path(String(maze.run.paths[0].path_id)), "正式选择首战前事件")
 		if maze.run.get_round_kind() == "shop":
 			if is_instance_valid(main._shop_open_tween) and main._shop_open_tween.is_running(): await main._shop_open_tween.finished
-			await click_control(main._shop_leave_button)
+			await click_control(main.find_child("LeaveShopButton", true, false))
 			check(not main.ordinary_shop_open and not main.ordinary_shop_panel.visible, "点击离店按钮关闭真实商店及其动画")
 		else: check(maze.complete_event(false, true), "正式完成事件")
 	check(maze.select_path(String(maze.run.paths[0].path_id)), "正式选择战斗遭遇")

@@ -413,7 +413,18 @@ func get_battle_result_stat_row_count() -> int:
 	return _battle_result_rows.get_child_count() if is_instance_valid(_battle_result_rows) else 0
 
 
-func show_battle_action(text_value: String, target_feedback: bool = false) -> void:
+func show_battle_target_action(action: CardData.ActionType, amount: int, speed_multiplier: float) -> void:
+	var catalog := preload("res://scripts/battle/hand_drawn/catalog.gd")
+	var damage := action in [CardData.ActionType.MELEE, CardData.ActionType.RANGED, CardData.ActionType.MAGIC]
+	var message := "受到 %d" % amount if damage else "%s +%d" % [CardData.get_action_type_name_for(action), amount]
+	# 给卡心的短闪留出受击闪白时间，头顶数字仍在命中时出现。
+	var key := catalog.Profiles.action_kind(action)
+	var style := catalog.selected(key)
+	var ribbon: bool = catalog.is_tide(key, style) or (style < 0 and catalog.Profiles.get_profile(key).mask_kind == &"soul_ribbon")
+	show_battle_action(message, true, _hit_duration(speed_multiplier) if ribbon else 0.0)
+
+
+func show_battle_action(text_value: String, target_feedback: bool = false, delay: float = 0.0) -> void:
 	if not is_node_ready():
 		return
 	if _battle_action_tween != null and _battle_action_tween.is_valid():
@@ -426,7 +437,11 @@ func show_battle_action(text_value: String, target_feedback: bool = false) -> vo
 	)
 	battle_action_label.visible = true
 	_battle_action_tween = create_tween()
-	_battle_action_tween.tween_interval(BATTLE_ACTION_FEEDBACK_SECONDS)
+	if delay > 0.0:
+		battle_action_label.modulate.a = 0.0
+		_battle_action_tween.tween_interval(delay)
+		_battle_action_tween.tween_property(battle_action_label, "modulate:a", 1.0, 0.0)
+	_battle_action_tween.tween_interval(BATTLE_ACTION_FEEDBACK_SECONDS - delay)
 	_battle_action_tween.tween_property(battle_action_label, "modulate:a", 0.0, 0.15)
 	_battle_action_tween.tween_callback(func() -> void:
 		battle_action_label.visible = false
@@ -458,6 +473,10 @@ func play_battle_action_lift(speed_multiplier: float = 1.0) -> void:
 	)
 
 
+func _hit_duration(speed_multiplier: float) -> float:
+	return maxf(BATTLE_HIT_SECONDS / clampf(speed_multiplier, 0.5, 3.0), BATTLE_HIT_MIN_SECONDS)
+
+
 func play_battle_hit(speed_multiplier: float) -> void:
 	if not is_node_ready() or _death_dissolving: return
 	if is_instance_valid(_battle_hit_tween): _battle_hit_tween.kill()
@@ -467,9 +486,8 @@ func play_battle_hit(speed_multiplier: float) -> void:
 		_battle_hit_flash.z_index = BATTLE_HIT_FLASH_Z
 		card_visual_layer.add_child(_battle_hit_flash)
 	_set_battle_hit_progress(0.0)
-	var duration := maxf(BATTLE_HIT_SECONDS / clampf(speed_multiplier, 0.5, 3.0), BATTLE_HIT_MIN_SECONDS)
 	_battle_hit_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
-	_battle_hit_tween.tween_method(_set_battle_hit_progress, 0.0, 1.0, duration)
+	_battle_hit_tween.tween_method(_set_battle_hit_progress, 0.0, 1.0, _hit_duration(speed_multiplier))
 
 
 func _set_battle_hit_progress(progress: float) -> void:

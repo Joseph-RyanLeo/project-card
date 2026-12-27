@@ -1,60 +1,78 @@
 extends SceneTree
 
 const Inventory = preload("res://scripts/data/emblem_sticker_inventory.gd")
+var checks := 0
 var failures := 0
-var ranks := {"光贴纸": 1, "混沌贴纸": 2, "火把": 0, "长剑": 0, "宝石": 1, "宝藏": 4}
 
-func _initialize() -> void:
-	_run.call_deferred()
+
+func _initialize() -> void: _run.call_deferred()
+
 
 func check(ok: bool, message: String) -> void:
+	checks += 1
 	if ok: print("PASS: ", message)
 	else:
 		failures += 1
 		push_error(message)
 
-func _run() -> void:
-	var bag := Inventory.new()
-	var old: Array[Dictionary] = []
-	for y: int in 7:
-		for x: int in 4:
-			if (x + y) % 2 == 0: continue
-			old.append({"instance_id": "old_%d_%d" % [x, y], "emblem_id": "长剑" if y % 2 == 0 else "火把", "grid_x": x, "grid_y": y})
-	check(bag.restore(old) and bag.free_cell_count() == 14, "棋盘状零散空位按实际面积统计")
-	var incoming: Array[Dictionary] = [item("common", "火把"), item("light", "光贴纸", true), item("rare", "宝藏"), item("gem", "宝石"), item("chaos", "混沌贴纸", true)]
-	check(bag.receive(incoming, ranks) and bag.get_items().size() == 19, "自动整理完整接收五枚，保留旧实例")
-	var packed := bag.get_items()
-	check(String(packed[0].emblem_id) == "混沌贴纸" and String(packed[1].emblem_id) == "光贴纸" and String(packed[2].emblem_id) == "宝藏" and String(packed[3].emblem_id) == "宝石", "元素优先，其内按稀有度；普通也从高到低")
-	var groups: Array[String] = []
-	for state: Dictionary in packed:
-		if groups.is_empty() or groups.back() != String(state.emblem_id): groups.append(String(state.emblem_id))
-	check(groups.size() == 6, "同名实例连续排序，不与其他种类穿插")
-	check(not packed.any(func(state: Dictionary): return Inventory.is_dropped(state)) and bag.free_cell_count() == 3, "2×2元素正确占四格，不重叠、不超界")
-	var mirror := Inventory.new()
-	check(mirror.restore(JSON.parse_string(JSON.stringify(packed))) and JSON.stringify(mirror.get_items()) == JSON.stringify(packed), "整理后格位可以完整保存并恢复")
-	var before := bag.get_items()
-	check(not bag.receive([item("common", "长剑")], ranks) and bag.get_items() == before, "重复身份拒绝整批，不修改库存")
-	check(not bag.receive([item("invalid", "")], ranks) and bag.get_items() == before, "无效定义身份拒绝且不遗失旧贴纸")
-	check(bag.receive([item("overflow_element", "光贴纸", true)], ranks) and Inventory.is_dropped(bag.get_item(&"overflow_element")), "不足元素所需格位时保留为掉落，不阻止获得")
-	check(bag.move_to_drop(&"common", Vector2(5, 3)) and bag.move_to_drop(&"rare", Vector2(5, 3)), "两枚掉落可以精确重叠，不互相挤占")
-	check(bag.free_cell_count() == 5 and bag.get_item(&"common").drop_position == [5.0, 3.0], "移出格位立即释放空间并保存自由坐标")
-	var identity: String = String(bag.get_item(&"common").instance_id)
-	check(bag.move(&"common", Vector2i(0, 2)) and not Inventory.is_dropped(bag.get_item(&"common")) and bag.get_item(&"common").instance_id == identity, "掉落回包仍沿用同一实例")
-	var count := bag.get_items().size()
-	bag.discard_dropped()
-	check(bag.get_items().size() == count - 2 and not bag.get_item(&"common").is_empty() and bag.get_item(&"rare").is_empty(), "销毁只移除临时区域，保留格内贴纸")
-	# 17枚普通占格，剩11格；全量排序必须能容纳2元素+3普通，不受输入顺序影响。
-	var tight := Inventory.new()
-	for i: int in 17: tight.add(item("tight_%02d" % i, "火把"))
-	check(tight.receive([item("t1", "火把"), item("t2", "火把"), item("t3", "火把"), item("t4", "光贴纸", true), item("t5", "混沌贴纸", true)], ranks) and tight.free_cell_count() == 0 and not tight.get_items().any(func(state: Dictionary): return Inventory.is_dropped(state)), "先放普通会阻塞的11格布局经整理后五枚全部容纳")
-	# 新贴纸超出容量时，原有库存优先保留在包内。
-	var eight := Inventory.new()
-	for i: int in 20: eight.add(item("retained_%02d" % i, "火把"))
-	check(eight.receive([item("e1", "光贴纸", true), item("e2", "光贴纸", true), item("e3", "光贴纸", true), item("e4", "光贴纸", true), item("e5", "光贴纸", true)], ranks), "自动整理后仍超额也成功接收")
-	check(eight.get_items().filter(func(state: Dictionary): return Inventory.is_dropped(state)).size() == 3 and eight.free_cell_count() == 0, "只把放不下的三枚新元素放入临时区域")
-	check(eight.get_items().filter(func(state: Dictionary): return String(state.instance_id).begins_with("retained") and not Inventory.is_dropped(state)).size() == 20, "整理不把任何旧格内贴纸挤到临时区域")
-	print("Sticker overflow model failures: ", failures)
-	quit(1 if failures else 0)
 
-func item(id: String, emblem: String, element: bool = false) -> Dictionary:
-	return {"instance_id": id, "emblem_id": emblem, "element_sticker": element}
+func item(id: String, position: Variant = null) -> Dictionary:
+	var state := {"instance_id": id, "emblem_id": "火把"}
+	if position != null: state["paper_position"] = position
+	return state
+
+
+func bounds(state: Dictionary) -> Rect2:
+	var point: Array = state.paper_position
+	return Rect2(Vector2(float(point[0]), float(point[1])), Inventory.item_size(state))
+
+
+func _run() -> void:
+	var legacy: Array = []
+	for row: int in 7:
+		for column: int in 4:
+			legacy.append({"instance_id": "old_%d_%d" % [column, row], "emblem_id": "火把", "grid_x": column, "grid_y": row, "grid_span": 1})
+	legacy.append({"instance_id": "old_drop", "emblem_id": "光贴纸", "element_sticker": true, "storage": "drop", "drop_position": [7.5, 4.25], "source": "pack"})
+	legacy.append({"instance_id": "old_drop_no_position", "emblem_id": "火把", "storage": "drop"})
+	var migrated := Inventory.new()
+	check(migrated.restore(legacy) and migrated.get_items().size() == 30, "完整迁移28枚格内贴纸及全部旧临时贴纸，不丢弃溢出实例")
+	check(migrated.get_item(&"old_0_0").paper_position == [114.0, 16.0] and migrated.get_item(&"old_3_6").paper_position == [165.0, 118.0], "旧格位按原稿首格与17像素格距还原到绝对纸面位置")
+	check(migrated.get_item(&"old_drop").paper_position == [17.5, 102.25] and migrated.get_item(&"old_drop_no_position").paper_position == [10.0, 98.0], "旧临时贴纸按原临时区域原点迁移，缺省偏移沿用零")
+	check(migrated.get_items().all(func(state: Dictionary): return not state.has("grid_x") and not state.has("grid_y") and not state.has("grid_span") and not state.has("storage") and not state.has("drop_position")), "迁移完成后清除所有旧格位及临时掉落字段")
+	check(migrated.get_items().all(func(state: Dictionary): return Inventory.PAPER_AREA.encloses(bounds(state)) and not bounds(state).intersects(Inventory.SCRAPER_AREA)), "旧格位碰到刮刀时自动夹取到合法纸面，不改身份或来源")
+	check(migrated.get_item(&"old_drop").source == "pack" and migrated.get_items()[28].instance_id == "old_drop", "迁移保留获得来源与原数组叠放顺序")
+	var before := migrated.get_items()
+	check(not migrated.receive([item("new_valid"), item("old_0_0")]) and migrated.get_items() == before, "批量接收遇到已有重复身份时整批回滚")
+	check(not migrated.receive([item("new_valid"), item("new_valid")]) and migrated.get_items() == before, "同一批重复实例被拒绝，不提前提交第一枚")
+	check(not migrated.receive([item("new_valid"), "invalid"]) and migrated.get_items() == before, "非字典条目使整批失败并保留原库存")
+	var invalid_states: Array = [item(""), {"instance_id": "missing_definition"}, {"instance_id": "bad_kind", "emblem_id": "火把", "kind": "invalid"}, item("bad_shape", [1]), item("bad_type", ["10", 20]), item("nan", [NAN, 10]), item("inf", [10, INF]), {"instance_id": "partial_grid", "emblem_id": "火把", "grid_x": 1}, {"instance_id": "invalid_grid", "emblem_id": "火把", "grid_x": 4, "grid_y": 0}, {"instance_id": "invalid_drop", "emblem_id": "火把", "storage": "drop", "drop_position": [NAN, 0]}]
+	var all_rejected := true
+	for state: Dictionary in invalid_states:
+		all_rejected = not migrated.add(state) and all_rejected
+	check(all_rejected and migrated.get_items() == before, "保留身份、种类、坐标结构、有限数值和旧格位有效性校验")
+	check(not migrated.restore([item("restored_valid"), item("bad", [INF, 0])]) and migrated.get_items() == before, "坏存档恢复保持原库存，避免半批替换")
+	var plain: Array = []
+	for index: int in 60: plain.append(item("unpositioned_%02d" % index))
+	check(migrated.restore(plain) and migrated.get_items().size() == 60, "旧版没有位置且超出28枚的库存全部迁移到无限纸面")
+	var mirror := Inventory.new()
+	var encoded := JSON.stringify(migrated.get_items())
+	check(mirror.restore(JSON.parse_string(encoded)) and JSON.stringify(mirror.get_items()) == encoded, "迁移后的新格式可以稳定往返保存")
+	var spaced := Inventory.new()
+	var fresh: Array = []
+	for index: int in 12: fresh.append(item("spaced_%02d" % index))
+	check(spaced.receive(fresh), "新获得贴纸使用自动分散放置")
+	var no_overlap := true
+	var spread := Rect2()
+	var states := spaced.get_items()
+	for i: int in states.size():
+		spread = bounds(states[i]) if i == 0 else spread.merge(bounds(states[i]))
+		for j: int in i:
+			if bounds(states[i]).intersects(bounds(states[j])): no_overlap = false
+	check(no_overlap and spread.size.x > 140 and spread.size.y > 100, "纸面尚空时新贴纸优先不重叠并分散到整张纸")
+	check(spaced.move(&"spaced_00", Vector2(50, 80)) and spaced.move(&"spaced_01", Vector2(50, 80)), "玩家可以把自动分散贴纸自由叠到同一位置")
+	var old_score: Array = [{"instance_id": "score_old_drop", "emblem_id": "宝石", "storage": "drop"}, {"instance_id": "score_normal", "emblem_id": "宝石", "paper_position": [10, 70]}]
+	var cards: Array[OwnedCard] = []
+	var score := RunScoreService.calculate(cards, {}, old_score, 0, "abandoned", 3, [], 0)
+	check(score.toolbox.size() == 2 and score.base == 2 * RunScoreService.sticker_score(old_score[0]), "旧临时贴纸与纸面贴纸全部计入库存积分，不再有丢弃区例外")
+	print("Paper migration checks: %d, failures: %d" % [checks, failures])
+	quit(1 if failures else 0)

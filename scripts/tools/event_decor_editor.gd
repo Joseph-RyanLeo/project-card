@@ -11,7 +11,10 @@ const LIGHT := Color("f3eadd")
 const MUTED := Color("9cb2bf")
 const GREEN := Color("7ae0be")
 const HISTORY := 30 # 保留最近三十次布景修改
-const CATEGORIES := {"":"全部", "woodland":"森林", "event_mine":"月辉矿脉", "twisted_vein":"扭曲矿脉", "market":"商店"}
+const CATEGORIES := {
+	"":"全部", "woodland":"灵染之森", "twisted_vein":"扭曲矿脉",
+	"bone_tribe":"嚼骨部落", "styx_tomb":"冥河墓穴", "plants":"通用植物", "market":"商店",
+}
 const FIELDS := ["水平 X", "纵向 Y", "高度", "旋转 °", "俯仰 °", "侧倾 °", "缩放 %"]
 var save_path := Data.LOCAL
 var start_key := ""
@@ -38,11 +41,10 @@ var _breadcrumb: Label
 var _save_button: Button
 var _preview_button: Button
 var _time_button: Button
-const PERIOD_NAMES := ["清晨", "正午", "下午", "晚上"]
+var _weather: OptionButton
+const PERIOD_NAMES := ["上午", "中午", "下午", "晚上"]
 var _tools: Array[Button] = []
 var _picker: OptionButton
-var _layer_menu: PanelContainer
-var _layer_actions: Array[Button] = []
 var _fields := {}
 var _actions: Array[Button] = []
 var _library: HBoxContainer
@@ -54,6 +56,18 @@ var _drag_start: Vector2
 var _syncing := false
 var _undo_button: Button
 var _redo_button: Button
+var _preview_map: OptionButton
+var _select_tool: Button
+var _place_tool: Button
+var _selection_label: Label
+var _palette_asset := ""
+var _clipboard: Array = []
+var _world_popup: PopupPanel
+var _world_image: TextureRect
+var _world_caption: Label
+var _world_map: OptionButton
+var _world_weather: OptionButton
+var _world_time: OptionButton
 
 
 func _ready() -> void:
@@ -82,11 +96,12 @@ func _ready() -> void:
 	add_child(stage)
 	stage.before_edit.connect(_remember)
 	stage.changed.connect(_sync_item)
-	stage.selected.connect(_select_item)
+	stage.selected.connect(_stage_selected)
+	stage.place_requested.connect(_place_brush)
+	stage.brush_cancelled.connect(_selection_mode)
 	_build_inspector()
 	_build_library()
 	_build_sidebar()
-	_build_layer_menu()
 	groups = Data.active().duplicate(true)
 	if groups.is_empty() and not FileAccess.file_exists(save_path):
 		var base := Data.empty_group()
@@ -123,6 +138,7 @@ func _label(value: String, x: int, y: int, w: int, color := MUTED, pixels := 14)
 func _button(value: String, x: int, y: int, w: int, action: Callable, accent := false) -> Button:
 	var node := Button.new()
 	node.text = value
+	node.focus_mode = FOCUS_NONE
 	if accent:
 		var fill := Style.panel(Color("e9be79"),GOLD)
 		fill.set_content_margin_all(2)
@@ -137,6 +153,7 @@ func _button(value: String, x: int, y: int, w: int, action: Callable, accent := 
 func _options(labels: Array, x: int, y: int, w: int, action: Callable) -> OptionButton:
 	var node := OptionButton.new()
 	node.fit_to_longest_item = false
+	node.clip_text = true
 	for text: String in labels: node.add_item(text)
 	if action.is_valid(): node.item_selected.connect(action)
 	_put(node,x,y,w)
@@ -161,7 +178,10 @@ func _build_header() -> void:
 	_save_button = _button("保存并应用",1043,11,120,_save,true)
 	_save_button.name = "SaveDecor"
 	_button("返回",1172,11,92,_close)
-	_breadcrumb = _label("",20,62,390,LIGHT,16)
+	_breadcrumb = _label("",20,62,270,LIGHT,16)
+	_weather = _options([],296,58,114,_change_weather)
+	_weather.name = "PreviewWeather"
+	_weather.tooltip_text = "天气独立于地图布局和时段；仅作用于本编辑器，自动以外为固定预览"
 	_undo_button = _button("撤销",416,58,60,_history.bind(false))
 	_redo_button = _button("重做",482,58,60,_history.bind(true))
 	var snap := _button("吸附",549,58,66,func(): stage.snap = not stage.snap)
@@ -173,7 +193,7 @@ func _build_header() -> void:
 	guides.button_pressed = true
 	_time_button = _button("时间 · " + PERIOD_NAMES[0],708,58,104,_cycle_time)
 	_time_button.name = "PreviewTime"
-	_time_button.tooltip_text = "点击切换清晨、正午、下午、晚上，仅影响当前预览"
+	_time_button.tooltip_text = "点击切换上午、中午、下午、晚上，仅影响当前预览"
 	_time_button.add_theme_color_override("font_color", GOLD)
 	_preview_button = _button("随机预览",820,58,98,_random_preview)
 	_status = _label("",20,694,1240,GREEN,14)
@@ -182,6 +202,7 @@ func _build_header() -> void:
 func _cycle_time() -> void:
 	stage.set_period((stage.period + 1) % PERIOD_NAMES.size())
 	_time_button.text = "时间 · " + PERIOD_NAMES[stage.period]
+	_update_world_caption()
 
 
 func _build_sidebar() -> void:
@@ -213,64 +234,20 @@ func _build_sidebar() -> void:
 		button.add_theme_font_size_override("font_size",14)
 		button.tooltip_text = "从%s模板新建布景" % title
 		x += 76
-	_label("左拖移动，右拖倾斜，右击调整层级",952,571,300)
-	_label("滚轮旋转，Shift 微调，Ctrl / ⌘ 缩放",952,599,300)
-	_label("未配关卡优先抽地图池，其次全局池",952,637,300,GOLD)
-	_label("缺省时事件板用原矿脉，详情页留空",952,663,300)
-
-
-func _build_layer_menu() -> void:
-	_layer_menu = PanelContainer.new()
-	_layer_menu.name = "LayerMenu"
-	_layer_menu.hide()
-	var border := Style.panel(Color("172333"),GOLD)
-	border.set_content_margin_all(6)
-	_layer_menu.add_theme_stylebox_override("panel",border)
-	add_child(_layer_menu)
-	var column := VBoxContainer.new()
-	_layer_menu.add_child(column)
-	for title in ["调高层级","降低层级","移到最前","移到最后"]:
-		var action := Button.new()
-		action.text = title
-		action.custom_minimum_size = Vector2(132,32)
-		action.pressed.connect(_reorder.bind(_layer_actions.size()))
-		column.add_child(action)
-		_layer_actions.append(action)
-	stage.layer_requested.connect(_open_layers)
-
-
-func _open_layers(point: Vector2) -> void:
-	var item := stage.index
-	if item < 0 or not stage.editing or stage.props[item].locked: return
-	for i in _layer_actions.size():
-		_layer_actions[i].disabled = item == (stage.props.size()-1 if i in [0,2] else 0)
-	_layer_menu.show()
-	_layer_menu.reset_size()
-	var box := stage.selected_bounds().grow(6)
-	var x := box.end.x if box.end.x + _layer_menu.size.x <= stage.size.x else box.position.x - _layer_menu.size.x
-	var origin := Vector2(x,point.y - 22)
-	_layer_menu.position = stage.position + origin.clamp(Vector2.ZERO,stage.size - _layer_menu.size).round()
-
-
-func _input(event: InputEvent) -> void:
-	if not is_instance_valid(_layer_menu) or not _layer_menu.visible: return
-	if event.is_action_pressed("ui_cancel"):
-		_layer_menu.hide()
-		get_viewport().set_input_as_handled()
-	elif event is InputEventMouseButton and event.pressed and not _layer_menu.get_global_rect().has_point(event.position):
-		_layer_menu.hide()
-
-
-func _reorder(action: int) -> void:
-	_layer_menu.hide()
-	var item := stage.index
-	if not stage.editing or item < 0 or stage.props[item].locked: return
-	var destination: int = [item+1,item-1,stage.props.size()-1,0][action]
-	if destination == item or destination < 0 or destination >= stage.props.size(): return
-	_remember()
-	var prop: Dictionary = stage.props.pop_at(item)
-	stage.props.insert(destination,prop)
-	_show(layout_id,destination)
+	_preview_map = _options(Data.PREVIEW_MAPS.values(),952,570,200,_change_preview_map)
+	_preview_map.name = "PreviewMap"
+	_preview_map.tooltip_text = "实景预览地图，独立于正在编辑的关卡或地图池，不会切换或重抽布局"
+	_button("全桌实景",1160,570,90,_show_world)
+	_select_tool = _button("选择 V",952,611,72,_selection_mode)
+	_select_tool.toggle_mode = true
+	_select_tool.button_pressed = true
+	_place_tool = _button("布置 B",1031,611,72,_placement_mode)
+	_place_tool.toggle_mode = true
+	_button("全选",1110,611,62,_select_all)
+	_button("帮助 ?",1179,611,71,_help)
+	_selection_label = _label("",952,650,298,GOLD)
+	_selection_label.tooltip_text = "Shift 点选增减，空白拖框；Alt 点选可轮换重叠物件。锁定或隐藏物件从列表选取。"
+	_label("空白拖框 · Shift 多选 · 方向键微移",952,674,300)
 
 
 func _build_inspector() -> void:
@@ -280,7 +257,7 @@ func _build_inspector() -> void:
 	_actions.append(_button("锁定",392,455,80,_toggle_item.bind("locked")))
 	_actions.append(_button("隐藏",480,455,80,_toggle_item.bind("hidden")))
 	_actions.append(_button("删除物件",568,455,100,_delete_item))
-	_label("可从列表选中被遮挡的物件",705,458,210)
+	_label("多选时数值按差量调整",705,458,210)
 	var i := 0
 	for field: String in Data.LIMITS:
 		var x := 28 + i * 127
@@ -299,7 +276,7 @@ func _build_library() -> void:
 	_label("素材库",28,575,120,GOLD,17)
 	_category = _options(CATEGORIES.values(),26,605,122,func(_id): _filter())
 	_search = LineEdit.new()
-	_search.placeholder_text = "搜索摆件"
+	_search.placeholder_text = "名称 / ID"
 	_search.text_changed.connect(func(_s): _filter())
 	_put(_search,26,645,122)
 	var scroll := ScrollContainer.new()
@@ -312,7 +289,7 @@ func _build_library() -> void:
 	for asset: String in Data.ASSETS:
 		var icon := AtlasTexture.new()
 		icon.atlas = _atlas.get_texture()
-		icon.region = Rect2(i%8*128, floori(i/8.0)*128, 128, 128)
+		icon.region = Stage.thumbnail_region(i)
 		var button := Button.new()
 		button.name = asset
 		button.custom_minimum_size = Vector2(102,98)
@@ -322,8 +299,9 @@ func _build_library() -> void:
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		button.expand_icon = true
-		button.tooltip_text = "拖入桌面或点击放置 · " + button.text
-		button.pressed.connect(func(): _add_prop(button.name,Vector2(48,138) if _page.selected == 1 else Vector2(144,130)))
+		button.focus_mode = FOCUS_NONE
+		button.tooltip_text = "点击选择后可连续布置；也可拖入桌面一次放置 · " + button.text
+		button.pressed.connect(_choose_asset.bind(asset))
 		button.gui_input.connect(_drag_asset.bind(button))
 		_library.add_child(button)
 		i += 1
@@ -337,13 +315,14 @@ func _drag_asset(event: InputEvent, button: Button) -> void:
 		if event.pressed:
 			_drag_start = point
 		elif is_instance_valid(_ghost):
+			button.set_pressed_no_signal(false)
 			_ghost.queue_free()
 			_ghost = null
 			var pos := stage.get_global_transform().affine_inverse() * point
 			if Rect2(Vector2.ZERO,stage.size).has_point(pos):
-				pos -= Stage.View.INNER.position
-				if stage.snap: pos = pos.snapped(Vector2(8,8))
-				_add_prop(button.name,pos.clamp(Vector2.ZERO,Stage.View.INNER.size))
+				_add_prop(button.name,stage.placement(pos - Stage.View.INNER.position))
+				_selection_mode()
+			button.accept_event()
 	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		if not is_instance_valid(_ghost):
 			if point.distance_to(_drag_start) < 6: return
@@ -360,12 +339,14 @@ func _filter() -> void:
 	var query := _search.text.strip_edges()
 	var category: String = CATEGORIES.keys()[_category.selected]
 	for node: Button in _library.get_children():
-		node.visible = (category.is_empty() or category == Data.asset_folder(node.name)) and (query.is_empty() or node.text.contains(query))
+		node.visible = (category.is_empty() or category == Data.asset_folder(node.name)) and (query.is_empty() or node.text.containsn(query) or String(node.name).containsn(query))
+	(_library.get_parent() as ScrollContainer).scroll_horizontal = 0
+
 
 func _fill_days() -> void:
 	var previous := maxi(_day.selected,0)
 	_day.clear()
-	var region: String = Data.MAPS.keys()[_region.selected]
+	var region: String = _region.get_selected_metadata()
 	for day: int in Data.days(region):
 		_day.add_item("%d-%d" % [2 if day > ShortMazeRunState.DAYS else 1, (day-1)%ShortMazeRunState.DAYS+1], day)
 	_day.select(mini(previous,_day.item_count-1))
@@ -377,15 +358,18 @@ func _change_map(_index: int) -> void:
 
 
 func _switch(_index: int) -> void:
-	var region: String = Data.MAPS.keys()[_region.selected]
+	var region: String = _region.get_selected_metadata()
 	if _page.selected == 1 and Data.KINDS.keys()[_kind.selected] == "shop": _kind.select(0)
-	var next := Data.level(Data.KINDS.keys()[_kind.selected], region, _day.get_selected_id())
+	if _scope.selected == 0 and not Data.MAPS.has(region):
+		region = Data.MAPS.keys()[0]
+	var next := Data.level(Data.KINDS.keys()[_kind.selected], region, maxi(1,_day.get_selected_id()))
 	if _scope.selected == 1: next = "map/" + region
 	if _scope.selected == 2: next = "global"
 	_navigate(Data.on_page(next,_page.selected == 1))
 
 
 func _navigate(next: String, layout := 0, item := -1) -> void:
+	_selection_mode()
 	key = next
 	var scope := key.trim_prefix(Data.DETAIL)
 	var detail := key.begins_with(Data.DETAIL)
@@ -397,8 +381,16 @@ func _navigate(next: String, layout := 0, item := -1) -> void:
 	_kind.disabled = not level
 	_day.disabled = not level
 	_region.disabled = scope == "global"
-	if scope != "global": _region.select(Data.MAPS.keys().find(scope.get_slice("/",1)))
+	var chosen_map: String = scope.get_slice("/",1) if scope != "global" else stage.preview_map
+	_region.clear()
+	var regions := Data.MAPS.duplicate()
+	if not level: regions.merge(Data.PREVIEW_MAPS)
+	for region: String in regions:
+		_region.add_item(regions[region])
+		_region.set_item_metadata(_region.item_count-1,region)
+		if region == chosen_map: _region.select(_region.item_count-1)
 	_fill_days()
+	_sync_preview_map()
 	if level:
 		_kind.select(Data.KINDS.keys().find(scope.get_slice("/",0)))
 		_day.select(_day.get_item_index(int(scope.get_slice("/",2))))
@@ -421,7 +413,6 @@ func _message(message: String, error := false) -> void:
 
 
 func _show(layout: int, item := -1) -> void:
-	_layer_menu.hide()
 	_preview = false
 	_preview_button.text = "随机预览"
 	var group := _group()
@@ -432,14 +423,20 @@ func _show(layout: int, item := -1) -> void:
 	_title.text = _layout().get("name","")
 	for tool in _tools: tool.disabled = not editing
 	var choice := Data.pick(groups,key,"default")
-	stage.show_layout(_layout() if editing else choice.get("layout",{}),editing)
+	_display_layout(_layout() if editing else choice.get("layout",{}), editing, key if editing else choice.get("scope",""))
 	_relist(item)
+	_selection_mode()
 	_rebuild_rows()
 	_totals()
-	if editing: _message("详情页以示例牌面和选项预览，实际内容随事件变化。摆件可盖住 UI，不拦截点击。" if _page.selected == 1 else "从素材库拖入摆件，或点击素材放置。保存后在游戏中生效。")
+	if editing: _message("详情页以示例牌面和选项预览，实际内容随事件变化。摆件可盖住 UI，不拦截点击。" if _page.selected == 1 else "点击素材后在画布连续布置；空白拖框，Shift 多选。保存后在游戏中生效。")
 	else:
 		var source := Data.title(choice.scope) if not choice.is_empty() else ("空白详情页" if _page.selected == 1 else "原矿脉")
 		_message("当前预览来自%s。新建布景后可编辑，或直接设置通用池概率。" % source if Data.is_level(key) else "通用池为空，新建布景或从模板开始。")
+
+
+func _display_layout(layout: Dictionary, editing: bool, scope: String) -> void:
+	stage.show_layout(layout, editing, scope)
+	_refresh_weather()
 
 
 func _rebuild_rows() -> void:
@@ -498,7 +495,9 @@ func _weight(value: float, field: Variant) -> void:
 	else: group[field] = int(value)
 	if group.layouts.is_empty():
 		if Data.total(group) == 0: groups.erase(key)
-		if not _preview: stage.show_layout(Data.pick(groups,key,"default").get("layout",{}),false)
+		if not _preview:
+			var choice := Data.pick(groups,key,"default")
+			_display_layout(choice.get("layout",{}),false,choice.get("scope",""))
 	_totals()
 
 
@@ -649,6 +648,7 @@ func _reset_group() -> void:
 
 
 func _random_preview() -> void:
+	_selection_mode()
 	if _preview:
 		_show(layout_id)
 		return
@@ -659,7 +659,7 @@ func _random_preview() -> void:
 	var choice := Data.pick(groups,key,str(Time.get_ticks_usec()))
 	_preview = true
 	_preview_button.text = "返回编辑"
-	stage.show_layout(choice.get("layout",{}),false)
+	_display_layout(choice.get("layout",{}),false,choice.get("scope",""))
 	_relist(-1)
 	_title.editable = false
 	for tool in _tools: tool.disabled = true
@@ -670,7 +670,7 @@ func _relist(item: int) -> void:
 	_picker.clear()
 	if stage.editing:
 		for i in stage.props.size():
-			_picker.add_item("%02d  %s" % [i+1,Data.ASSETS[stage.props[i].asset]])
+			_picker.add_item("%02d  %s%s%s" % [i+1,Data.ASSETS[stage.props[i].asset]," [锁]" if stage.props[i].locked else ""," [隐]" if stage.props[i].hidden else ""])
 	_select_item(item)
 
 
@@ -680,19 +680,30 @@ func _select_item(item: int) -> void:
 	_sync_item()
 
 
+func _stage_selected(item: int) -> void:
+	_picker.select(item)
+	_sync_item()
+
+
 func _sync_item() -> void:
-	var active := stage.index >= 0
+	var active := stage.editing and stage.index >= 0
+	var editable := not stage.editable_selection().is_empty()
 	var prop: Dictionary = stage.props[stage.index] if active else {}
+	for i in _picker.item_count:
+		var item: Dictionary = stage.props[i]
+		_picker.set_item_text(i,"%02d  %s%s%s" % [i+1,Data.ASSETS[item.asset]," [锁]" if item.locked else ""," [隐]" if item.hidden else ""])
 	_syncing = true
 	for field: String in _fields:
 		var spin: SpinBox = _fields[field]
-		spin.editable = active and not prop.locked
+		spin.editable = active and editable and not prop.locked
 		spin.set_value_no_signal(prop.get(field,100 if field=="scale" else 0))
 	_syncing = false
 	for button in _actions: button.disabled = not active
-	_actions[1].text = "解锁" if active and prop.locked else "锁定"
-	_actions[2].text = "显示" if active and prop.hidden else "隐藏"
-	_actions[3].disabled = not active or prop.locked
+	_actions[1].text = "解锁" if active and stage.selection.all(func(i): return stage.props[i].locked) else "锁定"
+	_actions[2].text = "显示" if active and stage.selection.all(func(i): return stage.props[i].hidden) else "隐藏"
+	_actions[3].disabled = not active or not editable
+	if is_instance_valid(_selection_label):
+		_selection_label.text = ("布置 · " + Data.ASSETS.get(_palette_asset,"请选择素材")) if not stage.brush.is_empty() else "已选 %d / %d 件 · 可编辑 %d" % [stage.selection.size(),stage.props.size(),stage.editable_selection().size()]
 	_totals()
 
 
@@ -700,31 +711,71 @@ func _adjust(value: float, field: String) -> void:
 	if _syncing or stage.index < 0 or stage.props[stage.index].locked: return
 	if is_equal_approx(value,float(stage.props[stage.index][field])): return
 	_remember()
-	stage.props[stage.index][field] = value
-	stage.update_item()
+	stage.adjust_selection(field,value)
 
 
 func _toggle_item(field: String) -> void:
 	if stage.index < 0: return
 	_remember()
-	var item: Dictionary = stage.props[stage.index]
-	item[field] = not item[field]
+	var value := not stage.selection.all(func(i): return stage.props[i][field])
+	for i in stage.selection: stage.props[i][field] = value
 	stage.update_item()
 
 
 func _delete_item() -> void:
-	if stage.index < 0 or stage.props[stage.index].locked: return
+	var items := stage.editable_selection()
+	if items.is_empty() or not stage.editing: return
 	_remember()
-	stage.props.remove_at(stage.index)
+	items.sort()
+	items.reverse()
+	for i in items: stage.props.remove_at(i)
 	_show(layout_id)
 
 
 func _duplicate_item() -> void:
-	if stage.index < 0: return
-	var prop: Dictionary = stage.props[stage.index].duplicate()
-	prop.x = clampf(prop.x + 20,0,824)
-	prop.locked = false
-	_insert(prop)
+	if stage.selection.is_empty() or not stage.editing: return
+	var copies: Array = []
+	for i in stage.selection:
+		var prop: Dictionary = stage.props[i].duplicate(true)
+		prop.locked = false
+		copies.append(prop)
+	_insert_many(copies,Vector2(20,0))
+
+
+func _insert_many(items: Array, offset := Vector2.ZERO) -> void:
+	if stage.props.size() + items.size() > Data.MAX_PROPS:
+		_message("整批未放置：本布景最多容纳 %d 个物件" % Data.MAX_PROPS,true)
+		return
+	if items.is_empty(): return
+	var was_empty: bool = stage.props.is_empty()
+	_remember()
+	var selected_items: Array = []
+	var low := Vector2(-INF,-INF)
+	var high := Vector2(INF,INF)
+	for prop: Dictionary in items:
+		low = low.max(Vector2(Data.LIMITS.x[0]-prop.x,Data.LIMITS.y[0]-prop.y))
+		high = high.min(Vector2(Data.LIMITS.x[1]-prop.x,Data.LIMITS.y[1]-prop.y))
+	offset = offset.clamp(low,high)
+	for source: Dictionary in items:
+		var prop := source.duplicate(true)
+		prop.x += offset.x
+		prop.y += offset.y
+		prop.locked = false
+		selected_items.append(stage.props.size())
+		stage.props.append(prop)
+		if not was_empty:
+			var node := stage.view.make_instance(prop.asset)
+			stage.view.get_node("TableView/Mine").add_child(node)
+			stage.view.instances.append(node)
+	if was_empty:
+		# 首件需要建立该布局的地表与风动材质；后续摆放只追加实例。
+		stage.show_layout(_layout(),true,key)
+	else:
+		stage.view.original.hide()
+		stage.update_item()
+	_relist(-1)
+	stage.set_selection(selected_items)
+	_stage_selected(stage.index)
 
 
 func _add_prop(asset: String, point: Vector2) -> void:
@@ -732,22 +783,21 @@ func _add_prop(asset: String, point: Vector2) -> void:
 		_message("请先返回编辑，再放置摆件。",true)
 		return
 	if layout_id < 0: _new_layout()
+	_insert(_asset_prop(asset,point))
+
+
+func _asset_prop(asset: String, point: Vector2) -> Dictionary:
 	var span := stage.view.asset_mesh(asset).get_aabb().get_longest_axis_size()
 	var scale_pct := 100 if asset.begins_with("mine_") else mini(100,roundi(96.0/span))
-	_insert(Data.prop(asset,point,scale_pct))
+	return Data.prop(asset,point,scale_pct)
 
 
 func _insert(prop: Dictionary) -> void:
-	if stage.props.size() >= Data.MAX_PROPS:
-		_message("本布景最多容纳 %d 个物件" % Data.MAX_PROPS,true)
-		return
-	_remember()
-	stage.props.append(prop)
-	_show(layout_id,stage.props.size()-1)
+	_insert_many([prop])
 
 
 func _snapshot() -> Dictionary:
-	return {"groups":groups.duplicate(true),"key":key,"layout":layout_id,"item":stage.index}
+	return {"groups":groups.duplicate(true),"key":key,"layout":layout_id,"item":stage.index,"selection":stage.selection.duplicate()}
 
 
 func _remember() -> void:
@@ -762,8 +812,15 @@ func _history(forward: bool) -> void:
 	var target := _before if forward else _after
 	target.append(_snapshot())
 	var state: Dictionary = source.pop_back()
+	var preview_map: String = stage.preview_map
+	var preview_weather: int = stage.weather_preview
 	groups = state.groups
 	_navigate(state.key,state.layout,state.item)
+	stage.set_preview_map(preview_map)
+	stage.set_weather_preview(preview_weather)
+	_sync_preview_map()
+	stage.set_selection(state.get("selection",[state.item] if state.item >= 0 else []))
+	_stage_selected(stage.index)
 
 func _copy_dialog() -> void:
 	var dialog := ConfirmationDialog.new()
@@ -771,8 +828,11 @@ func _copy_dialog() -> void:
 	var dest := OptionButton.new()
 	for detail: bool in [_page.selected == 1,_page.selected != 1]:
 		var targets := ["global"]
-		for region: String in Data.MAPS:
+		var regions := Data.MAPS.duplicate()
+		regions.merge(Data.PREVIEW_MAPS)
+		for region: String in regions:
 			targets.append("map/" + region)
+			if not Data.MAPS.has(region): continue
 			for kind: String in Data.KINDS:
 				if detail and kind == "shop": continue
 				for day: int in Data.days(region):
@@ -804,6 +864,8 @@ func _confirm(message: String, action: Callable) -> void:
 
 
 func _save() -> void:
+	var focus := get_viewport().gui_get_focus_owner()
+	if is_instance_valid(focus): focus.release_focus()
 	var problem := Data.save(groups,save_path)
 	if problem:
 		_message(problem,true)
@@ -897,17 +959,207 @@ func _leave() -> void:
 	else: close_requested.emit()
 
 
+# 文本和数值输入拥有键盘时，编辑快捷键不抢走光标、选择或删除操作。
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not event is InputEventKey or not event.pressed or event.echo: return
-	_layer_menu.hide()
-	if event.is_action("ui_cancel"): _close()
+	if not event is InputEventKey or not event.pressed: return
+	var focus := get_viewport().gui_get_focus_owner()
+	if (focus is LineEdit or focus is TextEdit) and not ((event.ctrl_pressed or event.meta_pressed) and event.keycode == KEY_S): return
+	if event.is_action("ui_cancel"):
+		if not stage.brush.is_empty() or not stage.selection.is_empty():
+			_selection_mode()
+			stage.select(-1)
+			_stage_selected(-1)
+		else: _close()
 	elif event.ctrl_pressed or event.meta_pressed:
+		if event.echo: return
 		match event.keycode:
 			KEY_S: _save()
 			KEY_Z: _history(event.shift_pressed)
 			KEY_Y: _history(true)
 			KEY_D: _duplicate_item()
+			KEY_A: _select_all()
+			KEY_C: _copy_items()
+			KEY_V: _paste_items()
 			_: return
-	elif event.keycode == KEY_DELETE: _delete_item()
+	elif event.keycode in [KEY_DELETE,KEY_BACKSPACE]: _delete_item()
+	elif event.keycode in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]:
+		if stage.editable_selection().is_empty() or not stage.editing: return
+		_remember()
+		var delta := Vector2(-1,0) if event.keycode == KEY_LEFT else Vector2(1,0) if event.keycode == KEY_RIGHT else Vector2(0,-1) if event.keycode == KEY_UP else Vector2(0,1)
+		stage.translate_selection(delta * (8 if event.shift_pressed or stage.snap else 1))
+	elif not event.echo:
+		match event.keycode:
+			KEY_V: _selection_mode()
+			KEY_B: _placement_mode()
+			KEY_ESCAPE: _selection_mode()
+			KEY_F1, KEY_QUESTION: _help()
+			_: return
 	else: return
 	get_viewport().set_input_as_handled()
+
+
+func _choose_asset(asset: String) -> void:
+	var focus := get_viewport().gui_get_focus_owner()
+	if is_instance_valid(focus): focus.release_focus()
+	_palette_asset = asset
+	_placement_mode()
+
+
+func _placement_mode() -> void:
+	if _preview:
+		_message("请先返回编辑，再放置摆件。",true)
+		return
+	if _palette_asset.is_empty():
+		_message("先点击素材库里的摆件，再到画布连续点击布置。")
+		return
+	if layout_id < 0: _new_layout()
+	stage.set_brush(_asset_prop(_palette_asset,Vector2.ZERO))
+	_select_tool.button_pressed = false
+	_place_tool.button_pressed = true
+	for node: Button in _library.get_children():
+		node.modulate = Color.WHITE if node.name == _palette_asset else Color("b7c5d0")
+	_sync_item()
+	_message("布置 %s：画布连续点击放置，滚轮旋转，Ctrl / ⌘ 滚轮缩放，右键或 Esc 返回选择。" % Data.ASSETS[_palette_asset])
+
+
+func _selection_mode() -> void:
+	if not is_instance_valid(stage): return
+	stage.set_brush({})
+	stage.dragging = 0
+	if is_instance_valid(_select_tool):
+		_select_tool.button_pressed = true
+		_place_tool.button_pressed = false
+	if is_instance_valid(_library):
+		for node: Button in _library.get_children(): node.modulate = Color.WHITE
+	if is_instance_valid(_selection_label): _sync_item()
+
+
+func _place_brush(point: Vector2) -> void:
+	if stage.brush.is_empty() or _preview: return
+	var brush := stage.brush.duplicate(true)
+	brush.x = point.x
+	brush.y = point.y
+	_insert(brush)
+	stage.set_brush(brush)
+	_select_tool.button_pressed = false
+	_place_tool.button_pressed = true
+	_sync_item()
+
+
+func _select_all() -> void:
+	if not stage.editing: return
+	_selection_mode()
+	var values: Array = []
+	for i in stage.props.size():
+		if not stage.props[i].hidden and not stage.props[i].locked: values.append(i)
+	stage.set_selection(values)
+	_stage_selected(stage.index)
+
+
+func _copy_items() -> void:
+	_clipboard.clear()
+	for i in stage.selection: _clipboard.append(stage.props[i].duplicate(true))
+	if not _clipboard.is_empty(): _message("已复制 %d 件，可在其他布景使用 Ctrl / ⌘ + V 粘贴。" % _clipboard.size())
+
+
+func _paste_items() -> void:
+	if _clipboard.is_empty() or _preview: return
+	if layout_id < 0: _new_layout()
+	_insert_many(_clipboard,Vector2(20,0))
+
+
+func _change_preview_map(value: int) -> void:
+	var available := stage.set_preview_map(Data.PREVIEW_MAPS.keys()[value])
+	_refresh_weather()
+	_update_world_caption()
+	if not available: _message("该地图的全桌光照接口尚未接入；摆件可编辑，暂用矿脉光照。",true)
+
+
+func _sync_preview_map() -> void:
+	_preview_map.select(Data.PREVIEW_MAPS.keys().find(stage.preview_map))
+	_refresh_weather()
+	_update_world_caption()
+
+
+func _refresh_weather() -> void:
+	_weather.clear()
+	for value: String in Data.PREVIEW_WEATHER[stage.preview_map]: _weather.add_item("天气 · " + value)
+	_weather.select(stage.weather_preview)
+	_weather.disabled = false
+
+
+func _change_weather(value: int) -> void:
+	stage.set_weather_preview(value)
+	_update_world_caption()
+
+
+func _show_world() -> void:
+	if not is_instance_valid(_world_popup):
+		_world_popup = PopupPanel.new()
+		_world_popup.name = "FullTablePreview"
+		var panel := Style.panel(Color("192532"),GOLD)
+		panel.set_content_margin_all(8)
+		panel.set_border_width_all(1)
+		_world_popup.add_theme_stylebox_override("panel",panel)
+		add_child(_world_popup)
+		var column := VBoxContainer.new()
+		_world_popup.add_child(column)
+		_world_caption = Label.new()
+		column.add_child(_world_caption)
+		var controls := HBoxContainer.new()
+		column.add_child(controls)
+		_world_map = OptionButton.new()
+		for label: String in Data.PREVIEW_MAPS.values(): _world_map.add_item(label)
+		_world_map.item_selected.connect(func(value: int):
+			_preview_map.select(value)
+			_change_preview_map(value))
+		controls.add_child(_world_map)
+		_world_weather = OptionButton.new()
+		_world_weather.item_selected.connect(func(value: int):
+			_weather.select(value)
+			_change_weather(value))
+		controls.add_child(_world_weather)
+		_world_time = OptionButton.new()
+		for label: String in PERIOD_NAMES: _world_time.add_item(label)
+		_world_time.item_selected.connect(func(value: int):
+			stage.set_period(value)
+			_time_button.text = "时间 · " + PERIOD_NAMES[value]
+			_update_world_caption())
+		controls.add_child(_world_time)
+		_world_image = TextureRect.new()
+		_world_image.texture = stage.lighting.texture
+		_world_image.material = stage.lighting.material
+		_world_image.texture_filter = TEXTURE_FILTER_NEAREST
+		_world_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_world_image.custom_minimum_size = Vector2(560,543)
+		column.add_child(_world_image)
+		var close := Button.new()
+		close.text = "返回布景编辑 · Esc"
+		close.pressed.connect(_world_popup.hide)
+		column.add_child(close)
+	_update_world_caption()
+	stage.lighting.table.size = Vector2i(1280,1240) # 全桌窗口使用正式桌面完整采样和相机
+	stage.lighting.table.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_world_popup.popup_hide.connect(func():
+		stage.lighting.table.size = Vector2i(128,124)
+		stage.lighting.table.render_target_update_mode = SubViewport.UPDATE_ONCE,CONNECT_ONE_SHOT)
+	_world_popup.popup_centered(Vector2i(580,675))
+
+
+func _update_world_caption() -> void:
+	if is_instance_valid(_world_caption):
+		_world_map.select(Data.PREVIEW_MAPS.keys().find(stage.preview_map))
+		_world_weather.clear()
+		for label: String in Data.PREVIEW_WEATHER[stage.preview_map]: _world_weather.add_item("天气 · " + label)
+		_world_weather.select(stage.weather_preview)
+		_world_time.select(stage.period)
+		_world_caption.text = "%s · %s · %s（正式相机）" % [Data.PREVIEW_MAPS[stage.preview_map],PERIOD_NAMES[stage.period],Data.PREVIEW_WEATHER[stage.preview_map][stage.weather_preview]]
+
+
+func _help() -> void:
+	var dialog := AcceptDialog.new()
+	dialog.title = "布景编辑操作"
+	dialog.dialog_text = "1. 点击素材 → 到画布连续点击布置；也可直接拖入一次放置。\n2. V 选择 / B 布置；右键或 Esc 结束布置。\n3. 空白拖框；Shift 点选增减；Alt 点选轮换重叠物件。\n4. 拖动整组选中物件；方向键移动 1 像素，Shift 移动 8 像素。\n5. 滚轮旋转；Shift 滚轮微调；Ctrl / ⌘ 滚轮缩放；右拖倾斜。\n6. 多选数值按主选物件的差量同步调整，角度和缩放逐件生效。\n7. Ctrl / ⌘ + A 全选，C / V 复制粘贴，D 复制，Z 撤销，Shift Z 重做，S 保存。\n8. 地图、时段和天气为独立预览；全桌实景使用正式镜头。\n锁定和隐藏物件可从物件列表选取；锁定物件不参与变换和删除。"
+	dialog.confirmed.connect(dialog.queue_free)
+	add_child(dialog)
+	Style.popup_for_display(dialog,Vector2i(770,370))

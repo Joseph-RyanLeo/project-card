@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>余烬秘渊 · 手绘战斗特效</title>
+<style>
+:root{color-scheme:dark;--ink:#0c121b;--line:#273547;--paper:#fff1d7;--gold:#ffca7d;--muted:#9bacc1}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ink);font:15px/1.6 "PingFang SC","Microsoft YaHei",sans-serif;color:var(--paper)}
+main{display:grid;grid-template-columns:218px minmax(0,1fr);max-width:1920px;margin:auto;min-height:100dvh}
+nav{padding:28px 15px;border-right:1px solid var(--line);height:100dvh;overflow:auto;position:sticky;top:0}
+h1{font-size:23px;letter-spacing:.12em;margin:0 10px}h2{font-size:14px;color:var(--gold);margin:22px 10px 6px}
+small{color:var(--muted);margin:0 10px}button,select,a{font:inherit;color:inherit}
+button,select{border:1px solid var(--line);border-radius:6px;background:#172130;padding:6px 14px;cursor:pointer}
+button:hover,select:hover,button[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+button:focus-visible,select:focus-visible{outline:2px solid var(--gold)}
+nav button{width:100%;text-align:left;font-size:14px;background:none;border-color:transparent;padding:6px 10px;color:#c8d8e9}
+nav button b{color:var(--muted);font-weight:500;font-size:12px;font-variant-numeric:tabular-nums;margin-right:21px}
+nav button[aria-current=true]{background:#293243;color:var(--paper);border-color:transparent;box-shadow:inset 3px 0 var(--gold)}
+nav button[aria-current=true] b{color:var(--gold)}
+article{min-width:0;align-self:center;padding:26px clamp(14px,2.9vw,54px)}
+header,footer,.controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{margin-bottom:20px}strong{font-size:clamp(19px,2vw,29px)}header span{margin-left:auto;color:var(--muted);font-size:14px}
+video{display:block;width:100%;max-height:calc(100dvh - 240px);margin:0 auto;background:#131a26;aspect-ratio:16/9;outline:1px solid var(--line)}
+.controls{margin:19px 0}a{color:var(--gold);text-decoration:none}a:hover{text-decoration:underline}footer{border-top:1px solid var(--line);padding-top:13px;color:var(--muted);font-size:14px}
+footer a{margin-left:auto}button:disabled{cursor:default;color:#697b91;border-color:var(--line)}
+#list{display:flex;flex-direction:column}#counter{font-size:14px;color:var(--muted);margin-right:auto}
+@media(max-width:830px){main{display:flex;flex-direction:column}nav{height:auto;position:static;padding:14px 12px;border:none}#list{flex-direction:row;overflow-x:auto;gap:6px;padding-top:12px;white-space:nowrap}nav h2{display:none}nav button{border-color:var(--line)}nav button b{margin-right:8px}article{padding:7px 12px}video{max-height:none}header{margin-bottom:10px}header span{display:none}footer a{margin-left:0}button,select{font-size:14px;padding:6px 10px}}
+</style>
+<main>
+<nav><h1>余烬秘渊</h1><small>25 类　/　105 款</small><div id="list"></div></nav>
+<article>
+<header><strong id="title">手绘战斗特效</strong><span>重装骑士首轮</span><a href="live-cels-slow.mp4">半速近景 ↗</a><a href="live-cels.mp4">原速全景 ↗</a></header>
+<video id="player" controls muted playsinline preload="metadata" poster="cover.jpg" src="samples.mp4">请在同一目录打开 samples.mp4</video>
+<div class="controls"><button id="prev">上一组</button><button id="replay">重播本组</button><button id="next">下一组</button><span id="counter"></span><button id="loop" aria-pressed="false">循环本组</button><select id="speed" aria-label="播放速度"><option value="1">1 ×</option><option value=".5">0.5 ×</option><option value=".25">0.25 ×</option></select></div>
+<footer><span id="note"></span><a id="file" href="samples.mp4">打开视频 ↗</a></footer>
+</article>
+</main>
+<script>
+const clips=[{"end":2.96666666666667,"id":0,"names":["断霞","霜爪","崩岳"],"note":"蓄势、挥斩与命中后的碎刃","start":0.0,"title":"近战攻击"},{"end":6.0,"id":1,"names":["穿杨","掠隼","燧发"],"note":"从左侧起手，沿弹道射向右侧目标","start":2.96666666666667,"title":"远程攻击"},{"end":9.1,"id":2,"names":["星蚀","霆怒","狐火"],"note":"施法、飞行与法术绽放","start":6.0,"title":"法术攻击"},{"end":12.4333333333333,"id":3,"names":["回春","绽莲","天恩"],"note":"治疗落在右侧随从","start":9.1,"title":"治疗行动"},{"end":15.7,"id":4,"names":["龙鳞","岩垒","冰棱"],"note":"护盾在右侧随从身前展开","start":12.4333333333333,"title":"防御行动"},{"end":18.7333333333333,"id":5,"names":["裂潮","坠雨","洄澜"],"note":"从中间向同排两侧扩散","start":15.7,"title":"水·扩散"},{"end":22.8,"id":6,"names":["蚀月","魇瞳","鬼咬"],"note":"同一目标连续三击","start":18.7333333333333,"title":"暗·连击"},{"end":25.6,"id":7,"names":["龙荆","破竹","绯莲"],"note":"从下排刺向上排，叶片沿刺尖脱落","start":22.8,"title":"木·穿刺"},{"end":28.5666666666667,"id":8,"names":["蜜棱","分虹","日羽"],"note":"光束触达目标后分岔","start":25.6,"title":"光·折射"},{"end":31.4666666666667,"id":9,"names":["燎原","焚风","熔羽"],"note":"持续燃烧，每跳扬焰，末跳收火","start":28.5666666666667,"title":"火·灼烧"},{"end":35.8333333333333,"id":10,"names":["破晓战号","沧海螺","青龙引","焚鬃","猎隼破阵"],"note":"号角旋起，声浪从喇叭口卷出","start":31.4666666666667,"title":"突击"},{"end":40.6,"id":11,"names":["日轮书","绯蝶秘典","青篆经折","星羽落笔","窥梦"],"note":"翻开书脊，符文显现，书页飞散","start":35.8333333333333,"title":"启咒"},{"end":45.4333333333333,"id":12,"names":["哀嚎尘","鹿灵烬","狱骨崩","彼岸凋","魂灯渡"],"note":"骷髅升起，碎骨随风剥落","start":40.6,"title":"遗愿"},{"end":50.2333333333333,"id":13,"names":["炉心","风中炬","双狐灯","归燕","麦穗结"],"note":"同族相邻，火光围绕种族图标呼吸","start":45.4333333333333,"title":"乡邻"},{"end":53.4333333333333,"id":14,"names":["潮声","出窍","裂音","暮钟","蝶梦"],"note":"灵体从行动图标后方浮出","start":50.2333333333333,"title":"回响"},{"end":57.6,"id":15,"names":["曜轮","云海","蚀轨","天翅","金乌啸月"],"note":"每款左侧为前排日相，右侧为后排月相","start":53.4333333333333,"title":"均衡"},{"end":61.4666666666667,"id":16,"names":["断锋加冕","血棘蔷薇","破阵旗","炽凰","桂冠剑"],"note":"背景染红，红光映上卡图人物","start":57.6,"title":"荣耀"},{"end":66.2666666666667,"id":17,"names":["潮门","离焰","碎镜","星隙","渡蛾"],"note":"青蓝色沿卡边逐渐蔓延","start":61.4666666666667,"title":"放逐"},{"end":69.9666666666667,"id":18,"names":["绢流","蚀涡","幽帘","闭瞳","荆封"],"note":"紫色流光只覆盖被遮蔽的板块","start":66.2666666666667,"title":"遮蔽"},{"end":75.0666666666667,"id":19,"names":["绵鼾","星笺","浮梦","数羊","月枕"],"note":"鼾声从随从右上角升起","start":69.9666666666667,"title":"休眠"},{"end":79.0666666666667,"id":20,"names":["泣露","寒涎","魇泪","枯脉","漏刻"],"note":"冷雾缠绕生命图标，青蓝液滴下坠","start":75.0666666666667,"title":"疲劳"},{"end":83.0,"id":21,"names":["朱砂落印","夜冠封缄","焰羽烙契","金卷勾销","月桂圣杯"],"note":"实际领奖后，印章落下再弹起","start":79.0666666666667,"title":"任务"},{"end":86.7666666666667,"id":22,"names":["王铸金弧","贯钱三叠","跳金掠影","羽翼信使","锦鲤衔金"],"note":"明确的交易效果，左侧付款，右侧收款","start":83.0,"title":"交易"},{"end":91.5666666666667,"id":23,"names":["裂日","金涡","曦羽","焰王冠","逐日鲤"],"note":"卡背金光交替旋转、起伏","start":86.7666666666667,"title":"耀眼"},{"end":97.1666666666667,"id":24,"names":["叠云","风眼","幽篁烟","夜鸦","蜃面"],"note":"灰雾沿卡面翻涌","start":91.5666666666667,"title":"影蔽"}];
+const $=s=>document.getElementById(s),v=$('player'),nav=$('list');
+const groups={0:'基础行动',5:'元素',10:'关键词',25:'主场景'};
+clips.push({id:25,title:'多队对战（前版）',note:'前版录像。新版突击、近战和水扩散见上方重装骑士首轮。',start:0,end:Infinity});
+let current=-1,repeat=false,changing=false;
+const buttons=clips.map((c,i)=>{
+ if(groups[i]){const h=document.createElement('h2');h.textContent=groups[i];nav.append(h)}
+ const b=document.createElement('button'),num=document.createElement('b');
+ num.textContent=i===25?'▶':String(i+1).padStart(2,'0');b.append(num,c.title);b.onclick=()=>go(i);nav.append(b);return b;
+});
+function mark(i){
+ if(current===i)return;
+ if(current>=0)buttons[current].removeAttribute('aria-current');
+ current=i;const c=clips[i],b=buttons[i];b.setAttribute('aria-current','true');
+ const bounds=b.getBoundingClientRect();
+ if(bounds.top<0||bounds.bottom>innerHeight||bounds.right>innerWidth||bounds.left<0)b.scrollIntoView({block:'nearest',inline:'nearest'});
+ $('title').textContent=c.title;$('note').textContent=c.note;
+ $('counter').textContent=i===25?'主场景':(i+1)+' / 25　·　'+c.names.length+' 款';
+ $('prev').disabled=i===0;$('next').disabled=i===25;
+}
+function go(i){
+ if(i<0||i>=clips.length)return;
+ changing=true;
+ const name=i===25?'battle.mp4':'samples.mp4';
+ if(v.getAttribute('src')!==name){v.src=name;$('file').href=name;v.removeAttribute('poster')}
+ mark(i);v.currentTime=clips[i].start;v.playbackRate=+$('speed').value;
+ v.play().catch(()=>{}).finally(()=>{changing=false});
+}
+function watch(){
+ if(!changing&&!v.seeking&&current<25){
+  const t=v.currentTime;
+  if(repeat&&t>=clips[current].end-0.008&&!v.paused)go(current);
+  else if(!repeat||t<clips[current].start-0.05){
+   let i=24;while(i>0&&t<clips[i].start)i--;mark(i);
+  }
+ }
+ requestAnimationFrame(watch);
+}
+v.onended=()=>{if(repeat)go(current)};
+$('speed').onchange=()=>{v.playbackRate=+$('speed').value};
+$('loop').onclick=()=>{repeat=!repeat;$('loop').setAttribute('aria-pressed',String(repeat))};
+$('prev').onclick=()=>go(current-1);$('next').onclick=()=>go(current+1);$('replay').onclick=()=>go(current);
+mark(0);watch();
+</script>
+</html>

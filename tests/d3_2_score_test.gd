@@ -44,8 +44,8 @@ func _initialize() -> void:
 	var empty: Array[OwnedCard] = []
 	var results := [{"day": 1, "won": true, "ending": ""}, {"day": 2, "won": false, "ending": ""}, {"day": 3, "won": false, "ending": "ordinary_loss"}]
 	var fail := Score.calculate(empty, {}, [{"emblem_id": &"宝石"}, {"emblem_id": &"宝石", "storage": "drop"}], 13, "failed", 3, results, 0)
-	check(fail.base == 123 and fail.total == 147 and fail.multiplier_tenths == 12, "保护失败日算完成，终局失败当天不计；最终一次向下取整")
-	check(fail.toolbox.size() == 1, "临时未入包宝石排除")
+	check(fail.base == 233 and fail.total == 279 and fail.multiplier_tenths == 12, "保护失败日算完成，终局失败当天不计；全部库存计分后最终一次向下取整")
+	check(fail.toolbox.size() == 2, "旧临时宝石与其他纸面库存全部计分")
 	var win := Score.calculate(empty, {}, [], 100, "cleared", 8, [{"day": 8, "won": true, "ending": "cleared"}], 2)
 	check(win.multiplier_tenths == 20 and win.total == 200, "Boss胜利额外0.5与通关剩余保护0.4")
 	check(Score.calculate(empty, {}, [], 100, "abandoned", 2, [], 2).total == 0, "前两天放弃无分")

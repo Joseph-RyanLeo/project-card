@@ -1,0 +1,23 @@
+{
+  "file": "iaon_dais.glb",
+  "bytes": 1829408,
+  "sha256": "6294c5ed96dfccf67a067879a428d455361621e93e034e4fbc638188ea6b6bca",
+  "mesh_objects": 1,
+  "triangles": 26776,
+  "near_zero_area": 0,
+  "size_xyz_m": [
+    1.62,
+    1.44,
+    0.395654
+  ],
+  "bottom_z_m": 0.0,
+  "materials": [
+    "Gilding",
+    "IvoryStone",
+    "Lapis"
+  ],
+  "images": 0,
+  "animations": 0,
+  "cameras": 0,
+  "extensions": []
+}

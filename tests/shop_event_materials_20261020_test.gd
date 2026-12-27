@@ -228,19 +228,19 @@ func _run() -> void:
 		check(inventory.size() == inventory_before + count, "仅选中%d枚贴纸返还真实工具箱" % count)
 		for selected: int in count:
 			check(inventory.any(func(state: Dictionary): return String(state.instance_id) == String(sticker_states[selected].instance_id)), "返还原贴纸实例，保留身份")
-	# 提取工具箱满时进入已有临时区域，不丢弃已付款的原贴纸。
+	# 纸面已有大量贴纸时仍完整接收提取结果，不丢弃原实例。
 	var original_inventory: Array = main.emblem_library.get_inventory_state().duplicate(true)
 	var full: Array[Dictionary] = []
 	for filled: int in 28:
 		full.append({"instance_id": "full_service_%d" % filled, "emblem_id": "火把", "kind": "emblem", "element_sticker": false})
-	check(main.emblem_library.receive_stickers(full), "填满真实工具箱，保持原有容量策略")
+	check(main.emblem_library.receive_stickers(full), "建立已有大量贴纸的真实纸面库存")
 	var overflow := _service_card("overflow")
 	_show_owned(overflow)
 	main._select_shop_service_card({"kind": &"card", "owned_card": overflow})
 	await _click(main._shop_board_view._sticker_host.get_child(4))
 	await _click(main._shop_board_view._service_action)
 	var overflow_inventory: Array = main.emblem_library.get_inventory_state()
-	check(overflow_inventory.any(func(state: Dictionary): return String(state.instance_id) == "service_overflow_rune0" and EmblemStickerInventory.is_dropped(state)), "工具箱满时提取的元素贴纸进入真实临时区域")
+	check(overflow_inventory.any(func(state: Dictionary): return String(state.instance_id) == "service_overflow_rune0" and state.has("paper_position")), "纸面已有大量贴纸时提取的元素贴纸仍进入永久库存")
 	main.emblem_library.restore_inventory_state(original_inventory)
 	# 从战场借用的装备宿主出售后，装备仍由原拥有实例保留。
 	var host := _service_card("equipment")

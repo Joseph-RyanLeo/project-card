@@ -280,7 +280,7 @@ func _test_main_transactions_and_save() -> bool:
 	await process_frame
 	if sticker_index >= 0:
 		var full_inventory: Array[Dictionary] = []
-		for item: int in main.emblem_library.get_inventory_capacity():
+		for item: int in 60:
 			full_inventory.append({"instance_id": "capacity_%02d" % item, "emblem_id": &"火把", "element_sticker": false})
 		main.emblem_library.restore_inventory_state(full_inventory)
 		var before_bag: Array[Dictionary] = main.emblem_library.get_inventory_state()
@@ -289,8 +289,8 @@ func _test_main_transactions_and_save() -> bool:
 		var before_capacity_next := int(main.owned_card_collection.capture_state().next_instance_sequence)
 		main._on_ordinary_shop_offer_pressed(sticker_index)
 		var full_received: Array = main.emblem_library.get_inventory_state()
-		var overflow: Array = full_received.filter(func(item: Dictionary): return EmblemStickerInventory.is_dropped(item))
-		_expect(full_received.size() == before_bag.size() + 5 and overflow.size() == 5 and main.run_reward_state.gold == before_capacity_gold - int(service.offers[sticker_index].price) and int(main.owned_card_collection.capture_state().next_instance_sequence) == before_capacity_next and bool(service.offers[sticker_index].get("sold", false)), "满箱仍可购买，五枚放入临时区域，只扣报价且不改变卡牌实例序号")
+		var received: Array = full_received.filter(func(item: Dictionary): return not String(item.instance_id).begins_with("capacity_"))
+		_expect(full_received.size() == before_bag.size() + 5 and received.size() == 5 and received.all(func(item: Dictionary): return item.has("paper_position")) and main.run_reward_state.gold == before_capacity_gold - int(service.offers[sticker_index].price) and int(main.owned_card_collection.capture_state().next_instance_sequence) == before_capacity_next and bool(service.offers[sticker_index].get("sold", false)), "已有60枚库存仍可购买，五枚保存纸面位置，只扣报价且不改变卡牌实例序号")
 		main._close_card_inspection(true)
 		await process_frame
 		service.offers[sticker_index].erase("sold")

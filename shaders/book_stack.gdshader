@@ -7,6 +7,7 @@ uniform vec2 depth_range; // 顶页到封板的局部 Y 坐标，前后两叠方
 uniform vec2 edge_scale; // 两端宽度相对闭合书口的比例
 uniform float foot_scale = 0.0; // 最底层下书口相对半页高度的延伸比例
 uniform float opening;
+uniform vec3 paper_edge_light = vec3(1.0); // 仅局内书注入桌面漫反射，局外沿用原纸叠
 varying float depth;
 
 void vertex() {
@@ -25,5 +26,5 @@ void fragment() {
 	vec3 edge = ivory * (1.0 - 0.10 * step(3.0, layer) - 0.17 * line - 0.09 * seam);
 	ALBEDO = dye.rgb * (1.0 - opening);
 	ROUGHNESS = 0.68;
-	EMISSION = edge * opening * (1.0 - page_shadow(FRAGCOORD.xy, VIEWPORT_SIZE));
+	EMISSION = edge * opening * paper_edge_light * (1.0 - page_shadow(FRAGCOORD.xy, VIEWPORT_SIZE));
 }

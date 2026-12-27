@@ -13,7 +13,7 @@ const Equipment := preload("res://scripts/ui/equipment_indicator_style.gd")
 const Spell := preload("res://scripts/ui/spell_preparation_icon_style.gd")
 const SpellTray := preload("res://scripts/ui/spell_preparation_tray.gd")
 const LIGHTING := preload("res://shaders/indicator_light.tres")
-const COMPARE := {"法术": "五款并排", "法术栏": "三款并排", "装备": "六款并排"}
+const COMPARE := {"法术": "五款并排", "法术栏": "三款并排", "装备": "六款并排", "哨位": "四款并排", "日月星": "三款并排"}
 const LINE: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(4, 0)]
 const COMPACT: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1)]
 const BENT: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0), Vector2i(1, 1), Vector2i(1, 2), Vector2i(2, 2)]
@@ -23,11 +23,11 @@ const CATALOG := {
 		"spell/seal": "封印石碑", "spell/flame": "魔焰容器",
 	},
 	"法术栏": {
-		"spell/instant": "即时 · 闪电", "spell/conditional": "条件 · 卷轴", "spell/prepared": "准备 · 沙漏",
+		"spell/instant": "即时 · 闪电", "spell/conditional": "条件 · 封蜡卷轴", "spell/prepared": "准备 · 沙漏",
 	},
 	"装备": {
-		"equipment/sword": "剑与斧", "equipment/bow": "弓与箭袋", "equipment/ring": "戒指",
-		"equipment/armor": "胸甲", "equipment/potion": "药剂", "equipment/orb": "魔法球",
+		"equipment/sword": "剑", "equipment/bow": "弓箭", "equipment/ring": "戒指",
+		"equipment/armor": "胸甲", "equipment/potion": "药剂", "equipment/orb": "四芒星",
 	},
 	"资源": {
 		"resource/crystal": "水晶矿", "resource/gold": "金矿", "resource/plant": "花草",
@@ -35,8 +35,8 @@ const CATALOG := {
 		"resource/wood": "木材", "resource/stone": "石堆", "resource/mushroom": "蘑菇",
 	},
 	"哨位": {
-		"other/sentry": "哨位（一）", "other/sentry_2": "哨位（二）",
-		"other/sentry_3": "哨位（三）", "other/sentry_4": "哨位（四）",
+		"other/sentry": "蓝纹尖盔", "other/sentry_2": "蓝羽冠盔",
+		"other/sentry_3": "星徽盔", "other/sentry_4": "金边重盔",
 	},
 	"日月星": {"other/sun": "太阳", "other/moon": "月亮", "other/star": "星星"},
 	"任务卷轴": {"other/cleanup": "清扫垃圾", "other/mercenary": "临时镖客", "other/supplies": "丰衣足食"},
@@ -45,7 +45,8 @@ const PIXELS_PER_METRE := Cluster.Base.PIXELS_PER_METER # 桌面正交相机的�
 const DRAG_SPEED := 0.012 # 每个逻辑像素的转角，单位弧度
 const ZOOM_STEP := 1.15 # 滚轮单格缩放倍率
 const DEFAULT_ANGLES := Vector3(0.62, -0.52, 0.0) # 从正面略偏转，同时露出顶部和侧面
-const EQUIPMENT_PITCH := deg_to_rad(40.0) # 正向俯看弓与箭袋，也用于还原装备预览的布光角度
+const EQUIPMENT_PITCH := 65.0 # 斜视圆币时同时看清浮雕正面、币缘和底面厚度，单位为度
+const SENTRY_ANGLES := Vector3(0.23, -0.32, 0.0) # 稍偏正面观察头盔、剑身与盾徽
 const STAGE := Rect2(326, 168, 900, 430) # 五款法术各占180个逻辑像素
 const ROW_HEIGHT := 54 # 可容纳原大哨位的列表行高
 const GOLD := Color("f1ca8b") # 选中项、标题和刻度
@@ -71,7 +72,7 @@ var _icons := Control.new()
 var _triggers := Control.new()
 var _column := 0 # 默认查看即时法术的角标
 var _rarity := CardData.Rarity.IV # 装备首次展示金质
-var _faction := CardFaction.Id.RADIANT_ALLIANCE # 初始圆座为辉光蓝
+var _faction := CardFaction.Id.RADIANT_ALLIANCE # 初始币底为辉光蓝
 var _resources: Control
 var _sizes: Array[Button] = []
 var _reshape: Button
@@ -119,6 +120,7 @@ func _ready() -> void:
 	Style.add_background(self)
 	_build_menu()
 	_build_stage()
+	get_viewport().size_changed.connect(_sync_resolution, CONNECT_DEFERRED)
 	_rotation = _default_rotation()
 	_select("法术", "spell/book")
 
@@ -340,12 +342,42 @@ func _make_table(parent: Control, rect: Rect2) -> TextureRect:
 	surface.size = rect.size
 	parent.add_child(surface)
 	var table: SubViewport = surface.get_node("Table")
-	table.size = Vector2i(rect.size)
+	# 独立视口按显示区域分配实际像素，图标、刻度和相机始终用设计坐标。
+	table.size_2d_override = Vector2i(rect.size)
+	table.size_2d_override_stretch = true
+	_resize_table(table)
 	table.msaa_3d = Viewport.MSAA_4X
 	var camera := table.get_camera_3d()
 	camera.position = camera.basis.z * 10.0
 	camera.size = rect.size.x / PIXELS_PER_METRE
 	return surface
+
+
+func _resize_table(table: SubViewport) -> void:
+	# 宿主的画布变换已经包含显示倍率，不再乘外层窗口与 720p 的比值。
+	var transform := get_viewport().get_final_transform() * get_global_transform_with_canvas()
+	var pixels := Vector2i((Vector2(table.size_2d_override) * transform.get_scale()).round())
+	if pixels == table.size or pixels.x < 2 or pixels.y < 2: return
+	table.size = pixels
+	if _section == "资源":
+		for part: Node in table.get_children():
+			if part is Node3D and part.get_child_count():
+				_prepare_resource(part)
+	table.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func _prepare_resource(pivot: Node3D) -> void:
+	# 每个视口只按自己的实际采样倍数设置网点，滚轮改变相机视野时不重复配置。
+	var table := pivot.get_viewport() as SubViewport
+	Cluster.prepare_miniature(pivot, float(table.size.x) / table.size_2d_override.x)
+
+
+func _sync_resolution() -> void:
+	# 从大厅关闭展厅时，画幅复原的延迟通知可能在节点移出场景树之后到达。
+	if not is_inside_tree(): return
+	_resize_table(_table)
+	var strip := _list.get_node_or_null("TableLayer/Table") as SubViewport
+	if strip: _resize_table(strip)
 
 
 func _select(section: String, key: String) -> void:
@@ -403,6 +435,7 @@ func _sync_controls(items: Dictionary, comparing: bool) -> void:
 	_compare.visible = COMPARE.has(_section)
 	_compare.text = "单件查看" if comparing else COMPARE.get(_section, "")
 	_equipment.visible = _section == "装备"
+	$FrontView.text = "侧面" if _equipment.visible else "正面"
 	_resources.visible = _section == "资源"
 	if _resources.visible:
 		for i in _sizes.size():
@@ -464,10 +497,8 @@ func _mount(pivot: Node3D, key: String, grouped: bool) -> AABB:
 		var scene := load(path) as PackedScene
 		if scene: model = scene.instantiate() as Node3D
 	if not model: return AABB()
-	if key.begins_with("resource/"):
-		# 目录与舞台都按 1:1 分配视口。滚轮只改变相机取景，网点不随模型放大。
-		Cluster.prepare_miniature(model, 1.0)
 	pivot.add_child(model)
+	if key.begins_with("resource/"): _prepare_resource(pivot)
 	if _section == "装备": Equipment.apply_model(model, _rarity, _faction)
 	# 先在未旋转的父节点下合并所有分件的世界包围盒，保留 GLB 内部的层级与材质。
 	var bounds := AABB()
@@ -509,7 +540,8 @@ func _change_appearance() -> void:
 
 
 func _default_rotation() -> Basis:
-	if _section == "装备": return _camera.basis * Basis(Vector3.RIGHT, EQUIPMENT_PITCH)
+	if _section == "装备": return _camera.basis * Basis(Vector3.RIGHT, deg_to_rad(EQUIPMENT_PITCH))
+	if _section == "哨位": return _camera.basis * Basis.from_euler(SENTRY_ANGLES, EULER_ORDER_XYZ)
 	return _camera.basis * Basis.from_euler(DEFAULT_ANGLES, EULER_ORDER_XYZ)
 
 
@@ -545,11 +577,11 @@ func _update_view() -> void:
 		maximum = first.texture.get_width() / first.size.x
 	_zoom = clampf(_zoom, 0.5, maximum)
 	if _icons.visible:
-		_detail.text = "棋盘展示 · 80°" if _equipment.visible else "棋盘展示 · 实战贴图"
+		_detail.text = "棋盘展示 · 80°" if _section in ["装备", "哨位"] else "棋盘展示 · 实战贴图"
 	elif _equipment.visible:
-		_detail.text = "三维检视 · 40°" if _rotation.is_equal_approx(_default_rotation()) else "三维检视"
+		_detail.text = "浮雕斜视 · %d°" % EQUIPMENT_PITCH if _rotation.is_equal_approx(_default_rotation()) else "浮雕检视"
 	else:
-		_detail.text = "同步旋转与缩放" if _compare.button_pressed else _key + ".glb"
+		_detail.text = "同步旋转与缩放" if _compare.button_pressed else "三维检视 · " + _section
 	# 保持原模型的米制比例。并排时只平移各自的旋转中心，共用同一台相机。
 	_camera.size = STAGE.size.x / (PIXELS_PER_METRE * _zoom)
 	var native := is_equal_approx(_zoom, 1.0) and tabletop
@@ -566,7 +598,7 @@ func _update_view() -> void:
 	_view.material = null if _icons.visible or _resources.visible else LIGHTING
 	# 相机固定在桌面上方。让原有两盏灯一起转到检视角度，保留银色切面和盔顶的明暗层次。
 	var soft := not native and not _icons.visible and _section in ["装备", "哨位"]
-	_lights.basis = _camera.basis * Basis(Vector3.RIGHT, EQUIPMENT_PITCH) if soft else Basis.IDENTITY
+	_lights.basis = _default_rotation() if soft else Basis.IDENTITY
 	_sun.shadow_enabled = not (soft and _equipment.visible)
 	_sun.light_specular = 0.25 if soft else _table_specular # 放大金属时减弱反光，其他视图沿用桌面默认值
 	_rim.light_specular = _sun.light_specular

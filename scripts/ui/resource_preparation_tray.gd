@@ -149,7 +149,7 @@ func begin_carry(instance_id: StringName) -> void:
 	var model := _tile_nodes_by_id.get(String(instance_id)) as Node3D
 	if not model or not model.visible: return
 	var shape: Array[Vector2i] = model.get_meta("shape")
-	var ghost := Cluster.snapshot(model.duplicate(0) as Node3D, shape, false)
+	var ghost := Cluster.snapshot(model.duplicate(0) as Node3D, shape)
 	ghost.name = "ResourceGhost"
 	ghost.modulate.a = 0.28
 	ghost.position = BOARD_SIZE * 0.5 + Vector2(model.position.x, model.position.z) * Cluster.Base.PIXELS_PER_METER - ghost.size * 0.5
@@ -217,7 +217,7 @@ func refresh() -> void:
 	_queue_overlay_redraw()
 
 func is_drop_position_global(point: Vector2) -> bool:
-	return get_global_rect().has_point(point)
+	return is_visible_in_tree() and bool(get_meta("expanded", true)) and get_global_rect().has_point(point)
 
 func resolve_drop(pointer_global_position: Vector2, data: Dictionary) -> Dictionary:
 	if not _enabled or board_state == null or not is_drop_position_global(pointer_global_position):

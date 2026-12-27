@@ -168,7 +168,45 @@ func _test_deck_and_dice() -> void:
 		var rotating := Basis(Vector3.RIGHT, 0.55) * rotation
 		var turning_shadow: PackedVector2Array = restored._model.shadow_outline(rotating, restored.TABLE_UP, restored.DIE_SIZE, 17.0)
 		check(resting_shadow.size() >= 3 and turning_shadow.size() >= 3 and not is_equal_approx(_polygon_area(resting_shadow), _polygon_area(turning_shadow)), "骰子翻滚时光线投影改变轮廓面积")
+	await _test_fast_gold(coins)
 	await _test_board_slide()
+
+
+func _test_fast_gold(amount: int) -> void:
+	# 反复加载同一笔已保存的奖励，只重放表现，推进写进另一份存档。
+	var balance: int = main.run_reward_state.gold
+	main.run_save_path = PRESENTATION_SAVE + ".next"
+	for instant: float in [-0.4, 1.1, 2.89]:
+		maze._event_gold_remaining = amount
+		maze._play_event_gold()
+		var flight: Node = maze._event_gold_flight
+		await process_frame
+		flight.set_process(false)
+		var landed: Array[int] = []
+		flight.coin_landed.connect(func(left: int): landed.append(left))
+		flight._process(instant - flight._elapsed)
+		var original: PackedFloat32Array = flight._launches.duplicate()
+		var button := maze._find_exit_button(maze.complete_event.bind(true))
+		check(not maze.complete_event() and not maze.complete_event(false, false, button) and maze._event_gold_continue == null, "仅放行继续旅程按钮")
+		await _click(button)
+		check(maze._event_gold_continue == button and maze._event_presentation_busy(), "真实点击记住继续请求并保留演出锁")
+		button.pressed.emit()
+		var correct := true
+		for index: int in amount:
+			var expected := minf(original[index], maxf(0.0, instant) + flight.HOVER_END)
+			correct = correct and is_equal_approx(flight._launches[index], expected)
+		check(correct and flight._launches.size() == amount, "只同时发出尚未出现的金币，保留在途轨迹")
+		if instant == 1.1:
+			flight._process(0.23)
+			await _capture("quick-collect")
+		flight._process(1.0)
+		button.pressed.emit()
+		check(landed.size() == amount and landed.count(0) == 1 and main.run_reward_state.gold == balance and maze.displayed_event_gold() == balance, "每枚仅落袋一次，余额一致")
+		check(maze.run.step == ShortMazeRunState.Step.CHOOSING and is_instance_valid(maze._event_board_slide), "末枚落袋自动推进，连点不重入")
+		check(main.load_run_from_path(PRESENTATION_SAVE), "恢复同一奖励存档")
+		await process_frame
+	DirAccess.remove_absolute(main.run_save_path)
+	main.run_save_path = PRESENTATION_SAVE
 
 
 func _polygon_area(outline: PackedVector2Array) -> float:
@@ -235,6 +273,7 @@ func _test_random_gold_receipt() -> void:
 		flight.set_process(true)
 	await create_timer(flight.REWARD_PAUSE + flight.SCATTER_TIME + 0.03).timeout
 	await _capture("coins-scattered")
+	maze._find_exit_button(maze.complete_event.bind(true)).pressed.emit()
 	check(flight._elapsed >= flight.SCATTER_TIME and flight._landed == 0 and flight._positions.size() == amount, "第一枚金币先离开文字并在桌面浮空，然后才开始落袋")
 	check(main.load_run_from_path(PRESENTATION_SAVE) and not is_instance_valid(maze._event_gold_flight) and maze.displayed_event_gold() == before + amount, "金币飞行中读档恢复最终余额，保留奖励记录且不重播")
 
@@ -292,7 +331,7 @@ func _test_reward(event_id: String, option: int, kind: String, overflow: bool = 
 		maze.story_events.config.appearance[event_id] = {"floors": [1], "formal": true}
 	_deal(event_id)
 	if overflow:
-		for index: int in main.emblem_library.get_inventory_capacity():
+		for index: int in 60:
 			maze._grant_emblem("面包", "event_test_fill:%d" % index)
 	check(maze.select_path(event_id) and maze.choose_story_option(option), "事件成功发放" + kind)
 	var ids := maze.event_reward_ids(kind)
@@ -324,7 +363,7 @@ func _test_reward(event_id: String, option: int, kind: String, overflow: bool = 
 	check(_destination_visible(kind, id) and maze.event_reward_ids(kind).is_empty(), "奖励飞入后显示原实例 " + kind)
 	if kind == "sticker": check(shook, "纹章着陆触发工具箱震动")
 	if overflow:
-		check(is_instance_valid(main._toolbox_overlay) and maze.run.selected_path.path_id == event_id, "超额奖励飞进临时区域后打开工具箱，仍停留在结算页")
+		check(not is_instance_valid(main._toolbox_overlay) and main.emblem_library.get_inventory_state().size() >= 61 and maze.run.step == ShortMazeRunState.Step.CHOOSING, "已有大量库存时奖励完整飞入纸面并继续旅程，无临时丢弃整理页")
 
 
 func _test_card_stack() -> void:

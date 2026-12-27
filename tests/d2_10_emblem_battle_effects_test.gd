@@ -640,7 +640,7 @@ func _test_magic_mark_and_greed() -> void:
 		and is_equal_approx(magic_state.current_health, health_before - 10.0)
 		and is_equal_approx(magic_state.modifiers.get_additive(BattleModifier.Stat.REINFORCEMENT), 15.0)
 		and magic_state.is_sleeping(magic_controller.elapsed_seconds),
-		"魔痕Ⅲ每张法术先受3点护甲优先伤害再强化+3，五次后本小队眩晕3秒"
+		"魔痕Ⅲ每张法术先受3点护甲优先伤害再强化+3，五次后本小队休眠3秒"
 	)
 	var health_after_duplicate := magic_state.current_health
 	_expect(not magic_controller.notify_spell_triggered(&"test_spell_instance", 4) and is_equal_approx(magic_state.current_health, health_after_duplicate), "重复收到同一法术释放事件不会重复启咒")

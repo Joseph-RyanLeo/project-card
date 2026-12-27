@@ -12,4 +12,5 @@ const ENTRIES := [
 	["骰子模型查看器", "DiceModelViewerButton", &"dice_model_viewer"],
 	["指示物展厅", "IndicatorGalleryButton", &"indicator_gallery"],
 	["事件板布景编辑器", "EventDecorEditorButton", &"event_decor_editor"],
+	["英雄棋子外观", "HeroPieceGalleryButton", &"hero_piece_gallery"],
 ]

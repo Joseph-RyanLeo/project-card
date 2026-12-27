@@ -1,0 +1,199 @@
+{
+	"bounds": [
+		{
+			"asset": "tomb_stele",
+			"blocked": false,
+			"detail": false,
+			"map": "styx_tomb",
+			"rect": [
+				94.4919738769531,
+				131.032775878906,
+				77.0160522460938,
+				89.9974365234375
+			]
+		},
+		{
+			"asset": "tomb_frost_skulls",
+			"blocked": false,
+			"detail": false,
+			"map": "styx_tomb",
+			"rect": [
+				54.1716613769531,
+				210.40510559082,
+				73.6566619873047,
+				76.5630035400391
+			]
+		},
+		{
+			"asset": "tomb_lilies",
+			"blocked": false,
+			"detail": false,
+			"map": "styx_tomb",
+			"rect": [
+				145.507690429688,
+				213.814041137695,
+				74.9845581054688,
+				80.2844696044922
+			]
+		},
+		{
+			"asset": "tomb_candelabrum",
+			"blocked": false,
+			"detail": false,
+			"map": "styx_tomb",
+			"rect": [
+				726.731567382812,
+				136.045333862305,
+				84.5369873046875,
+				84.8319396972656
+			]
+		},
+		{
+			"asset": "tomb_broken_urn",
+			"blocked": false,
+			"detail": false,
+			"map": "styx_tomb",
+			"rect": [
+				743.285888671875,
+				195.884674072266,
+				111.428161621094,
+				129.414794921875
+			]
+		},
+		{
+			"asset": "tomb_candelabrum",
+			"blocked": false,
+			"detail": true,
+			"map": "styx_tomb",
+			"rect": [
+				26.7299499511719,
+				150.319549560547,
+				54.5400390625,
+				54.7303314208984
+			]
+		},
+		{
+			"asset": "tomb_lilies",
+			"blocked": false,
+			"detail": true,
+			"map": "styx_tomb",
+			"rect": [
+				41.7395477294922,
+				259.060516357422,
+				50.5209045410156,
+				52.7501831054688
+			]
+		},
+		{
+			"asset": "tomb_crown_bones",
+			"blocked": false,
+			"detail": true,
+			"map": "styx_tomb",
+			"rect": [
+				210.628601074219,
+				275.815734863281,
+				56.7427978515625,
+				55.8211975097656
+			]
+		},
+		{
+			"asset": "tribe_totem",
+			"blocked": false,
+			"detail": false,
+			"map": "bone_tribe",
+			"rect": [
+				100.333023071289,
+				130.688552856445,
+				69.3339538574219,
+				92.3866424560547
+			]
+		},
+		{
+			"asset": "tribe_bone_pile",
+			"blocked": false,
+			"detail": false,
+			"map": "bone_tribe",
+			"rect": [
+				45.6576309204102,
+				210.866546630859,
+				86.6847152709961,
+				90.40625
+			]
+		},
+		{
+			"asset": "tribe_war_horn",
+			"blocked": false,
+			"detail": false,
+			"map": "bone_tribe",
+			"rect": [
+				144.343902587891,
+				228.568420410156,
+				77.3121337890625,
+				75.4403076171875
+			]
+		},
+		{
+			"asset": "tribe_skull_brazier",
+			"blocked": false,
+			"detail": false,
+			"map": "bone_tribe",
+			"rect": [
+				726.120056152344,
+				154.200531005859,
+				65.7599487304688,
+				84.0730285644531
+			]
+		},
+		{
+			"asset": "tribe_war_drum",
+			"blocked": false,
+			"detail": false,
+			"map": "bone_tribe",
+			"rect": [
+				753.785461425781,
+				207.407440185547,
+				100.429077148438,
+				111.4658203125
+			]
+		},
+		{
+			"asset": "tribe_totem",
+			"blocked": false,
+			"detail": true,
+			"map": "bone_tribe",
+			"rect": [
+				28.0633087158203,
+				145.284942626953,
+				47.873420715332,
+				63.790771484375
+			]
+		},
+		{
+			"asset": "tribe_skull_brazier",
+			"blocked": false,
+			"detail": true,
+			"map": "bone_tribe",
+			"rect": [
+				43.0004043579102,
+				238.778869628906,
+				51.999153137207,
+				64.0917358398438
+			]
+		},
+		{
+			"asset": "tribe_war_horn",
+			"blocked": false,
+			"detail": true,
+			"map": "bone_tribe",
+			"rect": [
+				212.790985107422,
+				277.053466796875,
+				52.4180297851562,
+				52.3158569335938
+			]
+		}
+	],
+	"checks": 92,
+	"failures": [],
+	"source": "formal board_decor.json; in-process override only; normal GameDisplay camera"
+}

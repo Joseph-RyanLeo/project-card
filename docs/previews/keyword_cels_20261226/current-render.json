@@ -1,0 +1,12 @@
+{
+  "edition": 7,
+  "fps": 30,
+  "categories": 15,
+  "frames": 1162,
+  "log": "/private/tmp/project-card-cli-6e8r_z0l.log",
+  "errors": 0,
+  "overrides": {
+    "quest": "/private/tmp/project-card-cli-yn5va2g_.log",
+    "echo": "/private/tmp/project-card-cli-shf3dh3i.log"
+  }
+}

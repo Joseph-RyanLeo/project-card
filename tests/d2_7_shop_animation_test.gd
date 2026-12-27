@@ -146,6 +146,7 @@ func _run() -> void:
 	if is_instance_valid(main._shop_pack_payment): await main._shop_pack_payment.finished
 	check(not is_instance_valid(main._inspection_overlay) and not pack.get("sold", false) and main.run_reward_state.gold == gold_before and main.ordinary_shop_service.rng.state == before_rng, "存档失败逐枚退回预付款，不误播放开包")
 	main.run_save_path = "/private/tmp/project-card-shop-animation-state.json"
+	pack.price = 80 # 高价付款覆盖密集发射，退款仍用上面的实际报价
 	for index: int in [0, 2]:
 		# 检视关闭后仍可能播放入藏动画，结束信号发出后再进行下一笔购买。
 		if is_instance_valid(main._card_acquisition):
@@ -172,6 +173,7 @@ func _run() -> void:
 					reflow.uncommitted = reflow.uncommitted and main.run_reward_state.gold == gold_before - reflow.emitted and not offer.get("sold", false))
 				flight.coin_landed.connect(func(_remaining: int):
 					reflow.landed += 1
+					reflow.duration = flight._elapsed
 					reflow.uncommitted = reflow.uncommitted and not offer.get("sold", false))
 				flight.finished.connect(func():
 					reflow.position = dark_tile._visual.get_global_transform_with_canvas().origin
@@ -191,6 +193,7 @@ func _run() -> void:
 		if index == 0:
 			check(reflow.get("uncommitted", false) and reflow.get("emitted", 0) == int(offer.price) and reflow.get("landed", 0) == int(offer.price), "金币飞出时逐枚扣款，最后一枚抵达才成交")
 			check(not reflow.is_empty() and absf(reflow.offset) > 1.0 and absf(reflow.position.x - old_origin.x) < 2.0, "售出商品后通过位置补偿平滑补位")
+			check(reflow.get("duration", INF) <= 1.5 and reflow.landed == 80, "80枚付款含悬浮和飞行在1.5秒内全部抵达")
 			check(reflow.get("displayed_gold", -1) == gold_before and reflow.get("pending_gold", 0) == -int(offer.price), "成交时余额保持原值并显示完整红色待扣额")
 			await create_timer(header.GOLD_SETTLE_DELAY - 0.12).timeout
 			check(int(header._gold.text) == gold_before and header._gold_delta == -int(offer.price), "最后一枚付款金币抵达后等待两秒才滚动扣款")

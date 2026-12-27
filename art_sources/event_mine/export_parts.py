@@ -1,7 +1,11 @@
 """在 Blender 后台打开 Moonstone.blend 后运行，仅导出 18 个独立摆件。"""
 import bpy
+import sys
 from mathutils import Matrix, Vector
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from export import write_glb
 
 assert bpy.app.background
 scene = bpy.context.scene
@@ -30,7 +34,4 @@ for group in groups:
 bpy.ops.object.select_all(action="DESELECT")
 for ob in meshes:
     ob.select_set(True)
-output = Path(bpy.data.filepath).resolve().parents[2] / "assets/ui/event_mine/mine_parts.glb"
-bpy.ops.export_scene.gltf(filepath=str(output), export_format="GLB", use_selection=True,
-    export_vertex_color="ACTIVE", export_normals=True, export_texcoords=False, export_animations=False)
-
+write_glb("mine_parts.glb")

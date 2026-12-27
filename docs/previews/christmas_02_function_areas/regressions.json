@@ -1,0 +1,37 @@
+[
+  {
+    "test": "celestial",
+    "exit_code": 0,
+    "log": "docs/previews/christmas_02_function_areas/regression-celestial.log"
+  },
+  {
+    "test": "spells",
+    "exit_code": 0,
+    "log": "docs/previews/christmas_02_function_areas/regression-spells.log"
+  },
+  {
+    "test": "hero",
+    "exit_code": 0,
+    "log": "docs/previews/christmas_02_function_areas/regression-hero.log"
+  },
+  {
+    "test": "sentry",
+    "exit_code": 0,
+    "log": "docs/previews/christmas_02_function_areas/regression-sentry.log"
+  },
+  {
+    "test": "sentry_drawer",
+    "exit_code": 0,
+    "log": "docs/previews/christmas_02_function_areas/regression-sentry_drawer.log"
+  },
+  {
+    "test": "resources",
+    "exit_code": 0,
+    "log": "docs/previews/christmas_02_function_areas/regression-resources.log"
+  },
+  {
+    "test": "resources_2k",
+    "exit_code": 0,
+    "log": "docs/previews/christmas_02_function_areas/regression-resources_2k.log"
+  }
+]

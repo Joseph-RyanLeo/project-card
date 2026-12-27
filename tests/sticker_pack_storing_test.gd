@@ -31,7 +31,7 @@ func _run() -> void:
 	check(index >= 0, "实际商店提供贴纸包")
 	if index < 0: quit(1); return
 	_offer = main.ordinary_shop_service.offers[index]
-	# 用包含同名实例和2×2元素贴纸的合法商品数据，执行真实购买、占格和存档。
+	# 用包含同名实例和元素贴纸的合法商品数据，执行真实购买、纸面放置和存档。
 	_offer.stickers = [{"id": "火把"}, {"id": "火把"}, {"id": "面包"}, {"id": "光贴纸", "target": "rune"}, {"id": "木贴纸", "target": "rune"}]
 	main._refresh_ordinary_shop_panel()
 	_library_parent = main.emblem_library.get_parent()
@@ -72,10 +72,11 @@ func _run() -> void:
 		check(center.distance_to(target) < 2.0 and absf(sequence._flying[i].rotation) < 0.01, "第%d枚依次剥离、旋转转正后在中央并排" % i)
 	await capture("sticker-five-arranged")
 	await _wait_phase(sequence, Opening.Phase.STORING)
-	check(main.emblem_library.get_parent() == main._inspection_overlay and main.emblem_library.position.is_equal_approx(sequence._library_rest), "原工具箱从左侧半展开到位")
-	var grid_left: float = main.emblem_library.position.x + sequence.Grid.GRID_ORIGIN.x * main.emblem_library.scale.x
-	check(is_equal_approx(grid_left, sequence.TOOLBOX_MARGIN) and main.emblem_library.position.x < 0.0, "仅右半工具箱的四列七行纹章槽完整露出")
-	check(sequence.surface.position.is_equal_approx(sequence._sheet_center + Vector2(sequence.CONTENT_SHIFT, 0)), "底纸和五枚贴纸一同向右让位")
+	check(main.emblem_library.get_parent() == main._inspection_overlay and main.emblem_library.position.is_equal_approx(sequence._library_rest), "原贴纸页从右侧进入并停在已计算位置")
+	check(main.emblem_library.position.x >= 0.0 and main.emblem_library.get_global_rect().end.x <= main.size.x, "整张无格子贴纸页完整进入画布并展示纸面位置")
+	var content_shift: float = (sequence._library_rest.x - sequence.overlay.size.x) * 0.5
+	check(content_shift < 0 and sequence.surface.position.is_equal_approx(sequence._sheet_center + Vector2(content_shift, 0)), "右侧纸页进入时底纸和五枚贴纸一同向左让位")
+	check(main.emblem_library.scale == Vector2(3, 3), "入库演出以3倍展示纸面，检视的4倍配置独立保留")
 	await capture("sticker-toolbox-open")
 	var previous_count := 0
 	var shake_seen := false
@@ -86,7 +87,7 @@ func _run() -> void:
 			var slot: Rect2 = main.emblem_library.get_item_canvas_rect(_ids[previous_count])
 			var icon := sequence._flying[previous_count]
 			var actual := icon.get_global_transform_with_canvas() * icon.pivot_offset
-			check(actual.distance_to(slot.get_center()) < EmblemLibraryView.RECEIPT_SHAKE + 1.0, "普通纹章或2×2元素贴纸准确落入已保存的真实槽位")
+			check(actual.distance_to(slot.get_center()) < EmblemLibraryView.RECEIPT_SHAKE + 1.0 and icon.scale == Vector2(3, 3), "普通纹章或元素贴纸准确落到纸面位置，落地最终缩成3倍")
 			check(_ids[previous_count] not in main.emblem_library._hidden_item_ids and main.emblem_library._hidden_item_ids.size() == 5 - sequence.stored_count, "只在落槽时显示对应工具箱图标")
 			previous_count = sequence.stored_count
 		await process_frame
@@ -154,4 +155,4 @@ func _check_library_restored() -> void:
 	check(main.emblem_library.get_parent() == _library_parent and main.emblem_library.position.is_equal_approx(_library_position) and main.emblem_library.scale == _library_scale and main.emblem_library._hidden_item_ids.is_empty(), "工具箱原父节点、位置、倍率及所有图标完整恢复")
 
 func _check_transaction() -> void:
-	check(main.emblem_library.get_inventory_state() == _inventory and main.run_reward_state.gold == _saved_gold and main.ordinary_shop_service.rng.state == _saved_rng, "演出、加速和取消均不改变库存格位、金币或玩法随机数")
+	check(main.emblem_library.get_inventory_state() == _inventory and main.run_reward_state.gold == _saved_gold and main.ordinary_shop_service.rng.state == _saved_rng, "演出、加速和取消均不改变纸面位置、金币或玩法随机数")

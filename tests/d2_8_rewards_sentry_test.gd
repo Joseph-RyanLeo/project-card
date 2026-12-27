@@ -87,6 +87,7 @@ func _run() -> void:
 		var texture := Style.get_texture(index)
 		_expect(texture != null and texture.get_size() == Vector2(176, 196) and texture.get_image().has_mipmaps(),
 			"哨位第%d款使用四倍正交贴图与多级采样" % index)
+		_check_sentry_projection(texture.get_image(), index)
 		var indicator := Indicator.new()
 		indicator.visual_variant = index
 		var visual := Style.create_visual(indicator)
@@ -115,6 +116,33 @@ func _run() -> void:
 	print("Reward sample counts: ", counts)
 	print("D2-8 rewards/sentry: %d assertions, %d failures" % [assertions, failures])
 	quit(1 if failures else 0)
+
+
+func _check_sentry_projection(image: Image, variant: int) -> void:
+	# 只比对区域覆盖，容许抗锯齿和反光随渲染器变化。旧低视角会把圆座挤成窄椭圆。
+	var bounds := image.get_used_rect()
+	_expect(bounds.size.x >= 164 and bounds.size.y >= 176
+		and image.get_pixel(3, 100).a > 0.5 and image.get_pixel(172, 100).a > 0.5
+		and image.get_pixel(0, 100).a < 0.1 and image.get_pixel(175, 100).a < 0.1,
+		"俯拍圆座用满原宽且边缘完整")
+	var crest_blue := 0
+	var crest_gold := 0
+	var shield_blue := 0
+	for y: int in range(40, 88):
+		for x: int in range(63, 114):
+			var p := image.get_pixel(x, y)
+			if p.b > p.g + 0.25 and p.b > p.r + 0.27: crest_blue += 1
+			if p.r > p.b + 0.27 and p.g > p.b + 0.12: crest_gold += 1
+	for y: int in range(174, 190):
+		for x: int in range(75, 101):
+			var p := image.get_pixel(x, y)
+			if p.b > p.g + 0.25 and p.b > p.r + 0.27: shield_blue += 1
+	_expect(shield_blue > 125, "四款蓝色盾徽均在底座前方，朝向屏幕下缘")
+	match variant:
+		0: _expect(crest_blue > 600 and crest_blue < 1450 and crest_gold < 90, "蓝纹尖盔保留银脊")
+		1: _expect(crest_blue > 1450 and crest_gold > 90, "蓝羽冠保留金饰")
+		2: _expect(crest_blue > 140 and crest_gold > 220, "蓝菱和金星在俯视图中同时可见")
+		3: _expect(crest_blue < 85 and crest_gold < 140, "重盔顶部保持宽银色横带与冠脊")
 
 
 func _expect(condition: bool, message: String) -> void:

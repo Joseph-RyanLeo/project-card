@@ -2,12 +2,13 @@ class_name SilvermoonRuntime
 extends RefCounted
 
 ## 银月内容只负责规则决策；时间、弹道、死亡、随机源和永久结算仍由通用控制器执行。
-const KNIGHT_STUN_SECONDS: float = 1.0 # 骑士前排突击的眩晕时长
+const KNIGHT_STUN_SECONDS: float = 1.0 # 骑士前排突击的休眠时长
 const ELEMENT_OPENING_SECONDS: float = 10.0 # 元素前排热诚加成从开战起持续的秒数
 const MOVE_COOLDOWN: float = 0.1 # 每张位移监听卡的独立内部冷却秒数
 const VEIL_SECONDS: float = 3.0 # 暮光面纱放逐时长
 const STARFIRE_PERIOD: float = 3.0 # 星火术周期；无目标也进入下一个周期
 const NIGHTFALL_ADVANCE_SECONDS: float = 10.0 # 黑夜把尚未开始的疲劳风暴提前的秒数
+const BALANCED_EFFECTS := [&"il_ancient_speaker", &"twilight_knight", &"twilight_guard", &"twilight_elemental", &"starmoon_leopard"]
 var controller: Node
 var last_movement: Dictionary = {}
 var layout_snapshot: Dictionary = {}
@@ -21,6 +22,7 @@ var prophecies: Array[Dictionary] = []
 var extra_actions: Array[BattleSquadState] = []
 var pending_seed_actions: Dictionary = {} # 弹道批次完成后才追加；不抢在原行动命中之前
 var syncing: bool = false
+var _row_aura_states: Dictionary[BattleSquadState, bool] = {} # 失去来源时仍需清掉本队上次的排位修正
 
 func initialize(value: Node, preview: bool = false) -> void:
 	controller = value
@@ -66,12 +68,12 @@ func sync_auras() -> void:
 	syncing = true
 	var states: Array[BattleSquadState] = controller.get_all_states()
 	for state: BattleSquadState in states:
-		# 仅本次同步复用效果；行动类型、耀眼和冷却刷新均不改变这些生效条件。
 		var source := state.get_effect_source()
-		var key: StringName = source.content_effect if source != null and active(state, source.content_effect) else &""
-		var balanced := key in [&"il_ancient_speaker", &"twilight_knight", &"twilight_guard", &"twilight_elemental", &"starmoon_leopard"]
-		var back: bool = controller.is_back_row(state.row_key)
-		if balanced:
+		var key: StringName = source.content_effect if source != null else &""
+		if key not in BALANCED_EFFECTS or not active(state, key): key = &""
+		var amulet := active(state, &"sunmoon_amulet", true)
+		var back: bool = (key != &"" or amulet) and controller.is_back_row(state.row_key)
+		if key != &"":
 			var front_type := CardData.ActionType.DEFENSE if key in [&"il_ancient_speaker", &"twilight_guard"] else (CardData.ActionType.MAGIC if key == &"twilight_elemental" else CardData.ActionType.MELEE)
 			var back_type := CardData.ActionType.HEAL if key == &"twilight_guard" else CardData.ActionType.MAGIC
 			state.set_runtime_action_type(back_type if back else front_type)
@@ -80,30 +82,37 @@ func sync_auras() -> void:
 		var guard_front: bool = key == &"twilight_guard" and not back
 		if guard_front: state.grant_runtime_keyword(&"dazzling", -17002)
 		else: state.revoke_runtime_keyword(&"dazzling", -17002)
+		# 换排、遮蔽、换卡或卸装仍逐次读取。其余小队无需为五个零值反复遍历全部修正。
+		if amulet or key == &"twilight_elemental" or key == &"starmoon_leopard":
+			_row_aura_states[state] = true
+		elif not _row_aura_states.erase(state):
+			continue
 		set_aura(state, BattleModifier.Stat.ZEAL, 10 if key == &"twilight_elemental" and not back and controller.elapsed_seconds < ELEMENT_OPENING_SECONDS else 0, &"silvermoon_element_zeal")
 		set_aura(state, BattleModifier.Stat.ZEAL, 4 if key == &"starmoon_leopard" and not back else 0, &"silvermoon_leopard_zeal")
 		set_aura(state, BattleModifier.Stat.ACTION_VALUE, 1 if key == &"starmoon_leopard" and back else 0, &"silvermoon_leopard_value")
-		var amulet := active(state, &"sunmoon_amulet", true)
 		set_aura(state, BattleModifier.Stat.ACTION_VALUE, 1 if amulet and not back else 0, &"silvermoon_amulet_value")
 		set_aura(state, BattleModifier.Stat.ZEAL, 2 if amulet and back else 0, &"silvermoon_amulet_zeal")
 	syncing = false
 
 func execute_trigger(state: BattleSquadState, key: StringName, _trigger: int, equipment: bool, context: Dictionary) -> bool:
 	if not active(state, key, equipment): return false
+	var applied_to: BattleSquadState
 	match key:
 		&"darkmoon_judge":
 			for target: BattleSquadState in controller.get_all_states():
 				if target.alive and target.current_health > 0.0 and not target.is_banished and target.current_health < state.current_health:
 					controller.twisted_vein.add_fatigue(target, 1)
+					if applied_to == null: applied_to = target
 		&"moonlight_treant":
 			var slots := state.get_active_rune_slots()
-			if not slots.is_empty():
-				state.set_runtime_rune_override(slots[0].card, slots[0].rune_index, CardData.ElementType.DARK)
-		&"twilight_knight": knight_rush(state)
-		&"il_ancient_speaker": balance_growth(state)
+			if not slots.is_empty() and state.set_runtime_rune_override(slots[0].card, slots[0].rune_index, CardData.ElementType.DARK):
+				applied_to = state
+		&"twilight_knight": applied_to = knight_rush(state)
+		&"il_ancient_speaker": applied_to = balance_growth(state)
 		&"starlight_weaver":
 			var owner := BattleEffectOwnerRef.for_state(state, BattleEffectDefinition.OwnerKind.OWNING_PLAYER)
-			controller._record_resource_card_award(owner, load("res://resources/cards/moondew.tres"), key, state, roundi(controller.elapsed_seconds * 1000000.0))
+			if controller._record_resource_card_award(owner, load("res://resources/cards/moondew.tres"), key, state, roundi(controller.elapsed_seconds * 1000000.0)):
+				applied_to = state
 		&"silvermoon_apprentice":
 			var pool: Array[BattleSquadState] = []
 			pool.append(state)
@@ -114,40 +123,52 @@ func execute_trigger(state: BattleSquadState, key: StringName, _trigger: int, eq
 				for slot: Dictionary in target.get_active_rune_slots():
 					if int(slot.get("element", -1)) == CardData.ElementType.LIGHT: light += 1
 					if int(slot.get("element", -1)) == CardData.ElementType.DARK: dark += 1
-				if light > 0: permanent_health(target, light, state, key)
+				if light > 0 and permanent_health(target, light, state, key): applied_to = target
 				add(target, BattleModifier.Stat.REINFORCEMENT, dark * 2, key)
+				if dark > 0: applied_to = target
 		&"stargazer":
 			var owner := BattleEffectOwnerRef.for_state(state, BattleEffectDefinition.OwnerKind.OWNING_PLAYER)
 			for id: String in ["victory_prophecy", "failure_prophecy"]:
-				controller._record_resource_card_award(owner, load("res://resources/cards/%s.tres" % id), &"stargazer", state, roundi(controller.elapsed_seconds * 1000000.0))
+				if controller._record_resource_card_award(owner, load("res://resources/cards/%s.tres" % id), &"stargazer", state, roundi(controller.elapsed_seconds * 1000000.0)):
+					applied_to = state
 		&"moon_dancer":
 			var neighbors: Array[BattleSquadState] = controller._get_adjacent_allies(state).filter(func(s: BattleSquadState) -> bool: return not s.is_banished)
-			if not neighbors.is_empty(): swap(state, neighbors[controller._random.randi_range(0, neighbors.size() - 1)])
-		&"dancer_handbell": swap_other_row(state)
+			if not neighbors.is_empty():
+				var other := neighbors[controller._random.randi_range(0, neighbors.size() - 1)]
+				if swap(state, other): applied_to = other
+		&"dancer_handbell":
+			if swap_other_row(state): applied_to = state
 		&"moon_singer":
 			var action: Dictionary = context.get("action", {})
 			var target: BattleSquadState = action.get("target")
-			if target != null and target.alive and not target.is_banished: swap_other_row(target)
+			if target != null and target.alive and not target.is_banished and swap_other_row(target): applied_to = target
+	context["keyword_target"] = applied_to
 	return true
 
-func knight_rush(source: BattleSquadState) -> void:
+func knight_rush(source: BattleSquadState) -> BattleSquadState:
+	var first: BattleSquadState
 	var pool := eligible(1 - source.side)
 	for _index: int in mini(3, pool.size()):
 		var target: BattleSquadState = pool.pop_at(controller._random.randi_range(0, pool.size() - 1))
+		if first == null: first = target
 		if controller.is_back_row(source.row_key):
 			controller.twisted_vein.add_fatigue(target, 1)
 		else:
 			target.apply_sleep(StringName("twilight_knight:%d" % source.runtime_id), controller.elapsed_seconds + KNIGHT_STUN_SECONDS)
+	return first
 
 
-func permanent_health(target: BattleSquadState, amount: int, source: BattleSquadState, key: StringName) -> void:
+func permanent_health(target: BattleSquadState, amount: int, source: BattleSquadState, key: StringName) -> bool:
 	var owner := BattleEffectOwnerRef.for_state(target, BattleEffectDefinition.OwnerKind.ARMOR_PROVIDER_CARD)
 	if controller.record_pending_permanent_growth(owner, &"max_health", amount, key, source.runtime_id, roundi(controller.elapsed_seconds * 1000000.0)):
 		var before := target.get_max_health()
 		target.runtime_base_health_growth += amount
 		target.apply_max_health_increase(before, amount, true)
+		return true
+	return false
 
-func balance_growth(source: BattleSquadState) -> void:
+func balance_growth(source: BattleSquadState) -> BattleSquadState:
+	var first: BattleSquadState
 	for target: BattleSquadState in controller.get_all_states():
 		if not target.alive or target.is_banished or target.current_health <= 0.0: continue
 		var net_light := 0
@@ -155,11 +176,13 @@ func balance_growth(source: BattleSquadState) -> void:
 			if int(slot.get("element", -1)) == CardData.ElementType.LIGHT: net_light += 1
 			elif int(slot.get("element", -1)) == CardData.ElementType.DARK: net_light -= 1
 		if net_light > 0:
-			permanent_health(target, net_light * 2, source, &"il_ancient_speaker")
+			if permanent_health(target, net_light * 2, source, &"il_ancient_speaker") and first == null: first = target
 		elif net_light < 0:
 			var owner := BattleEffectOwnerRef.for_state(target, BattleEffectDefinition.OwnerKind.ACTION_PROVIDER_CARD)
 			if controller.record_pending_permanent_growth(owner, &"base_value", -net_light, &"il_ancient_speaker", source.runtime_id, roundi(controller.elapsed_seconds * 1000000.0)):
 				target.runtime_permanent_action_growth += -net_light
+				if first == null: first = target
+	return first
 
 func legal_swap(a: BattleSquadState, b: BattleSquadState) -> bool:
 	if a == b or not a.alive or not b.alive or a.side != b.side or a.is_banished or b.is_banished: return false
@@ -245,6 +268,7 @@ func on_spell(spell: OwnedCard, side: int) -> void:
 		var a: BattleSquadState = pool.pop_at(controller._random.randi_range(0, pool.size() - 1))
 		var b: BattleSquadState = pool[controller._random.randi_range(0, pool.size() - 1)]
 		links[weaver.runtime_id] = [a, b]
+		controller.present_keyword(&"incantation", weaver, a)
 
 func on_action_launched(action: Dictionary) -> void:
 	var event := action.get("base_event") as BattleEffectEvent
@@ -272,7 +296,9 @@ func before_hit(event: BattleEffectEvent) -> bool:
 	if controller.is_back_row(event.target.row_key):
 		var guarded := false
 		for guard: BattleSquadState in controller.get_living_states(event.target.side):
-			if active(guard, &"twilight_guard") and controller.is_back_row(guard.row_key): guarded = true
+			if active(guard, &"twilight_guard") and controller.is_back_row(guard.row_key):
+				guarded = true
+				break
 		if guarded and not controller.twisted_vein.has_lamp_aura(event.source) and int(controller._roll_probability(event.target, 10).get("total", 0)) == 10:
 			event.can_trigger_element_chain = false
 			event.log_qualifier = "晨昏守卫：1d10=10，无效此次攻击"
@@ -288,16 +314,22 @@ func impact_bonus(event: BattleEffectEvent) -> void:
 func on_hit(event: BattleEffectEvent) -> void:
 	if event.missed or not event.is_base_action or event.target == null or event.source == null: return
 	if active(event.source, &"star_chant_apprentice"):
+		var first: BattleSquadState
 		for adjacent: BattleSquadState in controller._get_adjacent_allies(event.target):
-			if not adjacent.is_banished: controller.launch_content_effect(controller.twisted_vein.make_event(event.source, adjacent, 1, CardData.ActionType.MAGIC, true, "星咏学徒回响"))
+			if adjacent.is_banished: continue
+			if first == null: first = adjacent
+			controller.launch_content_effect(controller.twisted_vein.make_event(event.source, adjacent, 1, CardData.ActionType.MAGIC, true, "星咏学徒回响"))
+		if first != null and not event.suppresses_echo: controller.present_keyword(&"echo", event.source, first)
 	if event.is_damage() and event.source.side != event.target.side and active(event.target, &"twilight_guard", false, true) and not controller.is_back_row(event.target.row_key):
 		if event.source.alive and not event.source.is_banished:
 			var retaliation: BattleEffectEvent = controller.twisted_vein.make_event(event.target, event.source, 2, CardData.ActionType.MAGIC, false, "晨昏守卫反伤")
 			retaliation.waits_for_death_chain = event.target.current_health <= 0.0
 			controller.launch_content_effect(retaliation)
 
-func _on_kill(killer: BattleSquadState, _victim: BattleSquadState, _event: BattleEffectEvent) -> void:
-	if active(killer, &"shadowstep_assassin"): killer.grant_protection(&"shadowstep_assassin", 1)
+func _on_kill(killer: BattleSquadState, victim: BattleSquadState, _event: BattleEffectEvent) -> void:
+	if active(killer, &"shadowstep_assassin"):
+		killer.grant_protection(&"shadowstep_assassin", 1)
+		controller.present_keyword(&"glory", killer, victim)
 
 func on_mining(event: BattleEffectEvent) -> void:
 	if not active(event.source, &"moondew_collector"): return
@@ -495,6 +527,7 @@ func cleanup() -> void:
 	links.clear()
 	extra_actions.clear()
 	pending_seed_actions.clear()
+	_row_aura_states.clear()
 
 
 func on_action_complete(action: Dictionary) -> void:

@@ -102,7 +102,7 @@ func _test_knight() -> void:
 	for enemy: BattleSquadState in c.enemy_states:
 		var until := float(enemy.sleep_source_until.get(StringName("twilight_knight:%d" % actor.runtime_id), 0.0))
 		if is_equal_approx(until, 1.75): refreshed += 1
-	check(refreshed == 3, "每次换排再次触发眩晕并按当前时钟计1秒")
+	check(refreshed == 3, "每次换排再次触发休眠并按当前时钟计1秒")
 	actor.grant_runtime_keyword(&"silenced", 513)
 	c.silvermoon.swap(actor, c.player_states[1])
 	c.effect_runtime.process_due(c.elapsed_seconds)
@@ -112,13 +112,13 @@ func _test_knight() -> void:
 	c.silvermoon.swap(actor, c.player_states[1])
 	c.silvermoon.swap(actor, c.player_states[1])
 	for enemy: BattleSquadState in c.enemy_states:
-		check(enemy.get_buff_stacks(BattleRules.FATIGUE_BUFF_ID) == 1 and enemy.is_sleeping(0.0), "同帧连续换排分别执行后排疲劳和前排眩晕")
+		check(enemy.get_buff_stacks(BattleRules.FATIGUE_BUFF_ID) == 1 and enemy.is_sleeping(0.0), "同帧连续换排分别执行后排疲劳和前排休眠")
 	c = battle([owned("twilight_knight")], [owned("baggage_muleteer"), owned("baggage_muleteer")])
-	for enemy: BattleSquadState in c.enemy_states: check(enemy.is_sleeping(0.0), "少于3名敌人时全部眩晕")
+	for enemy: BattleSquadState in c.enemy_states: check(enemy.is_sleeping(0.0), "少于3名敌人时全部休眠")
 	c.advance_time(0.999)
-	for enemy: BattleSquadState in c.enemy_states: check(enemy.is_sleeping(c.elapsed_seconds) and is_zero_approx(enemy.cooldown_progress), "眩晕期间暂停普通冷却")
+	for enemy: BattleSquadState in c.enemy_states: check(enemy.is_sleeping(c.elapsed_seconds) and is_zero_approx(enemy.cooldown_progress), "休眠期间暂停普通冷却")
 	c.advance_time(0.001)
-	for enemy: BattleSquadState in c.enemy_states: check(not enemy.is_sleeping(c.elapsed_seconds), "眩晕在第1秒准确结束")
+	for enemy: BattleSquadState in c.enemy_states: check(not enemy.is_sleeping(c.elapsed_seconds), "休眠在第1秒准确结束")
 	c = battle([owned("twilight_knight")], [owned("baggage_muleteer"), owned("baggage_muleteer")], [0])
 	for enemy: BattleSquadState in c.enemy_states: check(enemy.get_buff_stacks(BattleRules.FATIGUE_BUFF_ID) == 1, "后排开战突击疲劳且少于3名全选")
 	var hp := c.enemy_states[0].current_health
@@ -259,7 +259,8 @@ func _test_ui() -> void:
 		main._open_card_inspection(card.card_data, card, live, true)
 		check(main._inspection_card_view._get_instance_effect_text() == card.card_data.front_effect_text, "前排检视同步上下文：" + id)
 		var box: Node = main._inspection_overlay.get_node_or_null("InspectionEffectSideBox")
-		if box != null: check((box.get_child(0) as Label).text == card.card_data.front_effect_text, "完整侧栏使用前排文本：" + id)
+		check(box != null and box.effect_text == card.card_data.front_effect_text, "完整侧栏使用前排文本：" + id)
+		if id == "twilight_knight": check(box.effect_text.contains("休眠1秒"), "晨昏骑士前排检视使用统一休眠术语并保留时长")
 		main._close_card_inspection(true)
 		main.back_row.add_squad(SquadData.from_owned_card(owned(id)), main.back_row.get_squad_count())
 		var back_slot: BoardSlot = main.back_row.get_squads().back()
@@ -268,7 +269,7 @@ func _test_ui() -> void:
 	var item := owned("sunmoon_amulet")
 	carrier_slot.get_squad_data().equip_item(item)
 	carrier_slot._refresh()
-	var indicator := carrier_slot._equipment_indicator as EquipmentIndicator
+	var indicator := carrier_slot.get_equipment_indicator(item) as EquipmentIndicator
 	indicator._on_mouse_entered()
 	check(indicator._hover_card._get_instance_effect_text() == item.card_data.front_effect_text, "装备悬停使用承载小队前排文本")
 	main._open_card_inspection(item.card_data, item, indicator._hover_card, true)

@@ -355,11 +355,36 @@ static var _active_rune_flow_initial_process_frame: int = -1
 @onready var priority_label: Label = %PriorityLabel
 @onready var bottom_panel: PanelContainer = %BottomPanel
 @onready var rune_row: HBoxContainer = %RuneRow
+var table_light: Control
+
+
+func bind_table_light(light: Control) -> void:
+	if table_light == light: return
+	if is_instance_valid(table_light):
+		table_light.light_updated.disconnect(_sync_table_light)
+	table_light = light
+	if table_light: table_light.light_updated.connect(_sync_table_light)
+	_sync_table_light()
+
+
+func _sync_table_light() -> void:
+	if not is_instance_valid(art_content): return
+	var tint: Color = table_light.card_tint if table_light else Color.WHITE
+	if art_content.modulate == tint: return
+	# 与插画自身滤色、装备 self_modulate 和拖拽透明度相乘，不触及文字、数值或状态层。
+	art_content.modulate = tint
+	card_frame.modulate = tint
+	card_name_frame.modulate = tint
 
 
 # --- 生命周期、鼠标输入与拖拽数据 ---
 func _ready() -> void:
 	add_to_group("card_views")
+	if table_light:
+		_sync_table_light()
+	else:
+		var world := find_parent("WorldContent")
+		if world: bind_table_light(world.get_node_or_null("WoodWorld"))
 	_layout_resting_position = position
 	# 普通实体卡围绕中心轻晃；尚未入树就被配置成快照的卡必须保持
 	# 左上角支点，避免稍后进入 SceneTree 时重新覆盖快照捕获变换。
@@ -1341,12 +1366,17 @@ func get_sticker_tooltip(point: Vector2) -> String:
 	return get_sticker_help(point).get("text", "")
 
 
+func get_rune_slot_rect(index: int) -> Rect2:
+	# 行容器会延迟一帧排版。检视、揭晓与战斗遮蔽均使用同一个卡面局部坐标。
+	var origin := rune_area_position + Vector2(index * (rune_slot_size.x + rune_spacing), 0)
+	return Rect2(origin, rune_slot_size)
+
+
 func get_inspection_help(point: Vector2, show_hidden: bool = false) -> Dictionary:
 	if card_data != null:
 		for index: int in card_data.runes.size():
-			var origin := rune_area_position + Vector2(index * (rune_slot_size.x + rune_spacing), 0)
-			var rect := Rect2(origin, rune_slot_size)
-			if not _rune_sticker_id(index).is_empty(): rect = Rect2(origin - Vector2(2, 2), Vector2(27, 27)) # 贴纸命中沿用27像素原图
+			var rect := get_rune_slot_rect(index)
+			if not _rune_sticker_id(index).is_empty(): rect = Rect2(rect.position - Vector2(2, 2), Vector2(27, 27)) # 贴纸命中沿用27像素原图
 			if not rect.has_point(point): continue
 			if index in _battle_masked_rune_indices: return {}
 			if not _is_display_rune_known(index): return {"rect": rect, "text": "符文未揭晓"} if show_hidden else {}
@@ -1385,7 +1415,7 @@ func get_sticker_help(point: Vector2) -> Dictionary:
 		var text := EmblemLibraryData.get_tooltip(id) if is_emblem else EmblemLibraryData.get_wound_tooltip(id)
 		return {"rect": rect, "text": text}
 	for index: int in _owned_card.rune_stickers.size():
-		var origin := rune_area_position + Vector2(index * (rune_slot_size.x + rune_spacing), 0)
+		var origin := get_rune_slot_rect(index).position
 		var rect := Rect2(origin - Vector2(2, 2), Vector2(27, 27))
 		if rect.has_point(point) and not _rune_sticker_id(index).is_empty():
 			return {"rect": rect, "text": EmblemLibraryData.get_tooltip(_rune_sticker_id(index))}
@@ -1988,6 +2018,16 @@ func set_battle_status_slot_states(
 
 func get_battle_masked_rune_indices() -> Array[int]:
 	return _battle_masked_rune_indices.duplicate()
+
+
+## 仅给战场封印描底。原图标保持隐藏、无提示且不参与流光，未揭晓的底层符文不能透出。
+func masked_rune_imprint(index: int) -> TextureRect:
+	if index < 0 or index >= rune_row.get_child_count(): return null
+	if index not in _battle_masked_rune_indices or not _is_display_rune_known(index):
+		return null
+	var slot := rune_row.get_child(index)
+	if slot.get_child_count() == 0: return null
+	return slot.get_child(0) as TextureRect
 
 
 func get_highlighted_rune_indices() -> Array[int]:
@@ -2806,8 +2846,7 @@ func _attach_rune_cut_light(index: int, icon: TextureRect, cover: TextureRect, m
 
 
 func play_rune_reveal(index: int, scraped: PackedByteArray, coating: Image, seconds: float) -> int:
-	var center := rune_area_position + rune_slot_size * 0.5
-	center.x += index * (rune_slot_size.x + rune_spacing)
+	var center := get_rune_slot_rect(index).get_center()
 	# 挂在卡面上，多个槽同时收刀时，刷新符文行不会中断先前的碎裂。
 	var shards := RuneCoverShatter.new()
 	shards.name = "RuneCoverShatter%d" % index

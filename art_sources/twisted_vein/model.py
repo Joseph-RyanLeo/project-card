@@ -6,89 +6,23 @@ src=Path(__file__).resolve().parent
 sys.path[:0]=[str(src),str(src.parent/'woodland')]
 import vein_catalog as pack
 import build as W
-from build import (V,M,pi,tau,radians,cos,sin,sqrt,atan2,rx,ry,rz,I,Z,polar,
-                   geo,rings,box,turn,disk,beam,line,hoop,bulb,prism,sweep,leaf,
-                   pick,rnd,boulder,grow_moss)
-steel='8294ab'
-iron='48536a'
-rim='a2afc7'
-oak=['9f5d38','b37248','a36843','b8794d','945938']
-slate=['676b88','777c96','555e7f','687590','596781','626d8c']
-bone='ecd8b7'
-front=rx(pi/2)
-lights=[]
-
-def rgb(h):
-    return V(tuple(bytes.fromhex(h)))
-
-def tint(obj,k,p,t,n,c,index):
-    if obj.name=='Ivory relief':
-        depth=obj.data.attributes['Hollow'].data[index].value
-        c=c.lerp(rgb('493e44'),.95*depth)
-    if k=='gem':
-        c=rgb('0753a6').lerp(rgb('02e4ff'),min(1,t*1.26))
-        c+=V((135,36,9))*max(0,t-.67)*2.9
-        if obj.name.startswith('Blue fluorite'):
-            c=rgb('005ba9').lerp(rgb('00a6ff'),min(t*1.9,1))
-            c+=V((45,57,19))*max(0,1-abs(t-.68)*3)
-            c+=V((34,4,5))*max(0,t-.82)*5
-    if k=='gold':c=rgb('aa530d').lerp(rgb('ffcc43'),.05+t)+V((49,31,5))
-    if k=='cap':
-        c=rgb('43dbff').lerp(rgb('6650bc'),t**.72)
-        c+=V((23,20,16))*max(0,n.z)
-    if k=='stem':c=rgb('a1b7b5').lerp(rgb('79faff'),t)
-    if obj.name.startswith('Ivory tooth'):
-        c=c.lerp(rgb('8f7367'),.45*max(0,t-.47)*1.8)
-    if k=='rock':c+=V((7,9,14))*max(0,n.z)
-    if obj.name.startswith('Vein matrix'):
-        c=c.lerp(rgb('313b52'),.2*(1-t))
-        c+=V((7,11,16))*max(0,n.z)
-        c*=1+.036*sin(p.x*.25+p.z*.18)
-    if k=='metal':c+=V((18,19,22))*max(0,n.z)
-    if obj.name.startswith('Forged crescent'):c+=V((23,25,44))
-    for o,r,color in lights:
-        delta=o.location*100-p
-        c+=color*(max(0,1-delta.length/r)**2*(.47+.68*max(0,n.dot(delta.normalized()))))
-    return c
-
-def facet(k,c,n,bevel):
-    bright=.48*n.z-.36*n.x-.18*n.y
-    c=c*(.93+.29*bright)
-    if bevel:c=c.lerp(rgb('fff6ad' if k=='gold' else 'baffff'),.63)
-    return c
+from build import (V,M,pi,tau,radians,cos,sin,sqrt,rx,ry,rz,I,Z,polar,
+                   rings,box,turn,disk,beam,line,hoop,bulb,prism,sweep,leaf,
+                   pick,rnd,grow_moss)
+from vein_shapes import (steel,iron,rim,oak,slate,bone,front,lights,tint,facet,
+                         stone,crystal,bloom,shroom,crescent,wave_beam,rivet,cleft,rounded)
+import excavation
 
 pack.tint=tint
 pack.facet=facet
-
-def stone(x,y,r,h=None,d=None,z=0,cover=0,tilt=None):
-    boulder((x,y,z),r,d or r*rnd(.75,.96),h or rnd(.92,1.4)*r,
-            rnd(-.45,.45),pick(slate),rnd(-.24,.25) if tilt is None else tilt,cover)
-
-def crystal(p,r,h,lean=0,tip=0,gold=False):
-    rot=ry(lean)@rx(tip)@rz(rnd(-.4,.4))
-    n=5 if gold else 6
-    angles=[(j+rnd(-.12,.12))*tau/n for j in range(n)]
-    pts=[polar(a,r*rnd(.91,1.09)) for a in angles]
-    ringset=[]
-    for z,s,x in ((0,.76,0),(.73 if not gold else .61,1,0),(1,.045,.17)):
-        ringset.append([V(p)+rot@(v*s+V((r*x,0,z*h+v.x*.19*(z==.73)))) for v in pts])
-    o=rings('Sun gold' if gold else 'Azure prism',ringset,'fcb728' if gold else '19def9',
-            min(.72,r*.064),'gold' if gold else 'gem')
-    if p[2]==0 or (p[2]==5 and W.parent.name=='vein_adit'):
-        o.location.z=p[2]*.01-min(v.co.z for v in o.data.vertices)
-    if not gold:lights.append((o,r*5,V((0,93,145))))
-    return o
-
-def bloom(x,y,z,r):
-    for a,b,d,h in [(-.58,.05,-.65,1.88),(.04,.21,.18,3.32),(.72,.19,.78,2.08),(.03,-.55,-.1,1.31)]:
-        crystal((x+a*r,y+b*r,z),r*(.72 if h>2 else .54),h*r,d,.22 if b<0 else -.09)
 
 def reef():
     for x,y,r,h in [(-101,6,36,58),(-68,31,43,128),(-21,53,57,193),(56,57,37,150),
                     (95,35,37,65),(106,0,29,32),(-45,-16,27,73),(-14,7,27,141),
                     (70,-8,20,55),(44,8,24,79),(12,-45,41,37)]:
         stone(x,y,r,h)
-    crystal((21,9,63),24,130,.27,.21)
+    crescent((27,12,76),143,21)
+    crystal((18,-7,64),18,104,.29,.27)
     crystal((30,-4,65),17,86,.91,.13)
     crystal((14,-12,23),13,66,.23,.37)
     crystal((-13,-36,9),8,27,-.28)
@@ -110,7 +44,11 @@ def lantern(p,s=1,handle=False):
         for b in [-1,1]:
             beam('Corner',pt(17*a,17*b,9),pt(20*a,20*b,58),5*s,5*s,iron,.73*s,'metal')
     plate(58,56,6,steel)
-    plate(67,52,14,iron,.38)
+    rings('Lantern hood',[[pt(x,y,z) for x,y in rounded(w,w,2.2)] for w,z in
+                          [(25,60),(26,62),(11,73),(10,74)]],'815e50',0,'metal')
+    for face in (I,rz(-pi/2),rz(pi/2),rz(pi)):
+        flame_path=[V(p)+face@V((x,-18.5-.03*(z-31),z))*s for x,z in [(0,21),(-3,28),(1,35),(2,41),(-2,47)]]
+        sweep('Wick flame',flame_path,[s*r for r in (1,6.1,4.8,2.6,.19)],'ffdc64',8,'ember',2)
     plate(75,20,7,steel)
     if handle:hoop(pt(0,0,94),17*s,3*s,steel,front,18)
     for x in (-16,16):disk(pt(x,-26,5),2*s,1.8*s,rim,8,.25,front)
@@ -121,7 +59,8 @@ def adit():
         y=14+j*46
         for side in (-1,1):
             stone(side*(122-j*10),y,44,176-j*17,36,tilt=side*.13)
-        stone(0,y,111-j*9,69,39,157-j*14)
+        if j:stone(0,y,111-j*9,69,39,157-j*14)
+    cleft((0,-13,183),1.04)
     stone(0,143,113,163,23)
     for x,y,r,h in [(-179,12,57,154),(-141,45,65,220),(-35,134,92,283),
                     (68,147,66,224),(137,49,53,209),(171,5,51,127),(211,-7,31,65),
@@ -139,17 +78,14 @@ def adit():
         for j in (-1,1):
             sweep('Woodcut',[(114*a+8*j,-58,63),(111*a+7*j,-58.1,113),(105*a+9*j,-57.2,162)],
                   [.12,1.18,.1],'744029',5,'wood')
-    box('Lintel',(0,-43,205),(291,56,49),'b97745',3.4,I,'wood',.97)
+    wave_beam((0,-43,205),304,56,47,24)
     for j in (-1,1):
-        box('Band',(j*105,-43,205),(43,62,56),steel,3,I,'metal')
-        studs((j*105,-75,206),11)
-    for j in (-1,1):
-        sweep('Grain',[(-81,-71,204+j*9),(-19,-71,203+j*12),(29,-71,206+j*10),(79,-71,206+j*11)],
-              [.16,.97,.87,.16],'8f512e',5,'wood')
-    disk((44,-71,189),5,14,iron,10,.6,front)
-    hoop((44,-74,180),9,2.4,iron,front)
-    disk((44,-73,174),4,9,steel)
-    lantern((44,-73,111),.81)
+        box('Band',(j*105,-43,205+j*14),(43,62,58),steel,3,I,'metal')
+        studs((j*105,-75,206+j*14),11)
+    disk((44,-71,204),5,14,iron,10,.6,front)
+    hoop((44,-74,195),9,2.4,iron,front)
+    disk((44,-73,189),4,9,steel)
+    lantern((44,-73,126),.81)
     bloom(-157,-79,0,32)
     stone(-188,-88,30,17)
     stone(-135,-107,16,10)
@@ -160,50 +96,61 @@ def adit():
 def make(i):
     W.setup(i,pack.code(i))
     lights.clear()
-    W.mats['gill']=W.mat('Gill',.88,.06,fire=(.015,.36,.52))
+    # 固定断面方向，避开窄角石块底部会反折的倒角。
+    if i in (1,2,12,25,26):
+        W.stone_rand.seed((971 if i in (2,26) else 990)+i)
+    W.mats['gill']=W.mat('Gill',.52,.35,fire=(.003,.22,.37))
+    amber=next(n for n in W.mats['sun'].node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+    amber.inputs['Emission Color'].default_value=(.82,.20,.005,1)
+    W.mats['ember']=W.mat('Firelight',.44,.2,fire=(1,.66,.08))
+    # setup 已创建 Firefly，复用同一个材质，避免 .001 破坏游戏内按名识别的菌菇微光。
+    cap=W.mats['cap']=W.mats['blue']
+    bsdf=next(n for n in cap.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+    bsdf.inputs['Roughness'].default_value=.41
+    bsdf.inputs['Specular IOR Level'].default_value=.28
+    bsdf.inputs['Emission Color'].default_value=(.016,.027,.105,1)
     W.mats.update(gem=W.mat('Crystal',.21,.58,.18,fire=(.002,.065,.11)),gold=W.mat('Native gold',.26,.54,.46))
     models[i-1]()
+    if i<=len(pack.legacy_depth_height):
+        fit_legacy(i)
     W.finish(i,pack)
 
+
+def fit_legacy(i):
+    # 上色和遮蔽烘焙前先按成品朝向拟合旧包围框，避免改动已摆放的布景。
+    rot=rz(pack.angles.get(i,0))
+    points=[rot@(v.co+o.location) for o,_,_ in W.parts for v in o.data.vertices]
+    width=pack.items[i-1][4]
+    size=(width*.01,*pack.legacy_depth_height[i-1])
+    scale=V([size[j]/(max(p[j] for p in points)-min(p[j] for p in points)) for j in range(3)])
+    warp=rot.transposed()@M.Diagonal(scale)@rot
+    for o,_,_ in W.parts:
+        o.location=warp@o.location
+        o.data.transform(warp.to_4x4())
+    # woodland.finish 按 23° 投影标定高度，填入实测值可保持上面的三轴尺寸。
+    screen=[(p*scale).dot(V((0,sin(radians(23)),cos(radians(23))))) for p in points]
+    pack.items[i-1]=(*pack.items[i-1][:-1],100*(max(screen)-min(screen)))
 
 
 def spires(pair=False):
     for x,y,r,h in ([(-22,18,43,201),(37,0,28,112)] if pair else [(0,24,34,205),(-46,-21,31,93),(52,-5,27,127)]):
-        for j in range(3):
-            s=1-.24*j
-            z=[0,.29,.62][j]
+        for j in range(2):
+            s=1-.305*j
+            z=[0,.302][j]
             loops=[]
             phase=rnd(0,.7)
-            for a,b in [(0,1),(.12,.97),(.87,.69),(1,.53 if j<2 else .34)]:
-                loops.append([V((x+6*(z+.38*a),y,h*(z+a*.38)))+polar(phase+i*tau/7,r*s*b*rnd(.87,1.08),h*.025*cos(i*2) if a else 0) for i in range(7)])
-            o=rings('Basalt column',loops,pick(slate),1.3,'rock')
+            for a,b in [(0,.91),(.033,1),(.12,.97),(.87,.69),(1,.53)]:
+                corners=[V((x+6*(z+.38*a),y,h*(z+a*.38)))+polar(phase+i*tau/7,r*s*b*rnd(.90,1.06),
+                         h*.021*cos(i*2) if a>.04 else 0) for i in range(7)]
+                loops.append([v.lerp(corners[(i+d)%7],.078) for i,v in enumerate(corners) for d in (-1,1)])
+            o=rings('Basalt column',loops,pick(slate),0,'rock')
             if pair and j==1:
                 grow_moss(o,lambda p:p.z-h*(.61+.045*sin(p.x*.23))-.37*(p.y-y),r,(x,y,0))
+        hand=-1 if x>5 or pair else 1
+        crescent((x+3,y,h*.56),h*.45,r*.48,hand,rock=True)
     if pair:
         for x,y,r in [(-63,22,19),(-52,-17,12),(-5,-37,31),(79,2,18)]:stone(x,y,r)
     else:stone(-2,-30,10,7)
-
-def shroom(p,h,r,slant=0,a=0,mint=False):
-    m=rz(a)
-    def loc(t):return V(p)+m@V((slant*h*t*t,0,h*t))
-    path=[loc(t) for t in [0,.12,.36,.63,.84,1]]
-    sweep('Bent stem',path,[r*k for k in [.3,.37,.24,.18,.23,.31]],'bcffff',10,'stem',2)
-    rot=m@ry(slant*.65)@rx(-.16)
-    def pt(x,y,z):return loc(1)+rot@V((x*r,y*r,z*r))
-    n=20
-    profile=[(-.18,.22),(-.12,.58),(.015,.93),(.064,1),(.135,.994),(.225,.89),(.47,.62),(.615,.35),(.65,.09)]
-    cap=[]
-    for z,b in profile:
-        cap.append([pt(b*cos(t),b*sin(t),z+b*(.071*sin(3*t+.3)+.047*cos(5*t))) for t in [i*tau/n for i in range(n)]])
-    o=rings('Velvet cap',cap,'53dfed' if mint else '6784d6',0,'mint' if mint else 'cap')
-    for j in range(10):
-        t=j*tau/10
-        sweep('Gill',[cap[k][j*2] for k in range(3)],[r*.023,r*.039,r*.012],'52cded',5,'gill',1)
-    for j in range(5):
-        t=tau*j/5+.1
-        c=(cap[5][4*j]+cap[6][4*j])*.5
-        bulb(c,V((.14,.12,.045))*r,('aaffeb' if mint else '75def6'),rot@rz(t)@ry(.76),7,'gill','Freckle')
-    lights.append((o,2*r,V((0,60,95))))
 
 def arch():
     for a in [-1,1]:
@@ -233,7 +180,7 @@ def cluster(i):
         shroom((-42,-37,11),20,14,.12)
         shroom((-6,-37,12),27,11,.25)
     if i==12:
-        shroom((0,1,29),62,38,-.07)
+        shroom((0,1,29),62,38,-.21)
         shroom((-31,-21,15),34,21,-.51)
         shroom((32,-8,21),35,23,.4)
     if tall:
@@ -342,12 +289,12 @@ def barrel():
 
 def sack():
     profile=[(0,29),(5,41),(21,49),(42,44),(62,32),(76,16),(82,16),(94,26),(103,31),(104,25),(91,17),(84,10)]
-    rings('Gathered canvas',[[polar(t,r*(1+(.085 if z>61 else .035)*cos(7*t)),z+(3.8*cos(7*t) if z>89 else 0)) for t in [i*tau/28 for i in range(28)]] for z,r in profile],'c49a70',0,'round')
+    rings('Gathered canvas',[[polar(t,r*(1+(.085 if z>61 else .035)*cos(7*t)),z+(3.8*cos(7*t) if z>89 else 0)) for t in [i*tau/28 for i in range(28)]] for z,r in profile],'d7ab7e',0,'round')
     for j in range(2):
-        turn('Tie',(0,0,76+j*5),[(3.6*sin(a),19+3.6*cos(a)) for a in [i*pi/3 for i in range(6)]],'87603d',22,I,0,'round',True)
+        turn('Tie',(0,0,76+j*5),[(3.6*sin(a),19+3.6*cos(a)) for a in [i*pi/3 for i in range(6)]],'ce9b60',22,I,0,'round',True)
     for a in (1,-1):
-        sweep('Badge',[(a*16,-45,26),(0,-46,42),(-a*12,-35,58)],2.6,'494156',6,'matte')
-        sweep('Stamp',[(-a*3,-36,61),(-a*10,-38,55),(-a*20,-38,46)],[1,4,1],'494156',6,'matte')
+        sweep('Badge',[(a*16,-45,26),(0,-46,42),(-a*12,-35,58)],2.6,'45425b',6,'matte')
+        sweep('Stamp',[(-a*3,-36,61),(-a*10,-38,55),(-a*20,-38,46)],[1,4,1],'45425b',6,'matte')
 
 
 def cart(spill):
@@ -374,7 +321,8 @@ def cart(spill):
             disk(p+V((0,10*b,0)),5,3,rim,6,.4,rot)
     if not spill:
         stone(0,0,44,49,34,z=39)
-        bloom(0,0,82,22)
+        bloom(-11,0,82,22)
+        crescent((24,10,84),74,12)
         for j in range(10):
             a=j*tau/10
             crystal((38*cos(a),29*sin(a),72),rnd(8,14),rnd(22,44),.28*cos(a),-.2*sin(a))
@@ -439,28 +387,27 @@ def buffer():
             sweep('Worn brace',[(x+j*13.92,78-t,9+t*.91) for t in [0,12,27,44,58]],
                   [.12,.94,.81,.44,.14],'bd7f47',5,'wood')
         # 上箍裹住横梁，下箍顺支腿倾斜，两个铆钉分别铆在金属上。
-        box('Saddle',(x,0,90),(34,42,36),'7889a3',2.05,I,'metal')
+        box('Saddle',(x,0,90+x*.134),(34,42,40),'7889a3',2.05,I,'metal')
         rings('Lower cuff',[section(x,-35+.4*z,z,36,39) for z in [54,76]],'687e9a',1.75,'metal')
-        for z,y in [(90,-22),(65,-29)]:
+        for z,y in [(90+x*.134,-22),(65,-29)]:
             disk((x,y,z),4.7,4,'91a1b7',6,.88,front if z==90 else rx(1.95),'Square nail')
-    for j in [-1,1]:
-        box('Bumper plank',(0,0,90+j*7.64),(208 if j==1 else 204,35,15.4),
-            'ac6941' if j==1 else 'a2613b',1.8,I,'wood',.995)
-    for j in [-1,1]:
-        for k in [-1,1]:
-            sweep('Growth line',[(x,j*17.46,90+7*k+rnd(-2,2)) for x in [-99,-52,-19,8,19,46,99]],
-                  [.13,.31,.55,.73,.40,.27,.08],'804529',5,'wood',1)
-    for j in [-9,4]:
-        sweep('Top grain',[(x,j+rnd(-1.5,1.5),105.28) for x in [-101,-46,-22,21,52,98]],
-              [.07,.13,.35,.34,.18,.1],'945331',5,'wood')
-    for j in [-1,1]:
-        sweep('Heart check',[(103.9*j,1,90),(103.9*j,2,94),(103.9*j,5,103)],[1.2,.7,.16],'693d2b',5,'wood')
+    wave_beam((0,0,90),208,35,30,19)
+    stone(-31,21,16,18)
+    stone(-19,6,8,7)
 
 def post():
     stone(-14,0,32,36)
     stone(16,-15,26,21)
     stone(1,-37,17,15)
-    box('Post',(-12,0,98),(34,34,190),'a46738',2.4,I,'wood',.94)
+    # 曲柱中段向外拐，柱脚和横臂仍落在原连接点。
+    path=[(-12,5),(-12,28),(-13,46),(-20,62),(-31,77),(-33,86),(-30,95),
+          (-21,107),(-15,119),(-12,130),(-12,165),(-12,190),(-12,192)]
+    loops=[[V((x+u,v,z)) for u,v in rounded(16 if z<192 else 14,17 if z<192 else 15,3)] for x,z in path]
+    rings('Crooked oak',loops,'b86d37',0,'wood')
+    for side in (-1,1):
+        for j in (-6,4):
+            sweep('Winding grain',[(x+j+1.5*sin(.09*z),side*17,z) for x,z in path[2:-2]],
+                  [.1,.7,.8,.7,.6,.6,.5,.4,.1],'874223',5,'wood',1)
     box('Foot',(-12,0,28),(46,46,34),steel,2,I,'metal')
     beam('Bracket',(-13,0,105),(40,0,159),14,15,'ae713d',1.3,'wood')
     box('Arm',(30,0,162),(124,26,23),'bb7946',2,I,'wood')
@@ -475,7 +422,7 @@ def post():
         for j in range(5):
             t=(j-2)/2
             bulb((-12+16*a*t,-20+6*t*t,157+t*18),(4.4,4.6,4.8),'d2ac7b',n=6)
-    sweep('Grain',[(-16,-17,44),(-14,-17,77),(-18,-16,124)],[.13,1,.13],'81462c')
+    rivet((-12,-23,29),5,front)
 
 def tool():
     # 岩台由几块倾斜的断面咬合，前沿保留小晶簇的落脚处。
@@ -556,7 +503,8 @@ def stump():
 models=[adit,reef,spires,arch,crate,barrel,sack,lambda:lantern((0,0,0),1,True),
         lambda:cart(False),lambda:cart(True),lambda:cluster(11),lambda:cluster(12),
         lambda:tracks(False),lambda:tracks(True),lambda:buffer(),ores,azure,
-        lambda:skull(),lambda:ribs(),lambda:tool(),lambda:post(),lambda:cluster(22),lambda:stump(),lambda:spires(True)]
+        lambda:skull(),lambda:ribs(),lambda:tool(),lambda:post(),lambda:cluster(22),lambda:stump(),lambda:spires(True),
+        *excavation.models]
 if __name__=='__main__':
     for i in [int(n) for n in sys.argv[sys.argv.index('--')+1:]] or range(1,len(pack.items)+1):
         make(i)

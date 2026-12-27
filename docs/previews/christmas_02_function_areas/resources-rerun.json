@@ -1,0 +1,12 @@
+[
+  {
+    "test": "resources",
+    "exit_code": 0,
+    "log": "docs/previews/christmas_02_function_areas/regression-resources.log"
+  },
+  {
+    "test": "resources_2k",
+    "exit_code": 0,
+    "log": "docs/previews/christmas_02_function_areas/regression-resources_2k.log"
+  }
+]

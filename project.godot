@@ -10,10 +10,10 @@ config_version=5
 
 [application]
 
-config/name="余烬秘渊"
+config/name="迷宫牌"
 config/name_localized={
-"en": "Embersea Arcana",
-"zh": "余烬秘渊"
+"en": "Maze Arcana",
+"zh": "迷宫牌"
 }
 config/version="0.2.83"
 run/main_scene="res://scenes/StartMenu.tscn"

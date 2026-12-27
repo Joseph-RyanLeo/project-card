@@ -2,54 +2,43 @@ extends "res://scripts/ui/book_cover_transition.gd"
 
 ## 世界仍负责原生命中与拖拽。只把纸面控件的绘制指向书内画布，让它们留在战场所在的 Viewport。
 const STAGE_SIZE := Vector2(1024, 513) # 高度与原稿单页同为奇数，书脊两边均落在整像素上
-const ENTER_END := 0.25 # 入画在原视角切换中的结束进度
-const RELEASE_END := 0.40 # 解扣后开始翻开封皮
-const SWING_END := 0.82 # 留出最后一段做落桌回弹
-const LIFT := 66.0 # 提起书时让下沿与书扣完整入画
-const FLOAT_Z := 2450 # 提起时越过事件板（2400），仍低于商店和开包提示（2500）
-const REST_SHADOW := Vector2(3, 5) # 落桌时的右下投影偏移
+const OPEN_SECONDS := RELEASE + SWING + SETTLE # 书在桌上原位解扣、翻开和回弹的总秒数
+const RELEASE_END := RELEASE / OPEN_SECONDS # 解扣结束后翻开封皮
+const SWING_END := (RELEASE + SWING) / OPEN_SECONDS # 翻到左侧后回弹
+const Lighting = preload("res://scripts/ui/table_lighting.gd")
 
+static var _leaf_warmed := false
 var openness := 1.0
 var _panel: Control
 var _cards: Control
 var _section_ink: Node2D
 var _header: Array[Control]
-var _rest_y: float
+var _lighting: Lighting
 var _shadow: TextureRect
 var _bookmark_shake: Tween
+var _scene_sun: DirectionalLight3D
+var _scene_torches: Array[OmniLight3D] = []
 
 
 func bind_table(panel: Control, paper: Rect2, stack_size: Vector2, cards: Control,
-		printed: Array[Control], header: Array[Control], rest_y: float) -> void:
+		printed: Array[Control], header: Array[Control]) -> void:
 	name = "RunCollectionBook"
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_panel = panel
 	_cards = cards
 	_header = header
-	_rest_y = rest_y
-	size = STAGE_SIZE
-	position = Vector2(paper.end.x, paper.get_center().y) - size * 0.5
-	_paper = Rect2(paper.position - position, paper.size)
-	_stack_margin = stack_size - paper.size * Vector2(2, 1)
-	_stack_margin.x *= 0.5
-	_prepare(panel.size, self)
-	# 横开本的封面比珍藏册更宽。以星盘自身中心补偿比例，保留圆环和方形宝石。
-	var seal := _lid.get_node("CelestialSeal") as MeshInstance3D
-	seal.scale.x = _model.scale.z / _model.scale.x
-	seal.position.x += seal.get_aabb().get_center().x * (1.0 - seal.scale.x)
-	_shadow = TextureRect.new()
-	_shadow.name = "ContactShadow"
-	_shadow.texture = _screen.texture
-	_shadow.texture_filter = TEXTURE_FILTER_NEAREST
-	_shadow.mouse_filter = MOUSE_FILTER_IGNORE
-	_shadow.material = preload("res://shaders/pixel_shadow.tres")
-	_shadow.self_modulate = Color(0, 0, 0, 0.44)
-	_shadow.position = REST_SHADOW
-	_shadow.show_behind_parent = true
-	_screen.add_child(_shadow)
-	_snapshot.gui_disable_input = true
-	# 局内两层都按需绘制，明确让纸面先于三维书身完成，单帧改字也能立即被采到。
-	RenderingServer.viewport_set_parent_viewport(_snapshot.get_viewport_rid(), _view.get_viewport_rid())
+	_lighting = panel.find_parent("WorldContent").get_node("WoodWorld")
+	_prepare_book(panel.size, paper, stack_size)
+	_shadow = _lighting.contact_shadow(_screen)
+	_lighting.light_updated.connect(_sync_scene_light)
+	_sync_scene_light()
+	if not _leaf_warmed and DisplayServer.get_name() != "headless":
+		# Compatibility 为带桌面灯光的视口单独编译纸页。随书本首帧画一张透明小纸。
+		var leaf := Leaf.new()
+		leaf.scale = Vector3.ONE * MODEL_PX
+		leaf.prewarm(_view)
+		_leaf_warmed = true
+	_sync_shadow()
 	_snapshot.canvas_transform = Transform2D(0, -position)
 	# 搜索框、元素和两枚书签用 CollectionSection 坐标。书签在暂停页与卷页间换父节点后重接绘制。
 	_section_ink = Node2D.new()
@@ -61,6 +50,51 @@ func bind_table(panel: Control, paper: Rect2, stack_size: Vector2, cards: Contro
 	for item in header:
 		_bind_header(item)
 		_watch_ink(item)
+
+
+func _prepare_book(cover_size: Vector2, paper: Rect2, stack_size: Vector2) -> void:
+	size = STAGE_SIZE
+	position = Vector2(paper.end.x, paper.get_center().y) - size * 0.5
+	_paper = Rect2(paper.position - position, paper.size)
+	_stack_margin = stack_size - paper.size * Vector2(2, 1)
+	_stack_margin.x *= 0.5
+	_prepare(cover_size, self)
+	# 横开本的封面比珍藏册更宽。以星盘自身中心补偿比例，保留圆环和方形宝石。
+	var seal := _lid.get_node("CelestialSeal") as MeshInstance3D
+	seal.scale.x = _model.scale.z / _model.scale.x
+	seal.position.x += seal.get_aabb().get_center().x * (1.0 - seal.scale.x)
+	_snapshot.gui_disable_input = true
+	RenderingServer.viewport_set_parent_viewport(_snapshot.get_viewport_rid(), _view.get_viewport_rid())
+
+
+func right_page_insert(page: Rect2) -> Control:
+	# 实体封面和纸叠由同一个三维视口绘制。书口中间留一道裁切边，
+	# 让纸角压在下层纸叠和封皮上，同时不越过上层活动页，也不挡书内卡牌。
+	var pocket := Control.new()
+	pocket.name = "RightPageInsert"
+	pocket.position = Vector2(page.end.x + 4, page.position.y)
+	pocket.size = Vector2(_panel.size.x - pocket.position.x + 120, page.size.y)
+	pocket.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pocket.clip_contents = true
+	pocket.z_index = z_index + 1
+	_panel.add_child(pocket)
+	return pocket
+
+
+func _pose() -> void:
+	# 实景书的书脊始终贴在收藏区原点。只转封皮与书扣，不沿用局外书的整本入画动作。
+	_model.position = Vector3(0, -HINGE * MODEL_PX, 0)
+
+
+func append_opening(motion: Tween) -> void:
+	# 接在镜头回弹之后，收卡和 Esc 翻页沿用同一个 finished 信号。
+	motion.tween_method(set_openness, openness, 1.0, OPEN_SECONDS * (1.0 - openness))
+
+
+func close_on_table() -> void:
+	var motion := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
+	motion.tween_method(set_openness, openness, 0.0, (CLOSE + RELEASE) * openness)
+	await motion.finished
 
 
 func _paint_mode() -> SubViewport.UpdateMode:
@@ -118,13 +152,52 @@ func turn_pages(curl: CollectionPageCurl) -> void:
 	curl.tree_exiting.connect(_sync_rendering, CONNECT_ONE_SHOT)
 
 
+func _sync_shadow() -> void:
+	_shadow.position = _lighting.shadow_offset()
+
+
+func _sync_scene_light() -> void:
+	# 局内书保留独立相机和原有尺寸，只把暖色棚灯替换成桌面同一组环境光、主光和火光。
+	var camera := _view.get_camera_3d()
+	if not _scene_sun:
+		for node in _view.get_children():
+			if node is DirectionalLight3D: _scene_sun = node
+		for source in _lighting.torches:
+			var torch := OmniLight3D.new()
+			_view.add_child(torch)
+			_scene_torches.append(torch)
+	camera.environment = _lighting._sky
+	# 书册的三盏灯都没有阴影。沿用桌面熄灯时的零能量，避免黄昏和夜晚各编译一套书页材质。
+	_scene_sun.basis = _lighting.sun.basis
+	_scene_sun.light_color = _lighting.sun.light_color
+	_scene_sun.light_energy = _lighting.sun.light_energy
+	var center := _lighting.get_global_transform_with_canvas().affine_inverse() * get_global_transform_with_canvas() * (size * 0.5)
+	var unit_scale := MODEL_PX * 100.0 # 桌面每米100像素，书的模型单位每像素0.0005米
+	for index in _scene_torches.size():
+		var source := _lighting.torches[index]
+		var torch := _scene_torches[index]
+		var pixel: Vector2 = _lighting.ORIGINS[index] - center
+		torch.position = Vector3(pixel.x * MODEL_PX, (source.position.y - 0.17) * unit_scale, pixel.y * MODEL_PX)
+		torch.light_color = source.light_color
+		torch.omni_range = source.omni_range * unit_scale
+		torch.omni_attenuation = source.omni_attenuation
+		# 距离与范围同步缩小，能量抵消距离衰减的单位变化，避免小尺寸视口被火光照白。
+		torch.light_energy = source.light_energy * pow(unit_scale, source.omni_attenuation)
+	var edge := _lighting.surface_tint_at(center)
+	for ink in _stack_inks: ink.set_shader_parameter("paper_edge_light", Vector3(edge.r, edge.g, edge.b))
+	if is_instance_valid(_shadow): _sync_shadow()
+	# 火光只需唤醒静止的书。翻页、开合和书签运动时要保留逐帧绘制。
+	if _view.render_target_update_mode != SubViewport.UPDATE_ALWAYS:
+		_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
 func set_openness(value: float) -> void:
+	var was_open := openness == 1.0
+	var was_moving := animating
 	openness = value
-	var moving := value > 0.0 and value < 1.0
-	if animating != moving or visible != (value > 0.0):
-		animating = moving
-		visible = value > 0.0
-		# 落平时实卡直接画在主视口，保留跨书口的归位动画与高清悬停层。
+	animating = value > 0.0 and value < 1.0
+	if was_open != (value == 1.0):
+		# 盖上时实卡随书页绘制，摊平后交还主画布，保留跨书口归位及高清悬停。
 		if value < 1.0:
 			var hovering := CardView._collection_hover_owner
 			if is_instance_valid(hovering) and _cards.is_ancestor_of(hovering): hovering._stop_collection_hover()
@@ -135,14 +208,9 @@ func set_openness(value: float) -> void:
 		_panel.mouse_behavior_recursive = behavior
 		for item in _header: item.mouse_behavior_recursive = behavior
 		sync_bookmarks()
-		_screen.z_as_relative = not moving
-		_screen.z_index = FLOAT_Z if moving else 0
-	# 镜头与书共用一条时间轴。合书先转动封面再离屏，不随快速上移的视角提前被裁掉。
-	var lift := 1.0 - smoothstep(RELEASE_END, SWING_END, value)
-	_screen.position.y = roundf(_rest_y - _panel.global_position.y - LIFT * lift) if moving else 0.0
-	_shadow.position = REST_SHADOW + Vector2(6, 10) * lift
-	_travel = 1.0 - smoothstep(0.0, ENTER_END, value)
-	_unfasten(smoothstep(ENTER_END, RELEASE_END, value))
+	elif was_moving != animating:
+		_sync_rendering()
+	_unfasten(smoothstep(0.0, RELEASE_END, value))
 	if value < SWING_END:
 		_swing(inverse_lerp(RELEASE_END, SWING_END, maxf(value, RELEASE_END)))
 	else:

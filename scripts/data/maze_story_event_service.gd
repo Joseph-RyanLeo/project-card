@@ -68,17 +68,30 @@ static func effect_display_text(text: String) -> String:
 		.replace("数值最高的", "攻击力最高的") \
 		.replace("+1数值", "+1攻击力") \
 		.replace("永久+2数值", "永久+2攻击力") \
-		.replace("友方随从数值 +", "友方随从攻击力 +")
+		.replace("友方随从数值 +", "友方随从攻击力 +") \
+		.replace("被眩晕", "休眠") \
+		.replace("眩晕", "休眠")
 
 
 static func _options_with_current_effect_text(options: Array) -> Array:
 	var copy := options.duplicate(true)
 	for option: Variant in copy:
 		if not option is Dictionary or not option.get("outcomes") is Array: continue
-		for outcome: Variant in option.outcomes:
-			if outcome is Dictionary and outcome.get("effect_text") is String:
-				outcome["effect_text"] = effect_display_text(outcome.effect_text)
+		_normalize_effect_text(option.outcomes)
 	return copy
+
+
+static func matches_saved_rune_outcomes(expected: Array, saved: Variant) -> bool:
+	if not saved is Array: return false
+	var copy: Array = saved.duplicate(true)
+	_normalize_effect_text(copy)
+	return copy == expected
+
+
+static func _normalize_effect_text(outcomes: Array) -> void:
+	for outcome: Variant in outcomes:
+		if outcome is Dictionary and outcome.get("effect_text") is String:
+			outcome["effect_text"] = effect_display_text(outcome.effect_text)
 
 
 func runtime_option(event: Dictionary, index: int) -> Dictionary:

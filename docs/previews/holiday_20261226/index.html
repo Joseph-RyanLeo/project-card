@@ -1,0 +1,1246 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>余烬秘渊 · 四境与战斗特效</title>
+<style>
+:root{color-scheme:dark;--fog:#9faba8;--ivory:#eee8d9;--amber:#f0c384;--edge:#35403e;--bg:#0e1416}
+*{box-sizing:border-box}body{margin:0 auto;padding:0 clamp(16px,4vw,64px) 32px;max-width:1640px;color:var(--ivory);background:var(--bg);font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+header,nav,footer,.rail,.tools,.title{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:24px 0;border-bottom:1px solid var(--edge);justify-content:space-between}
+h1,h2{font-family:"Songti SC","Noto Serif CJK SC",serif;letter-spacing:.10em;margin:0}h1{font-size:24px;color:var(--amber)}h2{font-size:22px}
+h1:before{content:"";display:inline-block;width:.56em;height:.56em;border:1px solid var(--amber);box-shadow:inset 0 0 0 3px var(--bg);background:var(--amber);transform:rotate(45deg);margin-right:15px}
+small,footer,p,.counter{color:var(--fog)}small,.counter{font:12px ui-monospace,monospace;letter-spacing:.08em}
+button,a{font:inherit;cursor:pointer;color:inherit;text-decoration:none;line-height:1.5;border:1px solid transparent;background:none;padding:7px 12px;border-radius:4px}button:hover,a:hover{background:#26312f;color:var(--ivory)}
+button[aria-pressed=true]{color:var(--amber);background:#2d2b25;border-color:#66583f}
+button:focus-visible,a:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+nav{gap:3px}nav button{color:#c6cec9}nav button[aria-pressed=true]{border-color:transparent;color:var(--bg);background:var(--amber);font-weight:600}
+.title{margin:23px 0 17px;justify-content:space-between}
+.rail{gap:5px}.tools{gap:6px}.tools button,.tools a{border-color:var(--edge);font-size:14px}
+figure{margin:0}#screen{background:#0a0d0e;border:1px solid var(--edge);display:grid;grid-template-columns:1fr;align-items:center;gap:1px;overflow:hidden;border-radius:6px}
+#screen.pair{grid-template-columns:1fr 1fr;background:var(--edge)}
+figure{background:#101719}#screen:not(.pair) figure{display:grid;place-items:center}
+img,video{display:block;width:100%;max-height:72vh;object-fit:contain}
+.pair figure{min-width:0;overflow:hidden}.pair figure div{overflow:hidden}.pair video{aspect-ratio:1.6;background:#131a26}
+figcaption{display:flex;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--edge);font-size:14px}
+figcaption b{color:var(--amber)}
+footer{margin-top:12px;justify-content:space-between;font-size:13px}
+#items{margin:0 0 18px}.item{border-color:#34403f;color:#c2ccc6}.counter{margin-right:8px}#hint{margin:0}
+@media(max-width:760px){header{padding:16px 0}nav button,.item{padding:6px 9px;font-size:14px}#screen.pair{grid-template-columns:1fr}h2{font-size:20px}.title{margin-top:16px}.pair video{max-height:36vh}.counter{display:none}}
+#screen.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;background:transparent;border:none}
+#screen.grid figure{position:relative;border:1px solid var(--edge);cursor:zoom-in}
+#screen.grid figcaption{position:absolute;left:10px;bottom:9px;padding:4px 10px;background:rgba(10,16,17,.88);border-radius:3px;color:var(--amber);border:0;pointer-events:none;font-size:13px}
+#screen.grid img{max-height:36vh}
+@media(max-width:760px){#screen.grid{grid-template-columns:1fr}#screen.grid img{max-height:none}}
+</style>
+<header><h1>余烬秘渊</h1><nav id="tabs" aria-label="预览分类"></nav></header>
+<main>
+<div class="title"><h2 id="title" aria-live="polite"></h2><div class="tools" id="tools"></div></div>
+<div id="items" class="rail" aria-label="选择内容"></div>
+<div id="screen"></div>
+<footer><p id="hint"></p><div><button id="prev" aria-label="上一个">←</button><span class="counter" id="count"></span><button id="next" aria-label="下一个">→</button></div></footer>
+</main>
+<script>
+const groups=[
+ {
+  "label": "微缩布景",
+  "keep": true,
+  "note": "抽牌时可见两侧地形，进入详情后让出说明区域。抽屉画面使用相同卡牌。宝箱由左至右为普通、困难和首领三档。",
+  "items": [
+   {
+    "name": "扭曲矿脉",
+    "shots": [
+     {
+      "label": "事件板",
+      "src": "../arcana_relics_20261226/twisted_vein.png"
+     },
+     {
+      "label": "战场箱与抽屉",
+      "src": "../arcana_relics_20261226/twisted_vein-drawers.png"
+     },
+     {
+      "label": "奖励箱",
+      "src": "../arcana_relics_20261226/twisted_vein-chests.png"
+     }
+    ]
+   },
+   {
+    "name": "冥河墓穴",
+    "shots": [
+     {
+      "label": "事件板",
+      "src": "../arcana_relics_20261226/styx_tomb.png"
+     },
+     {
+      "label": "战场箱与抽屉",
+      "src": "../arcana_relics_20261226/styx_tomb-drawers.png"
+     },
+     {
+      "label": "奖励箱",
+      "src": "../arcana_relics_20261226/styx_tomb-chests.png"
+     }
+    ]
+   },
+   {
+    "name": "灵染之森",
+    "shots": [
+     {
+      "label": "事件板",
+      "src": "../arcana_relics_20261226/spirit_stained_forest.png"
+     },
+     {
+      "label": "战场箱与抽屉",
+      "src": "../arcana_relics_20261226/spirit_stained_forest-drawers.png"
+     },
+     {
+      "label": "奖励箱",
+      "src": "../arcana_relics_20261226/spirit_stained_forest-chests.png"
+     }
+    ]
+   },
+   {
+    "name": "嚼骨部落",
+    "shots": [
+     {
+      "label": "事件板",
+      "src": "../arcana_relics_20261226/bone_tribe.png"
+     },
+     {
+      "label": "战场箱与抽屉",
+      "src": "../arcana_relics_20261226/bone_tribe-drawers.png"
+     },
+     {
+      "label": "奖励箱",
+      "src": "../arcana_relics_20261226/bone_tribe-chests.png"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "label": "新版录像",
+  "keep": false,
+  "note": "使用独立临时进度录制，手机特写与整桌同步。",
+  "items": [
+   {
+    "name": "四境昼夜",
+    "note": "矿脉、墓穴、森林、部落依次从正午过渡到夜晚，最后收起事件板。",
+    "shots": [
+     {
+      "label": "手机特写",
+      "src": "../arcana_relics_20261226/map-phone.mp4"
+     },
+     {
+      "label": "整桌",
+      "src": "../arcana_relics_20261226/tables.mp4"
+     }
+    ]
+   },
+   {
+    "name": "开箱",
+    "note": "左上矿脉，右上墓穴，左下森林，右下部落。依次打开三档宝箱。",
+    "shots": [
+     {
+      "label": "三档对照",
+      "src": "../arcana_relics_20261226/chests.mp4"
+     }
+    ]
+   },
+   {
+    "name": "15 项对比",
+    "note": "使用实际卡面的选款调试器录制，上方 08 光绘，下方 09 遗物。",
+    "shots": [
+     {
+      "label": "竖屏",
+      "src": "../arcana_relics_20261226/compare.mp4"
+     }
+    ]
+   },
+   {
+    "name": "持续状态",
+    "note": "八张卡按预设施加和解除状态，后半段单看影蔽、封槽与卡图遮蔽。",
+    "shots": [
+     {
+      "label": "手机特写",
+      "src": "../arcana_relics_20261226/states-phone.mp4"
+     },
+     {
+      "label": "整桌",
+      "src": "../arcana_relics_20261226/states.mp4"
+     }
+    ]
+   },
+   {
+    "name": "战斗",
+    "note": "预设阵容演示启咒、突击、回响、荣耀、遗愿和交易。部分触发由预览脚本安排。",
+    "shots": [
+     {
+      "label": "整桌",
+      "src": "../arcana_relics_20261226/battle.mp4"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "label": "关键词对照",
+  "items": [
+   {
+    "name": "突击",
+    "detail": "霆枪破阵",
+    "previous": "朱金破阵",
+    "shots": [
+     {
+      "before": "../keyword_magic_20261226/rush.mp4",
+      "src": "../arcana_relics_20261226/rush.mp4"
+     }
+    ]
+   },
+   {
+    "name": "遗愿",
+    "detail": "魂面归翼",
+    "previous": "碧魂离枝",
+    "shots": [
+     {
+      "before": "../keyword_magic_20261226/last_wish.mp4",
+      "src": "../arcana_relics_20261226/last_wish.mp4"
+     }
+    ]
+   },
+   {
+    "name": "启咒",
+    "detail": "浮页魔典",
+    "previous": "星火启咒",
+    "shots": [
+     {
+      "before": "../keyword_magic_20261226/incantation.mp4",
+      "src": "../arcana_relics_20261226/incantation.mp4"
+     }
+    ]
+   },
+   {
+    "name": "回响",
+    "detail": "青金重鸣",
+    "previous": "双声共振",
+    "shots": [
+     {
+      "before": "../keyword_magic_20261226/echo.mp4",
+      "src": "../arcana_relics_20261226/echo.mp4"
+     }
+    ]
+   },
+   {
+    "name": "荣耀",
+    "detail": "绒冠授勋",
+    "previous": "绯焰授冕",
+    "shots": [
+     {
+      "before": "../keyword_magic_20261226/glory.mp4",
+      "src": "../arcana_relics_20261226/glory.mp4"
+     }
+    ]
+   },
+   {
+    "name": "均衡",
+    "detail": "昼夜天平",
+    "previous": "日珥月钩",
+    "shots": [
+     {
+      "before": "../keyword_magic_20261226/balance.mp4",
+      "src": "../arcana_relics_20261226/balance.mp4"
+     }
+    ]
+   },
+   {
+    "name": "交易",
+    "detail": "流金宝匣",
+    "previous": "流金飞渡",
+    "shots": [
+     {
+      "before": "../keyword_magic_20261226/trade.mp4",
+      "src": "../arcana_relics_20261226/trade.mp4"
+     }
+    ]
+   },
+   {
+    "name": "任务",
+    "detail": "封蜡秘卷",
+    "previous": "金桂赐印",
+    "shots": [
+     {
+      "before": "../keyword_magic_20261226/quest.mp4",
+      "src": "../arcana_relics_20261226/quest.mp4"
+     }
+    ]
+   },
+   {
+    "name": "影蔽",
+    "detail": "鸦羽夜幕",
+    "previous": "暮影卷烟",
+    "shots": [
+     {
+      "before": "../keyword_states_20261226/shadow.mp4",
+      "src": "../arcana_relics_20261226/shadow.mp4"
+     }
+    ]
+   },
+   {
+    "name": "遮蔽",
+    "detail": "紫晶缄锁",
+    "previous": "紫晶封缄",
+    "shots": [
+     {
+      "before": "../keyword_states_20261226/cover.mp4",
+      "src": "../arcana_relics_20261226/cover.mp4"
+     }
+    ]
+   },
+   {
+    "name": "放逐",
+    "detail": "离界门楔",
+    "previous": "裂境流光",
+    "shots": [
+     {
+      "before": "../keyword_states_20261226/banish.mp4",
+      "src": "../arcana_relics_20261226/banish.mp4"
+     }
+    ]
+   },
+   {
+    "name": "耀眼",
+    "detail": "日冕圣器",
+    "previous": "晨曦金羽",
+    "shots": [
+     {
+      "before": "../keyword_states_20261226/dazzling.mp4",
+      "src": "../arcana_relics_20261226/dazzling.mp4"
+     }
+    ]
+   },
+   {
+    "name": "乡邻",
+    "detail": "同盟双环",
+    "previous": "并焰相传",
+    "shots": [
+     {
+      "before": "../keyword_states_20261226/neighbor.mp4",
+      "src": "../arcana_relics_20261226/neighbor.mp4"
+     }
+    ]
+   },
+   {
+    "name": "休眠",
+    "detail": "月石眠铃",
+    "previous": "云间酣梦",
+    "shots": [
+     {
+      "before": "../keyword_states_20261226/sleep.mp4",
+      "src": "../arcana_relics_20261226/sleep.mp4"
+     }
+    ]
+   },
+   {
+    "name": "疲劳",
+    "detail": "沉砂负坠",
+    "previous": "寒露坠息",
+    "shots": [
+     {
+      "before": "../keyword_states_20261226/fatigue.mp4",
+      "src": "../arcana_relics_20261226/fatigue.mp4"
+     }
+    ]
+   }
+  ],
+  "note": "同一张卡同步播放两款特效。09 是当前默认款，支持暂停、半速和重播。",
+  "keep": false
+ },
+ {
+  "label": "四境昼夜",
+  "items": [
+   {
+    "name": "灵染之森",
+    "shots": [
+     {
+      "label": "上午",
+      "src": "../atmosphere_final/01-spirit_stained_forest-0.png"
+     },
+     {
+      "label": "中午",
+      "src": "../atmosphere_final/01-spirit_stained_forest-1.png"
+     },
+     {
+      "label": "下午",
+      "src": "../atmosphere_final/01-spirit_stained_forest-2.png"
+     },
+     {
+      "label": "晚上",
+      "src": "../atmosphere_final/01-spirit_stained_forest-3.png"
+     }
+    ]
+   },
+   {
+    "name": "扭曲矿脉",
+    "shots": [
+     {
+      "label": "上午",
+      "src": "../atmosphere_final/02-twisted_vein-0.png"
+     },
+     {
+      "label": "中午",
+      "src": "../atmosphere_final/02-twisted_vein-1.png"
+     },
+     {
+      "label": "下午",
+      "src": "../atmosphere_final/02-twisted_vein-2.png"
+     },
+     {
+      "label": "晚上",
+      "src": "../atmosphere_final/02-twisted_vein-3.png"
+     }
+    ]
+   },
+   {
+    "name": "冥河墓穴",
+    "shots": [
+     {
+      "label": "上午",
+      "src": "../atmosphere_final/03-styx_tomb-0.png"
+     },
+     {
+      "label": "中午",
+      "src": "../atmosphere_final/03-styx_tomb-1.png"
+     },
+     {
+      "label": "下午",
+      "src": "../atmosphere_final/03-styx_tomb-2.png"
+     },
+     {
+      "label": "晚上",
+      "src": "../atmosphere_final/03-styx_tomb-3.png"
+     }
+    ]
+   },
+   {
+    "name": "嚼骨部落",
+    "shots": [
+     {
+      "label": "上午",
+      "src": "../atmosphere_final/04-bone_tribe-0.png"
+     },
+     {
+      "label": "中午",
+      "src": "../atmosphere_final/04-bone_tribe-1.png"
+     },
+     {
+      "label": "下午",
+      "src": "../atmosphere_final/04-bone_tribe-2.png"
+     },
+     {
+      "label": "晚上",
+      "src": "../atmosphere_final/04-bone_tribe-3.png"
+     }
+    ]
+   }
+  ],
+  "note": "前版留档。切换地图时保留所选时段。可用左右方向键逐张对比。",
+  "keep": true
+ },
+ {
+  "label": "桌面布局",
+  "items": [
+   {
+    "name": "灵染之森",
+    "shots": [
+     {
+      "label": "法术与资源",
+      "src": "../atmosphere_drawers/spirit_stained_forest.png"
+     },
+     {
+      "label": "指示物与仪式区",
+      "src": "../atmosphere_final/spirit_stained_forest-collection.png"
+     },
+     {
+      "label": "旧版抽屉",
+      "src": "../christmas_02_function_areas/spirit_stained_forest-drawers.png"
+     }
+    ]
+   },
+   {
+    "name": "扭曲矿脉",
+    "shots": [
+     {
+      "label": "法术与资源",
+      "src": "../atmosphere_drawers/twisted_vein.png"
+     },
+     {
+      "label": "指示物与仪式区",
+      "src": "../atmosphere_final/twisted_vein-collection.png"
+     },
+     {
+      "label": "旧版抽屉",
+      "src": "../christmas_02_function_areas/twisted_vein-drawers.png"
+     }
+    ]
+   },
+   {
+    "name": "冥河墓穴",
+    "shots": [
+     {
+      "label": "法术与资源",
+      "src": "../atmosphere_drawers/styx_tomb.png"
+     },
+     {
+      "label": "指示物与仪式区",
+      "src": "../atmosphere_final/styx_tomb-collection.png"
+     },
+     {
+      "label": "旧版抽屉",
+      "src": "../christmas_02_function_areas/styx_tomb-drawers.png"
+     }
+    ]
+   },
+   {
+    "name": "嚼骨部落",
+    "shots": [
+     {
+      "label": "法术与资源",
+      "src": "../atmosphere_drawers/bone_tribe.png"
+     },
+     {
+      "label": "指示物与仪式区",
+      "src": "../atmosphere_final/bone_tribe-collection.png"
+     },
+     {
+      "label": "旧版抽屉",
+      "src": "../christmas_02_function_areas/bone_tribe-drawers.png"
+     }
+    ]
+   }
+  ],
+  "note": "前版留档。左侧指示物随地图排列，罗马柱与仪式区共用英雄下方的位置。旧版抽屉可供对比。",
+  "keep": true
+ },
+ {
+  "label": "竖屏特写",
+  "items": [
+   {
+    "name": "四图实机",
+    "shots": [
+     {
+      "label": "24 秒",
+      "src": "../atmosphere_final/phone.mp4"
+     }
+    ]
+   },
+   {
+    "name": "灵染之森",
+    "shots": [
+     {
+      "label": "事件板",
+      "src": "../atmosphere_final/mobile/spirit_stained_forest-event.png"
+     },
+     {
+      "label": "中午",
+      "src": "../atmosphere_final/mobile/spirit_stained_forest-day.png"
+     },
+     {
+      "label": "晚上",
+      "src": "../atmosphere_final/mobile/spirit_stained_forest-night.png"
+     }
+    ]
+   },
+   {
+    "name": "扭曲矿脉",
+    "shots": [
+     {
+      "label": "事件板",
+      "src": "../atmosphere_final/mobile/twisted_vein-event.png"
+     },
+     {
+      "label": "中午",
+      "src": "../atmosphere_final/mobile/twisted_vein-day.png"
+     },
+     {
+      "label": "晚上",
+      "src": "../atmosphere_final/mobile/twisted_vein-night.png"
+     }
+    ]
+   },
+   {
+    "name": "冥河墓穴",
+    "shots": [
+     {
+      "label": "事件板",
+      "src": "../atmosphere_final/mobile/styx_tomb-event.png"
+     },
+     {
+      "label": "中午",
+      "src": "../atmosphere_final/mobile/styx_tomb-day.png"
+     },
+     {
+      "label": "晚上",
+      "src": "../atmosphere_final/mobile/styx_tomb-night.png"
+     }
+    ]
+   },
+   {
+    "name": "嚼骨部落",
+    "shots": [
+     {
+      "label": "事件板",
+      "src": "../atmosphere_final/mobile/bone_tribe-event.png"
+     },
+     {
+      "label": "中午",
+      "src": "../atmosphere_final/mobile/bone_tribe-day.png"
+     },
+     {
+      "label": "晚上",
+      "src": "../atmosphere_final/mobile/bone_tribe-night.png"
+     }
+    ]
+   }
+  ],
+  "note": "前版留档。上方为完整桌面，下方同步放大玩家一侧的两只抽屉。视频每六秒切换一张地图。",
+  "keep": false
+ },
+ {
+  "label": "事件板",
+  "items": [
+   {
+    "name": "灵染之森",
+    "shots": [
+     {
+      "label": "上午抽牌",
+      "src": "../atmosphere_event/spirit_stained_forest-draw-morning.png"
+     }
+    ]
+   },
+   {
+    "name": "扭曲矿脉",
+    "shots": [
+     {
+      "label": "上午抽牌",
+      "src": "../atmosphere_event/twisted_vein-draw-morning.png"
+     }
+    ]
+   },
+   {
+    "name": "冥河墓穴",
+    "shots": [
+     {
+      "label": "上午抽牌",
+      "src": "../atmosphere_event/styx_tomb-draw-morning.png"
+     },
+     {
+      "label": "夜间抽牌",
+      "src": "../atmosphere_event/styx_tomb-draw-night.png"
+     },
+     {
+      "label": "上午详情",
+      "src": "../atmosphere_event/styx_tomb-detail-morning.png"
+     },
+     {
+      "label": "夜间详情",
+      "src": "../atmosphere_event/styx_tomb-detail-night.png"
+     }
+    ]
+   },
+   {
+    "name": "嚼骨部落",
+    "shots": [
+     {
+      "label": "上午抽牌",
+      "src": "../atmosphere_event/bone_tribe-draw-morning.png"
+     },
+     {
+      "label": "夜间抽牌",
+      "src": "../atmosphere_event/bone_tribe-draw-night.png"
+     },
+     {
+      "label": "上午详情",
+      "src": "../atmosphere_event/bone_tribe-detail-morning.png"
+     },
+     {
+      "label": "夜间详情",
+      "src": "../atmosphere_event/bone_tribe-detail-night.png"
+     }
+    ]
+   }
+  ],
+  "note": "早期布景留档。当前抽牌画面见「微缩布景」，事件详情仍给说明纸和选项留出空间。",
+  "keep": false
+ },
+ {
+  "label": "地形原景",
+  "items": [
+   {
+    "name": "灵染之森",
+    "shots": [
+     {
+      "label": "上午",
+      "src": "../spirit_stained_forest_20261226/04-desk-morning.png"
+     },
+     {
+      "label": "中午",
+      "src": "../spirit_stained_forest_20261226/04-desk-noon.png"
+     },
+     {
+      "label": "下午",
+      "src": "../spirit_stained_forest_20261226/04-desk-afternoon.png"
+     },
+     {
+      "label": "晚上",
+      "src": "../spirit_stained_forest_20261226/04-desk-night.png"
+     }
+    ]
+   },
+   {
+    "name": "扭曲矿脉",
+    "shots": [
+     {
+      "label": "夜间全桌",
+      "src": "../twisted_vein/whole-table-night.png"
+     },
+     {
+      "label": "灵雾",
+      "src": "../twisted_vein/mist-collection.png"
+     },
+     {
+      "label": "渗水",
+      "src": "../twisted_vein/seep-collection.png"
+     },
+     {
+      "label": "轻震",
+      "src": "../twisted_vein/quake-collection.png"
+     }
+    ]
+   },
+   {
+    "name": "冥河墓穴",
+    "shots": [
+     {
+      "label": "上午",
+      "src": "../styx_tomb_20261226/table-0-clear.png"
+     },
+     {
+      "label": "中午",
+      "src": "../styx_tomb_20261226/table-1-clear.png"
+     },
+     {
+      "label": "下午",
+      "src": "../styx_tomb_20261226/table-2-clear.png"
+     },
+     {
+      "label": "晚上",
+      "src": "../styx_tomb_20261226/table-3-clear.png"
+     },
+     {
+      "label": "幽灵",
+      "src": "../styx_tomb_20261226/table-ghosts.png"
+     },
+     {
+      "label": "冰风",
+      "src": "../styx_tomb_20261226/table-ice_wind.png"
+     }
+    ]
+   },
+   {
+    "name": "嚼骨部落",
+    "shots": [
+     {
+      "label": "上午",
+      "src": "../bone_tribe_20261226/collection-0-clear.png"
+     },
+     {
+      "label": "中午",
+      "src": "../bone_tribe_20261226/collection-1-clear.png"
+     },
+     {
+      "label": "下午",
+      "src": "../bone_tribe_20261226/collection-2-clear.png"
+     },
+     {
+      "label": "晚上",
+      "src": "../bone_tribe_20261226/collection-3-clear.png"
+     },
+     {
+      "label": "扬沙",
+      "src": "../bone_tribe_20261226/collection-1-sand.png"
+     },
+     {
+      "label": "血雨",
+      "src": "../bone_tribe_20261226/collection-1-blood_rain.png"
+     }
+    ]
+   }
+  ],
+  "note": "早期地形留档。当前实机画面见「微缩布景」和「新版录像」。",
+  "keep": false
+ },
+ {
+  "label": "独立天气",
+  "items": [
+   {
+    "name": "灵染之森",
+    "shots": [
+     {
+      "label": "正常",
+      "src": "../atmosphere_final/01-spirit_stained_forest-weather-clear.png"
+     },
+     {
+      "label": "细雨",
+      "src": "../atmosphere_final/01-spirit_stained_forest-weather-rain.png"
+     },
+     {
+      "label": "雨后放晴",
+      "src": "../atmosphere_final/01-spirit_stained_forest-weather-sunbreak.png"
+     }
+    ]
+   },
+   {
+    "name": "扭曲矿脉",
+    "shots": [
+     {
+      "label": "正常",
+      "src": "../atmosphere_final/02-twisted_vein-weather-clear.png"
+     },
+     {
+      "label": "灵雾",
+      "src": "../atmosphere_final/02-twisted_vein-weather-mist.png"
+     },
+     {
+      "label": "矿洞渗水",
+      "src": "../atmosphere_final/02-twisted_vein-weather-seep.png"
+     },
+     {
+      "label": "轻震落石",
+      "src": "../atmosphere_final/02-twisted_vein-weather-quake.png"
+     }
+    ]
+   },
+   {
+    "name": "冥河墓穴",
+    "shots": [
+     {
+      "label": "正常",
+      "src": "../atmosphere_final/03-styx_tomb-weather-clear.png"
+     },
+     {
+      "label": "冰风飞雪",
+      "src": "../atmosphere_final/03-styx_tomb-weather-ice_wind.png"
+     },
+     {
+      "label": "幽灵飘荡",
+      "src": "../atmosphere_final/03-styx_tomb-weather-ghosts.png"
+     }
+    ]
+   },
+   {
+    "name": "嚼骨部落",
+    "shots": [
+     {
+      "label": "正常",
+      "src": "../atmosphere_final/04-bone_tribe-weather-clear.png"
+     },
+     {
+      "label": "风沙",
+      "src": "../atmosphere_final/04-bone_tribe-weather-sand.png"
+     },
+     {
+      "label": "血雨",
+      "src": "../atmosphere_final/04-bone_tribe-weather-blood_rain.png"
+     }
+    ]
+   }
+  ],
+  "note": "前版留档。同一地图的天气对照。灵染之森保留原先的细雨和雨后放晴。",
+  "keep": false
+ },
+ {
+  "label": "布景编辑",
+  "items": [
+   {
+    "name": "编辑操作",
+    "shots": [
+     {
+      "label": "连续摆放",
+      "src": "../editor_03_20261226/01-place.png"
+     },
+     {
+      "label": "框选",
+      "src": "../editor_03_20261226/02-multi.png"
+     },
+     {
+      "label": "拖放",
+      "src": "../editor_03_20261226/03-drag.png"
+     },
+     {
+      "label": "保存",
+      "src": "../editor_03_20261226/04-save.png"
+     },
+     {
+      "label": "重载",
+      "src": "../editor_03_20261226/05-reload.png"
+     }
+    ]
+   },
+   {
+    "name": "灵染之森",
+    "shots": [
+     {
+      "label": "布景画布",
+      "src": "../editor_03_20261226/map-spirit_stained_forest.png"
+     },
+     {
+      "label": "整桌预览",
+      "src": "../editor_03_20261226/world-spirit_stained_forest.png"
+     }
+    ]
+   },
+   {
+    "name": "扭曲矿脉",
+    "shots": [
+     {
+      "label": "布景画布",
+      "src": "../editor_03_20261226/map-twisted_vein.png"
+     },
+     {
+      "label": "整桌预览",
+      "src": "../editor_03_20261226/world-twisted_vein.png"
+     }
+    ]
+   },
+   {
+    "name": "冥河墓穴",
+    "shots": [
+     {
+      "label": "布景画布",
+      "src": "../editor_03_20261226/map-styx_tomb.png"
+     },
+     {
+      "label": "整桌预览",
+      "src": "../editor_03_20261226/world-styx_tomb.png"
+     }
+    ]
+   },
+   {
+    "name": "嚼骨部落",
+    "shots": [
+     {
+      "label": "布景画布",
+      "src": "../editor_03_20261226/map-bone_tribe.png"
+     },
+     {
+      "label": "整桌预览",
+      "src": "../editor_03_20261226/world-bone_tribe.png"
+     }
+    ]
+   }
+  ],
+  "note": "选择素材后可连续摆放，拖出选框批量调整。预览地图、时段或天气不会重抽摆件。",
+  "keep": false
+ },
+ {
+  "label": "局外主机",
+  "items": [
+   {
+    "name": "存档机",
+    "shots": [
+     {
+      "label": "选档",
+      "src": "../arcade_polish_20261226/01_slot_picker.png"
+     },
+     {
+      "label": "已有存档",
+      "src": "../arcade_polish_20261226/06_saved_slot.png"
+     }
+    ]
+   },
+   {
+    "name": "卡带",
+    "shots": [
+     {
+      "label": "英雄卡带",
+      "src": "../arcade_polish_20261226/02_hub_heroes.png"
+     },
+     {
+      "label": "任务卡带",
+      "src": "../arcade_polish_20261226/04_hub_tasks.png"
+     },
+     {
+      "label": "拿起",
+      "src": "../arcade_polish_20261226/07_carry_hero.png"
+     },
+     {
+      "label": "插入",
+      "src": "../arcade_polish_20261226/05_inserted_cartridges.png"
+     }
+    ]
+   },
+   {
+    "name": "悬停反馈",
+    "shots": [
+     {
+      "label": "未悬停",
+      "src": "../arcade_polish_20261226/02_hub_heroes.png"
+     },
+     {
+      "label": "珍藏册",
+      "src": "../arcade_polish_20261226/03_hover_GalleryButton.png"
+     },
+     {
+      "label": "规则书",
+      "src": "../arcade_polish_20261226/03_hover_HubSettingsButton.png"
+     },
+     {
+      "label": "关机键",
+      "src": "../arcade_polish_20261226/03_hover_HubReturnButton.png"
+     }
+    ]
+   }
+  ],
+  "note": "切换上方状态，对比卡带标签、书脊和关机键。",
+  "keep": false
+ },
+ {
+  "label": "实机录像",
+  "items": [
+   {
+    "name": "双抽屉与全桌光照",
+    "shots": [
+     {
+      "label": "竖屏",
+      "src": "../atmosphere_final/phone.mp4"
+     }
+    ]
+   },
+   {
+    "name": "持续状态实机",
+    "note": "第 1 秒施加，第 6 秒解除，第 8 秒复看影蔽和两种遮蔽，第 12 秒再次解除。主场景使用演示阵容。",
+    "shots": [
+     {
+      "label": "手机特写",
+      "src": "../keyword_states_20261226/mobile.mp4"
+     },
+     {
+      "label": "整桌",
+      "src": "../keyword_states_20261226/states.mp4"
+     },
+     {
+      "label": "修改前后",
+      "note": "七种持续状态依次播放，上方为第八款初稿，下方为本次修改。",
+      "src": "../keyword_states_20261226/compare.mp4"
+     }
+    ]
+   },
+   {
+    "name": "关键词初稿对照",
+    "shots": [
+     {
+      "label": "合集",
+      "src": "../keyword_magic_20261226/compare.mp4"
+     }
+    ]
+   },
+   {
+    "name": "战斗实录",
+    "shots": [
+     {
+      "label": "原速",
+      "src": "../keyword_states_20261226/battle.mp4"
+     }
+    ]
+   },
+   {
+    "name": "地图与天气 · 前期布景",
+    "shots": [
+     {
+      "label": "四图",
+      "src": "../christmas_01_table/table-atmosphere-1x.mp4"
+     }
+    ]
+   },
+   {
+    "name": "桌面布局 · 前期布景",
+    "shots": [
+     {
+      "label": "切图",
+      "src": "../christmas_02_function_areas/preview.mp4"
+     }
+    ]
+   },
+   {
+    "name": "事件板编辑",
+    "shots": [
+     {
+      "label": "操作",
+      "src": "../editor_03_20261226/workflow.mp4"
+     }
+    ]
+   },
+   {
+    "name": "局外主机",
+    "shots": [
+     {
+      "label": "交互",
+      "src": "../arcade_polish_20261226/original_speed.mp4"
+     }
+    ]
+   },
+   {
+    "name": "灵染之森 · 前期布景",
+    "shots": [
+     {
+      "label": "原速",
+      "src": "../spirit_stained_forest_20261226/spirit-stained-forest-realtime.mp4"
+     }
+    ]
+   },
+   {
+    "name": "扭曲矿脉 · 前期布景",
+    "shots": [
+     {
+      "label": "原速",
+      "src": "../twisted_vein/twisted-vein-preview.mp4"
+     }
+    ]
+   },
+   {
+    "name": "冥河墓穴 · 前期布景",
+    "shots": [
+     {
+      "label": "局内",
+      "src": "../styx_tomb_20261226/styx-tomb-gameplay.mp4"
+     },
+     {
+      "label": "整桌",
+      "src": "../styx_tomb_20261226/styx-tomb-table.mp4"
+     }
+    ]
+   },
+   {
+    "name": "嚼骨部落 · 前期布景",
+    "shots": [
+     {
+      "label": "原速",
+      "src": "../bone_tribe_20261226/bone_tribe_realtime.mp4"
+     }
+    ]
+   }
+  ],
+  "note": "前版留档。使用播放器查看原速动作或拖动时间轴。",
+  "keep": false
+ }
+];
+const $=id=>document.getElementById(id)
+const states=groups.map(()=>({i:0,t:0}))
+let page=location.hash==='#keywords'?groups.findIndex(g=>g.label==='关键词对照'):0,rate=1
+function button(text,action,selected,cls=''){
+  const b=document.createElement('button')
+  b.textContent=text;b.onclick=action;b.className=cls
+  if(selected!==undefined)b.setAttribute('aria-pressed',selected)
+  return b
+}
+function show(){
+  const group=groups[page],s=states[page],item=group.items[s.i],shot=item.shots[s.t]||item.shots[0]
+  const pair=!!shot.before
+  $('tabs').replaceChildren(...groups.map((g,n)=>button(g.label,()=>{page=n;show()},n===page)))
+  $('items').replaceChildren(...group.items.map((it,n)=>button(it.name,()=>{s.i=n;s.grid=false;if(!group.keep)s.t=0;show()},n===s.i,'item')))
+  $('title').textContent=item.name+(item.detail?' · '+item.detail:'')
+  $('hint').textContent=shot.note||item.note||group.note
+  $('count').textContent=String(s.i+1).padStart(2,'0')+' / '+String(group.items.length).padStart(2,'0')
+  const screen=$('screen'),tools=$('tools')
+  tools.replaceChildren()
+  if(item.shots.length>1)item.shots.forEach((v,n)=>tools.append(button(v.label,()=>{s.t=n;show()},v===shot)))
+  for(const v of screen.querySelectorAll('video'))v.pause()
+  screen.className=pair?'pair':''
+  screen.replaceChildren()
+  if(group.keep){
+    tools.append(button(s.grid?'单图查看':'四图同屏',()=>{s.grid=!s.grid;show()},!!s.grid))
+    if(s.grid){
+      screen.className='grid'
+      $('title').textContent=group.label+' · '+shot.label
+      $('hint').textContent='点击画面可查看单图。'
+      $('count').textContent=shot.label
+      group.items.forEach((it,i)=>{
+        const fig=document.createElement('figure'),img=new Image(),cap=document.createElement('figcaption')
+        img.src=it.shots[s.t].src;img.alt=it.name+' '+shot.label;cap.textContent=it.name
+        fig.append(img,cap)
+        fig.onclick=()=>{s.grid=false;s.i=i;show()}
+        screen.append(fig)
+      })
+      return
+    }
+  }
+  const players=[]
+  function add(src,label){
+    const fig=document.createElement('figure')
+    if(label){
+      const cap=document.createElement('figcaption'),mark=document.createElement('b')
+      mark.textContent=label
+      cap.append(mark,document.createTextNode(src===shot.src?item.detail:item.previous))
+      fig.append(cap)
+    }
+    if(/\.mp4$/i.test(src)){
+      const v=document.createElement('video')
+      v.muted=true;v.defaultMuted=true;v.loop=!pair;v.playsInline=true;v.controls=!pair;v.src=src;v.playbackRate=rate;v.setAttribute('aria-label',item.name+(label||''))
+      players.push(v)
+      const clip=document.createElement('div')
+      clip.append(v);fig.append(clip)
+    }else{
+      const img=new Image();img.alt=item.name+' '+(shot.label||'');img.src=src;fig.append(img)
+    }
+    screen.append(fig)
+  }
+  if(pair)add(shot.before,'08 光绘')
+  add(shot.src,pair?'09 遗物':'')
+  if(players.length){
+    const toggle=button('暂停',()=>{if(players[players.length-1].paused)start();else players.forEach(v=>v.pause())})
+    const start=()=>{players.forEach(v=>{v.playbackRate=rate;v.play().catch(()=>{toggle.textContent='播放'})})}
+    players.at(-1).onplay=()=>toggle.textContent='暂停'
+    players.at(-1).onpause=()=>toggle.textContent='播放'
+    if(pair){
+      let big=false
+      const zoom=button('放大细节',()=>{
+        big=!big
+        for(const v of players)v.style.transform=big?'scale(1.56)':''
+        zoom.textContent=big?'完整画面':'放大细节'
+      })
+      const replay=()=>{players.forEach(v=>v.currentTime=0);start()}
+      for(const v of players)v.onended=()=>{if(players.every(p=>p.ended)&&v.isConnected)replay()}
+      toggle.onclick=()=>{
+        if(players.some(v=>!v.paused))players.forEach(v=>v.pause())
+        else players.forEach(v=>{if(!v.ended)v.play()})
+      }
+      for(const v of players){
+        v.onplay=()=>toggle.textContent='暂停'
+        v.onpause=()=>{if(players.every(p=>p.paused))toggle.textContent='播放'}
+      }
+      tools.append(zoom,toggle)
+    }
+    tools.append(button('重播',()=>{players.forEach(v=>v.currentTime=0);start()}))
+    const speed=button(rate===1?'原速':'半速',()=>{rate=rate===1 ? 0.5 : 1;players.forEach(v=>v.playbackRate=rate);speed.textContent=rate===1?'原速':'半速'})
+    tools.append(speed)
+    Promise.all(players.map(v=>new Promise(done=>{if(v.readyState>=3)done();else v.oncanplay=done}))).then(()=>{if(players[0].isConnected)start()})
+  }
+  const link=document.createElement('a');link.href=shot.src;link.textContent=players.length?'打开录像 ↗':'查看原图 ↗';link.target='_blank';link.rel='noopener';tools.append(link)
+}
+function step(delta){
+  const s=states[page],n=groups[page].items.length
+  if(s.grid){
+    const total=groups[page].items[s.i].shots.length
+    s.t=(s.t+delta+total)%total;show();return
+  }
+  s.i=(s.i+delta+n)%n
+  if(!groups[page].keep)s.t=0
+  show()
+}
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1)
+addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey||e.target.tagName==='VIDEO')return
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();step(e.key==='ArrowLeft'?-1:1)}
+})
+show()
+</script>
+</html>

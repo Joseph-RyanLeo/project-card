@@ -143,7 +143,7 @@ func _apply_decor(board: Control, key: String) -> void:
 		view.z_index = 80 # 高于顶栏、牌堆和正文，低于独立的三选一遮罩和检视层
 		view.bind_tray(board.get_node("TableTray"))
 		board.add_child(view)
-	view.show_layout(choice.get("layout",{}))
+	view.show_layout(choice.get("layout",{}), choice.get("scope",""))
 
 
 func show_choices(paths: Array[Dictionary], animate: bool, deal_key: String = "", nyx_road_index: int = -1, decor_key := "") -> void:
@@ -225,8 +225,8 @@ func _path_card(index: int) -> EventCardView:
 	card.definition = _paths[index]
 	card.tarot_back = _choice_backs[index].get("texture")
 	card.tarot_reversed = _choice_backs[index].get("reversed", false)
-	var lighting := (_board.get_node("TableTray") as Art.Tray).lighting
-	if lighting and card.tarot_back: card.material = lighting.tarot_gold
+	card.lighting = (_board.get_node("TableTray") as Art.Tray).lighting
+	if card.lighting and card.tarot_back: card.material = card.lighting.tarot_gold
 	return card
 
 
@@ -409,6 +409,7 @@ func show_selected(path: Dictionary, reveal: bool = false, deal_key := "", decor
 	refresh_decor()
 	var card := CardView.new()
 	card.name = "SelectedEventCard"
+	if not external_tray: card.lighting = (_board.get_node("TableTray") as Art.Tray).lighting
 	card.definition = path
 	card.face_up = true
 	card.disabled = true

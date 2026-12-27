@@ -646,8 +646,11 @@ func _test_balatro_drag_preview_feel() -> void:
 			snapshot_visual.get_capture_size()
 			* CARD_SNAPSHOT_VISUAL_SCRIPT.SUPERSAMPLE_FACTOR
 		)
-		and snapshot_card.scale
+		and snapshot_viewport.get_visible_rect().size == snapshot_visual.get_capture_size()
+		and snapshot_viewport.canvas_item_default_texture_filter == Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+		and snapshot_viewport.get_stretch_transform().get_scale()
 		== Vector2.ONE * CARD_SNAPSHOT_VISUAL_SCRIPT.SUPERSAMPLE_FACTOR
+		and snapshot_card.scale == Vector2.ONE
 		and preview_card.texture_filter
 		== CanvasItem.TEXTURE_FILTER_LINEAR,
 		"活动卡先按整数倍率渲染，再作为完整纹理执行平滑变换"

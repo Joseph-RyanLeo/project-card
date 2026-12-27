@@ -69,6 +69,7 @@ func _run() -> void:
 	main = MAIN.instantiate()
 	main.run_save_path = "/private/tmp/project-card-status-display-save.json"
 	root.add_child(main)
+	main.battle_audio_service.get_node("BackgroundMusicPlayer").stop() # 状态截图无需音乐，避免退出时仍有播放实例。
 	await process_frame
 	await process_frame
 	for row: BattlefieldRow in [main.front_row, main.back_row, main.enemy_front_row, main.enemy_back_row]:

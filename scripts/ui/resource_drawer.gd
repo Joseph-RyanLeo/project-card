@@ -1,4 +1,4 @@
-extends "res://scripts/ui/table_piece.gd"
+extends "res://scripts/ui/map_drawer.gd"
 
 ## 随木抽屉一起进出箱体。所有资源都使用桌面现有的灯、相机、深度和刷新节奏。
 const Cluster := preload("res://scripts/ui/resource_cluster.gd")
@@ -7,6 +7,10 @@ const RESOURCE_LIGHT := 1 << 3 # 前三层由战场、事件、商店占用，�
 var _pieces: Node3D
 var _edges: BackBufferCopy
 var _slide_mask: Control
+
+
+func _is_resource_drawer() -> bool:
+	return true
 
 
 func _ready() -> void:
@@ -23,7 +27,7 @@ func _ready() -> void:
 		_mount()
 		return
 	# 共享桌面只有一个深度缓冲。只复制本抽屉，按拼块外缘在火星和 UI 下方消除斜边锯齿。
-	_slide_mask = find_parent("LeftDrawerClip") as Control
+	_slide_mask = find_parent("*DrawerClip") as Control
 	_edges = BackBufferCopy.new()
 	_edges.copy_mode = BackBufferCopy.COPY_MODE_RECT
 	_edges.rect = Rect2(Vector2.ZERO, size)
@@ -39,7 +43,9 @@ func _sync() -> void:
 	super._sync()
 	if not _edges: return
 	# 进出箱体时由原 3D 深度负责遮挡，防止滤到箱盖上的其他摆件。
-	var shown := _model.visible and _pieces.get_child_count() > 1 and not (_slide_mask and _slide_mask.clip_contents)
+	# 桌面开启多重采样时直接使用几何边缘，不再叠加斜边混色。
+	var shown := _table.msaa_3d == Viewport.MSAA_DISABLED and _model.visible \
+		and _pieces.get_child_count() > 1 and not (_slide_mask and _slide_mask.clip_contents)
 	if _edges.visible != shown:
 		_edges.visible = shown
 		_table.render_target_update_mode = SubViewport.UPDATE_ONCE

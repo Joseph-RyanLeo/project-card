@@ -1,55 +1,63 @@
-# 六类装备指示物
+# 装备浮雕硬币
 
-![六件金质装备的 GLB 回读图](Equipment.png)
+![六种金质浮雕的 GLB 回读图](Equipment.png)
 
-每一类只有一份几何。装备主体统一使用该卡牌的品级材质，圆片用卡牌的有效阵营色。原点在底面中心，底座直径 0.30 米，Godot 中 Y 轴向上，正面朝 +Z。每款的分件源稿、游戏模型、棋盘图集共用下表文件名。
+六种装备都由一块实心币坯向上形成图案。每枚直径 30 厘米，底面中心为原点，币面高 3.2 厘米。Godot 中 Y 轴向上，+Z 朝玩家。侧壁从下往上略收，顶面平区半径 13.78 厘米，边缘有光滑倒角。币边和背面保持素面。
 
-| 装备 | 文件名 | 造型 | 总高（厘米） | 三角面 |
+| 装备 | 文件名 | 轮廓 | 总高（厘米） | 三角面 |
 |---|---|---|---:|---:|
-| 近战武器 | sword | 斜插的剑与前侧平放的斧 | 22.33 | 3,720 |
-| 远程武器 | bow | 斜跨箭袋的弓和三支箭 | 17.58 | 3,236 |
-| 饰品 | ring | 斜立戒圈与三爪镶嵌的大宝石 | 27.03 | 1,608 |
-| 防具 | armor | 收腰胸甲，领口和袖洞有包边 | 22.87 | 2,412 |
-| 消耗品 | potion | 短颈、宽口、带塞的圆肚瓶 | 28.78 | 1,920 |
-| 法器 | orb | 顶部嵌立体四尖星的魔法球 | 30.92 | 1,200 |
+| 近战武器 | sword | 单把朝右上的宽刃剑 | 6.38 | 1,656 |
+| 远程武器 | bow | 反曲弓与一支箭 | 6.32 | 2,002 |
+| 饰品 | ring | 梯形截面戒圈与阶梯宝石座 | 6.58 | 2,182 |
+| 防具 | armor | 收腰胸甲 | 6.34 | 1,668 |
+| 消耗品 | potion | 带塞的圆肚药剂瓶 | 6.52 | 1,696 |
+| 法器 | orb | 一颗四芒星 | 6.28 | 1,680 |
 
-## 游戏中的选择方式
+## 造型与实体
 
-[EquipmentIndicatorStyle](../../../scripts/ui/equipment_indicator_style.gd) 的 `get_texture(card_data)` 先按 `equipment_type` 选图集，再按 `rarity` 选列、按 `get_effective_faction()` 选行。显式阵营优先，其余沿用卡包映射。每格只创建一次 `AtlasTexture`，部署、拖影、阴影和快照共用。装备牌面本身、其他指示物以及拾取、吸附规则都保持原样。
+同名 `.blend` 是可编辑的单网格源稿。脚本保留手工设计的轮廓、截面和高低关系。改动造型时先编辑 [reliefs.py](reliefs.py)，第三个坐标表示高出币面的厘米数。弓弦与弓梢、箭羽共边，箭杆在握把处逐级升高，两侧弓臂沿同一组边向下过渡。戒圈中心和弓弦内侧露出完整的底盘。
 
-- [游戏资源](../../../assets/props/indicators/equipment)中的每张 PNG 为 640×768。横向从左到右为 Ⅰ 石、Ⅱ 铜、Ⅲ 银、Ⅳ 金、Ⅴ 钻。纵向从上到下为未归属灰、辉光同盟蓝、汉萨联邦红、野性兽巢绿、寻路者协会橙、迷宫紫。
-- 单格纹理为 120×120，步长 128，四周各留 4 像素隔离带。逻辑尺寸固定为 30×30，主体和投影共用线性多级采样。落点仍由原 `placement_mask.tres` 判定，武器尖端、戒圈开口和圆片透视不改变遮罩。
-- 预览时可调用 `EquipmentIndicatorStyle.get_preview_texture("sword", rarity, faction)`。预览控件用 `EXPAND_IGNORE_SIZE` 和 `TEXTURE_FILTER_LINEAR_WITH_MIPMAPS`，按 `DISPLAY_SIZE` 显示棋盘大小。要复现局内暗部，给该控件单独设置 [indicator_light.tres](../../../shaders/indicator_light.tres)。对 GLB 的实例根节点调用 `EquipmentIndicatorStyle.apply_model(model, rarity, faction)` 即可切换材质。两个整数直接使用 `CardData.Rarity` 和 `CardFaction.Id` 的枚举值，品级从 0 开始。只需在创建实例和改变选项时调用。实例之间共享网格和材质，表面覆写互相独立。
+[model.py](model.py) 复用 [woodland 构建工具](../../woodland/build.py) 的场景与材质设置。每款先描述唯一的顶面，再从边界向下、向外展开上倒角、侧壁和根部倒角。币面只填充浮雕之外的区域，和根部共享顶点，再连接锥形币边及底面。导出的每枚硬币只有一个网格，按 `EquipmentBody` 浮雕和 `FactionBase` 币坯分配材质。全套 10,884 个三角面。顶点色直接记录涂装，无需贴图和 UV。
 
-## 源文件与材质
+戒孔中心位于币心下方 25.7 毫米。戒圈平顶从内半径 54.9 毫米延至外半径 83.1 毫米，向下沿两侧等距放坡，上下各有小倒角。平顶两端经一级台阶升入宝石座。九点方向沿直径剖开，GLB 实测顶宽 28.20 毫米、底宽 48.04 毫米、高出币面 20.40 毫米，底宽约为顶宽的 1.70 倍。每次校验会沿戒身取 39 道径向截面，检查平顶、宽度比、左右对称和斜肩直线度。
 
-同名 `.blend` 保存可编辑分件，默认金色涂装和蓝色底座。建模沿用项目的[厘米制网格工具](../../woodland/build.py)。六个 GLB 合计 14,096 个三角面。每个仅有一张网格，表面为 `EquipmentBody` 和 `FactionBase`，无需图片贴图或 UV。各部件为封闭实体，连接处允许内部交叠。
+[verify.py](verify.py) 在新进程中读回 GLB，按 0.0000001 米容差焊接材质和法线拆点。检查面数、流形、朝向、连通性、欧拉示性数、自交、投影面积与体积。所有高于底部倒角的面都须朝上，排除悬垂和倒扣。每枚在平底范围做 66,966 条垂直穿透测试，另沿四道剖线每 0.1 毫米取样。射线只应击中最高表面与底面。检验图的浅色切口只标出截面，游戏模型保持完整。
 
-[材质表](../../../assets/props/indicators/equipment/finishes.json)统一定义五种底色、金属度、粗糙度和六种圆片色。GLB 在主体上嵌入 `KHR_materials_variants` 的 Stone、Copper、Silver、Gold、Diamond 五种标准材质变体，默认金和辉光蓝。支持该扩展的查看器可以切换主体。Godot 通过[原有导入脚本](../../../scripts/tools/woodland_import.gd)启用顶点色，再由[装备着色器](../../../shaders/equipment_finish.gdshader)表现材质。顶点 RGB 储存中性涂装和接触阴影，A 通道在不透明表面记录切面明暗与少量粉色反光。后者由项目着色器和离线渲染脚本解读，通用 PBR 查看器仅显示标准变体。
+## 材质与图集
 
-## 棋盘相机与采样
+[finishes.json](../../../assets/props/indicators/equipment/finishes.json) 是三维模型、检视和棋盘的共同色表。颜色为 sRGB 基色，光照、材质、接触阴影会改变最终像素。
 
-[WoodWorld](../../../scenes/ui/WoodWorld.tscn) 继承 [TableLayer](../../../scenes/ui/TableLayer.tscn) 的正交相机，俯角 80°，距垂直方向 10°。每款圆片保持水平。调整的是主体在三维空间里的陈列姿态，戒圈后倾 36°，胸甲和药瓶也分别斜立。旋转后按分件最低点嵌入圆片，保留净孔、领口和瓶塞。弓弦中段有独立顶点采样，避免沿整条弦铺开两端的遮蔽。
+| 图集方向 | 顺序 |
+|---|---|
+| 从左到右按品级 | Ⅰ 石 `#5c5c6f`、Ⅱ 铜 `#a25d36`、Ⅲ 银 `#a5bccc`、Ⅳ 金 `#d18f38`、Ⅴ 钻 `#a9d9f4` |
+| 从上到下按阵营 | 未归属 `#808798`、辉光同盟 `#427efe`、汉萨联邦 `#dd3133`、野性兽巢 `#44cc2c`、寻路者协会 `#f97717`、迷宫 `#ac2ccc` |
 
-Blender 回读 GLB，逐品级和阵营以 240×240 渲染。直接使用真实材质与接触阴影，在线性预乘透明度空间平均 2×2 样本，输出带连续透明边缘的四倍图格。保留 PNG 的无损导入并启用 mipmap。图格边界对齐第 2 级采样，局内按需缓存区域引用。图集保留原色和透明度，网点只在绘制时生成。
+GLB 默认为蓝底金质，保留五种 `KHR_materials_variants` 标准材质。顶点 RGB 储存中性明暗和接触阴影。A 通道按面角记录折光权重，表面全不透明。`reliefs.py` 的 `FACETS` 在各自的局部坐标内选取成组的面，让冷白高光和蓝色暗面顺着剑脊、弓臂、戒圈、甲片、瓶腹和星芒转折。粉彩只在局部边缘显现。修改折光时可调整选区的中心、半径及权重。检验脚本从 GLB 回读，按投影面积核对亮面与暗面覆盖率。
 
-场上、拖影、随队携带和堆叠快照都经 `bind_visual` 绑定装备图格。主体的[暗部着色器](../../../shaders/indicator_light.gdshader)用原图最亮通道和邻近像素的明暗变化估计背光，减弱平涂区，保留亮面、黑色和透明边缘。先按原色调节明暗，再乘回节点的染色与淡出系数。独立的 `IndicatorShadow` 由 `create_shadow` 建立，使用原有 [pixel_shadow.tres](../../../shaders/pixel_shadow.tres) 控制投影透明度。两者共用项目的 2×2 网点顺序。卡牌、立绘和根命中框不挂主体材质。
+[检视着色器](../../../shaders/equipment_finish.gdshader) 和 [离线渲染](render.py) 只在钻质上使用折光权重。展厅灯光下额外压低正对主灯的亮面反射，保留相邻亮面之间的明暗差。通用 GLB 查看器只显示标准变体。
 
-静态棋盘使用 1280×720 内部画布，单件仍绘制在 30×30 内。1080p 和 1440p 窗口再将整幅画布放大，局内细节仍受该画布限制。独立的大尺寸预览可以直接取 120×120 原图。
+[EquipmentIndicatorStyle](../../../scripts/ui/equipment_indicator_style.gd) 按装备类型选择文件，按品级选列，按有效阵营选行。显式阵营优先，其余沿用卡包映射。`apply_model(model, rarity, faction)` 只覆写当前实例的材质。`get_preview_texture(stem, rarity, faction)` 和局内的 `get_texture(card_data)` 共用缓存的图格，品级及阵营均沿用从零开始的枚举值。
 
-## 重建与检查
+棋盘沿用 [TableLayer](../../../scenes/ui/TableLayer.tscn) 的 80° 正交俯角。[render.py](render.py) 逐款读回 GLB，按真实阵营底色与品级渲染 240×240 图像，在线性预乘空间平均 2×2 样本。每张 [图集](../../../assets/props/indicators/equipment) 为 640×768，单格 120×120，四周各留 4 像素，步长 128。棋盘显示 30×30 逻辑像素。落点沿用原来的 `placement_mask.tres`。主体和投影共用同一格及线性多级采样，背光与投影在绘制时分别通过 `indicator_light.tres` 和 `pixel_shadow.tres` 生成网点。
 
-在项目根目录用独立的 Blender 后台进程执行。第一条 Blender 命令会重建同名分件源稿和 GLB，请先另存手改版本。两份脚本都可在 `--` 后指定文件名，如 `sword ring`。材质表有变化时，需要重新生成受影响的模型和图集，再运行 Godot 导入。
+## 重建与验证
+
+从项目根目录运行。每次使用独立的 Blender 工厂后台进程。建模会覆盖同名源稿与 GLB，需保留的手工改动请先另存。三份入口脚本都能在 `--` 后指定文件名，例如 `sword bow`。色表或几何有变化时重新构建并导入受影响的资源。
 
 ```sh
 BL="$HOME/Library/Application Support/Steam/steamapps/common/Blender/Blender.app/Contents/MacOS/Blender"
 DIR=art_sources/indicators/equipment
 "$BL" -b --factory-startup --disable-autoexec --python-exit-code 1 -P "$DIR/model.py" --
+"$BL" -b --factory-startup --disable-autoexec --python-exit-code 1 -P "$DIR/verify.py" --
 "$BL" -b --factory-startup --disable-autoexec --python-exit-code 1 -P "$DIR/render.py" --
-"$BL" -b --factory-startup --disable-autoexec --python-exit-code 1 -P "$DIR/render.py" -- --sheet "$DIR/Equipment.png" --finish Gold --samples 24
+"$BL" -b --factory-startup --disable-autoexec --python-exit-code 1 -P "$DIR/render.py" -- --sheet "$DIR/Equipment.png" --finish Gold --angle 66 --pixels 512 --samples 20
+"$BL" -b --factory-startup --disable-autoexec --python-exit-code 1 -P "$DIR/render.py" -- bow --sheet /tmp/bow-section.png --angle 30 --yaw -45 --cut 3.1 --pixels 1260
+"$BL" -b --factory-startup --disable-autoexec --python-exit-code 1 -P "$DIR/render.py" -- ring --sheet /tmp/ring-section.png --angle 17 --cut -25.7 --pixels 1024
+"$BL" -b --factory-startup --disable-autoexec --python-exit-code 1 -P "$DIR/render.py" -- --sheet /tmp/diamond.png --finish Diamond --angle 66
 python3 tools/run_godot.py --check-errors -- --headless --import
 python3 tools/run_godot.py --check-errors -- --headless --script res://tools/generate_equipment_indicator_catalog.gd
 python3 tools/run_godot.py --check-errors -- --script res://tests/d2_6a_equipment_attachment_test.gd
+python3 tools/run_godot.py --check-errors -- --script res://tests/d2_6b_formal_equipment_effect_test.gd
 ```
 
-目录工具将六列五行的四倍纹理图写到 `user://equipment_indicator_catalog.png`。列顺序同上表，行顺序由石到钻，使用辉光蓝底。
+`--sheet` 单独导出检验图，默认俯角 80°。`--cut` 指定旋转后切平面相对中心的毫米偏移。Godot 目录工具从实际图格生成六列五行的蓝底预览，写入 `user://equipment_indicator_catalog.png`。列顺序同造型表，行顺序由石到钻。

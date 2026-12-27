@@ -55,7 +55,7 @@ func _run() -> void:
 		check(maze.select_path(String(maze.run.paths[0].path_id)), "正式选择首战前事件")
 		if maze.run.get_round_kind() == "shop":
 			if is_instance_valid(main._shop_open_tween) and main._shop_open_tween.is_running(): await main._shop_open_tween.finished
-			await click_control(main._shop_leave_button)
+			await click_control(main.find_child("LeaveShopButton", true, false))
 		elif maze.run.round_index == 0:
 			check(String(maze.run.selected_path.path_id).begins_with("tutorial_fortuna_"), "教程首个事件固定为福尔图纳的馈赠")
 			check(main.get_node_or_null("TaskHint") == null, "首个事件不再显示点牌堆教学")

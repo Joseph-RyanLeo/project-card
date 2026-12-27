@@ -53,7 +53,7 @@ func verify_immediate_use() -> void:
 		main._cancel_click_carry()
 		await create_timer(0.35).timeout
 		check(not main._shop_service_undo.is_empty(), "非法粘贴及取消携带均保留撤销")
-		check(main.emblem_library.move_sticker(used, Vector2i(2, 5)) and not main._shop_service_undo.is_empty(), "整理提取贴纸的工具箱格位仍保留撤销")
+		check(main.emblem_library.move_sticker(used, Vector2(42, 85)) and not main._shop_service_undo.is_empty(), "整理提取贴纸的纸面位置仍保留撤销")
 		var local_point: Vector2 = main._get_emblem_slot_rect(0).get_center()
 		if mode == "rune": local_point = main._inspection_card_view.rune_area_position + main._inspection_card_view.rune_slot_size * 0.5
 		await _click(inventory_entry(used))
@@ -100,11 +100,28 @@ func _run() -> void:
 	var action: Button = main._shop_board_view._service_action
 	var original := _service_card("undo_sale")
 	await place(original)
+	var initial_gold: int = main.run_reward_state.gold
+	main.run_save_path = "/private/tmp/project-card-absent-undo-dir/run.json"
+	await _click(action)
+	check(not is_instance_valid(main._shop_sale_coins) and main.run_reward_state.gold == initial_gold and main._shop_service_slot._selected_card == original and main.ordinary_shop_status.text.contains("出售存档失败"), "出售写盘失败恢复卡牌和金币，不发射金币")
+	main.run_save_path = SAVE
+	await create_timer(0.55).timeout
+	var card: CardView = main._shop_service_slot._card_view
+	var origin := card.get_global_transform_with_canvas() * (card.card_size * 0.5)
 	var original_state := original.capture_state()
 	var original_index: int = main.owned_card_collection.get_cards().find(original)
 	var value: int = main._shop_card_sale_price(original)
 	var gold: int = main.run_reward_state.gold
 	await _click(action)
+	var flight: Node = main._shop_sale_coins
+	var header: Control = main._shop_board_view._header
+	check(is_instance_valid(flight) and flight._origin.is_equal_approx(origin) and flight._target.call() == header.gold_target(), "卖卡金币从原卡中心飞向余额图标")
+	if is_instance_valid(flight):
+		check(flight._positions.size() == value and is_zero_approx(flight._emission_time(value - 1)), "全部卖价同时爆出")
+		await create_timer(0.25).timeout
+		await capture("sale-burst")
+		await flight.finished
+		check(flight._landed == value and header._gold_delta == value and int(header._gold.text) == gold, "金币全数抵达，待入账与卖价一致")
 	check(action.text == "撤销" and not action.disabled and main.owned_card_collection.get_by_instance_id(original.instance_id) == null and main.run_reward_state.gold == gold + value, "真实点击出售后按钮变为可用撤销，金币与卡牌已成交")
 	check(main._shop_board_view._amount.text == "-%d" % value, "出售撤销显示将扣回的金币")
 	var other: OwnedCard = main.owned_card_collection.create_card(load("res://resources/cards/musketeer.tres"), main.ordinary_shop_service.rng)
@@ -118,6 +135,7 @@ func _run() -> void:
 	await _click(action)
 	check(main.owned_card_collection.get_by_instance_id(original.instance_id) == original and original.capture_state() == original_state, "撤销返回同一个原卡实例，保留成长、伤势、符文和全部贴纸")
 	check(main.owned_card_collection.get_cards().find(original) == original_index and main.run_reward_state.gold == gold, "原卡回到收藏原次序且收回售卡所得")
+	check(int(header._gold.text) == gold and not header._pending_gold.visible, "撤销及时清除卖卡待入账")
 	check(main._shop_service_slot._selected_card == original and action.text == "出售" and main._shop_service_undo.is_empty(), "撤销后原卡重回服务槽，可重新选择操作")
 	check(other.capture_state() == other_state and main._is_owned_card_deployed(other) and main.emblem_library.get_inventory_state() == inventory and main.ordinary_shop_service.rng.state == rng, "撤销不回滚其他卡、新库存、部署或随机流")
 	main._undo_shop_card_service()
@@ -130,6 +148,7 @@ func _run() -> void:
 		gold = main.run_reward_state.gold
 		for index: int in count: await _click(main._shop_board_view._sticker_host.get_child(index))
 		await _click(action)
+		check(not is_instance_valid(main._shop_sale_coins), "提取贴纸不触发售卡金币")
 		var price: int = [2, 5, 10][count - 1]
 		check(action.text == "撤销" and main.run_reward_state.gold == gold - price and main.emblem_library.get_inventory_state().size() == before_inventory.size() + count, "提取%d枚后可撤销，费用与返还贴纸一致" % count)
 		check(main._shop_board_view._amount.text == "+%d" % price, "提取撤销显示退还费用")
@@ -176,6 +195,8 @@ func _run() -> void:
 	await place(other)
 	check(action.text == "出售" and main._shop_service_undo.is_empty() and main.owned_card_collection.get_by_instance_id(original.instance_id) == null, "放入新卡结束上一笔撤销机会")
 	await _click(action)
+	# 符文教学通知覆盖左上页签，先清除通知再验证真实切页。
+	main._gameplay_teaching_toast.clear()
 	await _click(main._shop_board_view.get_node("ShoppingTab"))
 	await _click(main._shop_board_view.get_node("CardServicesTab"))
 	check(main._shop_service_undo.is_empty() and action.text == "出售" and action.disabled and main.owned_card_collection.get_by_instance_id(other.instance_id) == null, "离开再进入服务页不会恢复旧撤销")
@@ -190,16 +211,16 @@ func _run() -> void:
 	var fill: Array[Dictionary] = []
 	for index: int in 27:
 		fill.append({"instance_id": "undo_full_%d" % index, "emblem_id": "火把", "kind": "emblem", "element_sticker": false})
-	check(main.emblem_library.receive_stickers(fill), "填满28格工具箱以验收临时提取结果")
+	check(main.emblem_library.receive_stickers(fill), "建立大量库存以验收元素提取结果")
 	var full_card := _service_card("undo_full")
 	await place(full_card)
 	var full_inventory: Array = main.emblem_library.get_inventory_state()
 	var full_state := full_card.capture_state()
 	for index: int in [4, 5, 6]: await _click(main._shop_board_view._sticker_host.get_child(index))
 	await _click(action)
-	check(main.emblem_library.has_dropped_stickers() and main._shop_service_undo.stickers.size() == 3, "工具箱满后提取结果进入临时区域并仍可撤销")
+	check(main.emblem_library.get_inventory_state().size() == full_inventory.size() + 3 and main._shop_service_undo.stickers.size() == 3, "大量库存中完整接收三枚提取元素，仍可撤销")
 	await _click(action)
-	check(main.emblem_library.get_inventory_state() == full_inventory and full_card.capture_state() == full_state and not main.emblem_library.has_dropped_stickers(), "撤销临时结果还原原卡并精确回收三枚元素，无残留或重复")
+	check(main.emblem_library.get_inventory_state() == full_inventory and full_card.capture_state() == full_state, "撤销提取还原原卡并精确回收三枚元素及纸面状态")
 	var emperor: OwnedCard = main.owned_card_collection.find_first_by_definition(load("res://resources/cards/augustus_ironwall.tres"))
 	if emperor == null: emperor = main.owned_card_collection.create_card(load("res://resources/cards/augustus_ironwall.tres"), main.ordinary_shop_service.rng)
 	var companions: Array[OwnedCard] = []

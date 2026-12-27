@@ -18,6 +18,8 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	var snapshot: Dictionary = main._startup_runtime_snapshot
+	_check(main._escape_pause_menu._tasks.is_ancestor_of(main.battle_seed_panel)
+		and not main.battle_seed_panel.is_visible_in_tree(), "战斗种子只挂在 Esc 首页，桌面不显示种子控件")
 	_check(not snapshot.is_empty(), "Main 初始化完成后捕获一次启动快照")
 	var initial_restore_button := _find_button(main._escape_pause_menu, "还原")
 	_check(initial_restore_button != null and not initial_restore_button.disabled, "启动快照就绪后启用菜单还原")
@@ -94,6 +96,9 @@ func _run() -> void:
 		main._on_escape_pause_menu_requested()
 		if is_instance_valid(main._view_tween) and main._view_tween.is_running(): await main._view_tween.finished
 		if main.is_page_turning(): await main._page_tween.finished
+		_check(main.battle_seed_panel.is_visible_in_tree()
+			and not main.battle_seed_spin.get_line_edit().editable
+			and main.battle_seed_random_button.disabled, "战斗中打开 Esc 可查看本场种子，沿用原来的只读状态")
 		var blue_position: Vector2 = main.recent_bookmark_button.get_global_transform_with_canvas().origin
 		var restore_button := _find_button(main._escape_pause_menu, "还原")
 		if restore_button != null:

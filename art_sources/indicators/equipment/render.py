@@ -5,6 +5,7 @@ import argparse
 import sys
 import tempfile
 import bpy
+import bmesh
 import numpy as np
 from mathutils import Vector as V
 
@@ -31,7 +32,7 @@ def finish(obj, index):
     for slot, mat in enumerate(obj.data.materials):
         base = mat.name.startswith("FactionBase")
         spec = FINISHES[index]
-        colour = V((.76,)*3 if base else linear(spec["color"]))
+        colour = V((1.,)*3 if base else linear(spec["color"]))
         nodes = mat.node_tree.nodes
         shader = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
         vertex = nodes.new("ShaderNodeVertexColor")
@@ -47,11 +48,11 @@ def finish(obj, index):
                 v = shade.data[i if shade.domain=="CORNER" else obj.data.loops[i].vertex_index].color
                 rgb = colour.copy()
                 if not base and spec["name"]=="Diamond":
-                    mix = v[3]
-                    rgb = colour*(.67+.70*mix)
-                    rgb = rgb.lerp(V((1., 1., 1.)), max(0., (mix-.50)*1.95))
-                    if mix > .90:
-                        rgb = V((1.55, .39+(1.-mix)*6, .94))
+                    # 对应 equipment_finish.gdshader 的连续冰蓝、冷白与粉色折光。
+                    w = v[3]
+                    rgb = colour.lerp(V((.12,.42,1.28)), max(0.,1.-w/.46)*.90)
+                    rgb = rgb.lerp(V((1.06,1.13,1.25)), max(0.,1.-abs(w-.68)/.20))
+                    rgb = rgb.lerp(V((1.31,.67,1.16)), max(0.,(w-.76)/.24))
                 attr.data[i].color = (*(rgb*v[0]), 1.)
         if base:
             # 让镜面反射只取中性天光，避免蓝底把装备背光面染成蓝色。
@@ -70,7 +71,32 @@ def finish(obj, index):
     return tint
 
 
-def render(names, sheet, index, angle, yaw, pixels, samples):
+def section(obj, offset):
+    """只剖开导入的检验副本。材质接缝按位置焊接，切口必须是一条完整边界。"""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=1e-7)
+    assert all(e.is_manifold for e in bm.edges)
+    normal = obj.matrix_world.to_3x3().transposed() @ V((0,1,0))
+    plane = obj.matrix_world.inverted() @ V((0,offset*.001,0))
+    bmesh.ops.bisect_plane(bm, geom=list(bm.verts)+list(bm.edges)+list(bm.faces),
+                           plane_co=plane, plane_no=normal, clear_inner=True, dist=1e-8)
+    boundary = [e for e in bm.edges if e.is_boundary]
+    cap, = bmesh.ops.holes_fill(bm, edges=boundary)["faces"]
+    mat = bpy.data.materials.new("Cut")
+    mat.use_nodes = True
+    bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Base Color"].default_value = (.78,.52,.27,1.)
+    bsdf.inputs["Roughness"].default_value = .72
+    cap.material_index = len(obj.data.materials)
+    obj.data.materials.append(mat)
+    cap.smooth = False
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.update()
+
+
+def render(names, sheet, index, angle, yaw, pixels, samples, cut=None):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
@@ -93,7 +119,7 @@ def render(names, sheet, index, angle, yaw, pixels, samples):
     rows = (len(names)+columns-1)//columns
     step = .370 if sheet else .309
     scene.render.resolution_x = pixels*columns
-    scene.render.resolution_y = pixels*rows
+    scene.render.resolution_y = pixels*rows if cut is None else int(pixels*.52)
     scene.render.resolution_percentage = 100
     for j, name in enumerate(names):
         bpy.ops.import_scene.gltf(filepath=str(OUT/(name+".glb")))
@@ -104,6 +130,8 @@ def render(names, sheet, index, angle, yaw, pixels, samples):
         bpy.context.view_layer.update()
         mesh = next(o for o in objs if o.type=="MESH")
         base_tint = finish(mesh, index)
+        if cut is not None:
+            section(mesh,cut)
         pts = [mesh.matrix_world @ v.co for v in mesh.data.vertices]
         assert abs(min(p.z for p in pts)) < .00001
         projected = [s*p.y+c*p.z for p in pts]
@@ -119,18 +147,20 @@ def render(names, sheet, index, angle, yaw, pixels, samples):
     scene.camera = place(cam, (0, -4*c, 4*s))
     scene.camera.rotation_euler = (radians(90-angle), 0, 0)
     for label, pos, power, width, height, colour in [
-        ("Silk", (-2.20,2.90,3.50), 357, 4.7, 4.8, (1, .966, .91)),
+        ("Silk", (-2.55,2.65,4.35), 490, 4.4, 5.6, (1, .966, .91)),
         ("Strip", (2.95,1.05,.66), 59, .8, 2.8, (.87, .90, 1)),
         ("Rim", (-2.65,-3.1,.23), 125, 2.51, 1.3, (.835, .89, 1)),
         ("Blade", (-2.55,2.72,.27), 156, 2.1, 1.1, (.98,.99,1)),
-        ("Fill", (2.15,-3.25,1.80), 132, 3.7, 3.1, (1, .88, .81)),
+        ("Fill", (2.15,-3.25,1.80), 130, 3.7, 3.1, (1, .88, .81)),
+        ("Reflector", (2.7,-1.9,3.7), 109, 3.8, 4.2, (1, .98, .96)),
     ]:
         data = bpy.data.lights.new(label, "AREA")
         data.energy, data.shape = power, "RECTANGLE"
         data.size, data.size_y = width, height
         data.color = colour
         light = place(data, pos)
-        if label in {"Silk", "Fill"}: light.visible_glossy = False
+        if label == "Fill": light.visible_glossy = False
+        if label == "Reflector": light.visible_diffuse = False
     if sheet and s > 0:
         bpy.ops.mesh.primitive_plane_add(size=15, location=(0, 0, -.0004))
         mat = bpy.data.materials.new("Ink")
@@ -186,12 +216,17 @@ parser.add_argument("--sheet")
 parser.add_argument("--finish", choices=[m["name"] for m in FINISHES], default="Gold")
 parser.add_argument("--angle", type=float, default=BOARD_ANGLE)
 parser.add_argument("--yaw", type=float, default=0)
+parser.add_argument("--cut", type=float, help="单件检验图的纵向切面偏移，单位毫米")
 parser.add_argument("--pixels", type=int, default=512)
 parser.add_argument("--samples", type=int)
 args = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
 if args.sheet:
+    if args.cut is not None and len(args.names)!=1:
+        parser.error("剖面检验一次只选一枚硬币")
     index = next(i for i,m in enumerate(FINISHES) if m["name"]==args.finish)
-    render(args.names or list(MODELS), args.sheet, index, args.angle, args.yaw, args.pixels, args.samples or 30)
+    render(args.names or list(MODELS), args.sheet, index, args.angle, args.yaw, args.pixels, args.samples or 30, args.cut)
 else:
+    if args.cut is not None:
+        parser.error("剖面只用于 --sheet 检验图")
     for name in args.names or MODELS:
         atlas(name, args.samples or 26)

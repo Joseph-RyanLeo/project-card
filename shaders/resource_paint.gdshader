@@ -3,7 +3,7 @@ shader_type spatial;
 
 // 直接沿用 GLB 的顶点涂装和表面参数。单位为米，正交相机覆盖每米 100 个设计像素。
 uniform vec3 finish = vec3(0.78, 0.14, 0.0); // 粗糙度、镜面反射强度、金属度
-uniform float sample_scale = 0.0; // 独立检视可指定每个逻辑像素的采样数，桌面和快照由投影推导
+uniform float sample_scale = 0.0; // 正数为取样倍率，零由投影推导，负数用连续明暗
 varying vec2 logical_pixel;
 
 void vertex() {
@@ -27,9 +27,15 @@ void fragment() {
 
 void light() {
 	float facing = max(dot(NORMAL, LIGHT), 0.0);
-	float diffuse = mix(pixel_light(facing, logical_pixel), facing, smoothstep(0.28, 0.72, facing));
-	// 窗光按遮挡取网点。火把的距离衰减会扫过亮面，不把距离当成阴影。
-	float visibility = LIGHT_IS_DIRECTIONAL ? 1.0 - pixel_shadow(1.0 - ATTENUATION, logical_pixel) : ATTENUATION;
+	float diffuse = facing;
+	float visibility = ATTENUATION;
+	if (sample_scale >= 0.0) {
+		diffuse = mix(pixel_light(facing, logical_pixel), facing, smoothstep(0.28, 0.72, facing));
+		// 窗光按遮挡取网点。火把的距离衰减会扫过亮面，不把距离当成阴影。
+		if (LIGHT_IS_DIRECTIONAL) {
+			visibility = 1.0 - pixel_shadow(1.0 - ATTENUATION, logical_pixel);
+		}
+	}
 	// 桌面另有天光和抽屉补光，给亮色涂装和镜面留出余量。
 	DIFFUSE_LIGHT += LIGHT_COLOR * (0.64 * diffuse * visibility / PI);
 	float gloss = max(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0);

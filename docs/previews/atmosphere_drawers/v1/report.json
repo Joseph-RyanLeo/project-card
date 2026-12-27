@@ -1,0 +1,23 @@
+{
+	"checks": 155,
+	"failures": 0,
+	"fixture": "/private/tmp/project-card-atmosphere-drawers-5698",
+	"images": [
+		{
+			"image": "res://docs/previews/atmosphere_drawers/spirit_stained_forest.png",
+			"map_id": "spirit_stained_forest"
+		},
+		{
+			"image": "res://docs/previews/atmosphere_drawers/twisted_vein.png",
+			"map_id": "twisted_vein"
+		},
+		{
+			"image": "res://docs/previews/atmosphere_drawers/styx_tomb.png",
+			"map_id": "styx_tomb"
+		},
+		{
+			"image": "res://docs/previews/atmosphere_drawers/bone_tribe.png",
+			"map_id": "bone_tribe"
+		}
+	]
+}

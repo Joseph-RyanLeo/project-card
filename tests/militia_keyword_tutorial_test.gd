@@ -135,7 +135,7 @@ func _run() -> void:
 		check(maze.select_path(String(maze.run.paths[0].path_id)), "正式走过首战前事件")
 		if maze.run.get_round_kind() == "shop":
 			if is_instance_valid(main._shop_open_tween) and main._shop_open_tween.is_running(): await main._shop_open_tween.finished
-			await click_control(main._shop_leave_button)
+			await click_control(main.find_child("LeaveShopButton", true, false))
 		else: check(maze.complete_event(false, true), "正式完成前置事件")
 	check(maze.select_path(String(maze.run.paths[0].path_id)), "正式进入战斗准备")
 	hint = await expected_hint("deploy_view")

@@ -1,0 +1,101 @@
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+
+ERROR: Condition "!actions.custom_samplers.has(function->arguments[j].tex_builtin)" is true. Continuing.
+   at: _dump_node_code (servers/rendering/shader_compiler.cpp:1346)
+ERROR: Condition "!actions.custom_samplers.has(function->arguments[j].tex_builtin)" is true. Continuing.
+   at: _dump_node_code (servers/rendering/shader_compiler.cpp:1346)
+ERROR: Condition "!actions.custom_samplers.has(function->arguments[j].tex_builtin)" is true. Continuing.
+   at: _dump_node_code (servers/rendering/shader_compiler.cpp:1346)
+ERROR: Condition "!actions.custom_samplers.has(function->arguments[j].tex_builtin)" is true. Continuing.
+   at: _dump_node_code (servers/rendering/shader_compiler.cpp:1346)
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+PASS: 不同种类可共存：月亮
+PASS: 不同种类可共存：星星
+PASS: 不同种类可共存：太阳
+PASS: 不同种类可共存：任务卷轴：清扫垃圾
+PASS: 不同种类可共存：任务卷轴：临时镖客
+PASS: 不同种类可共存：任务卷轴：丰衣足食
+PASS: 日月星基础属性直接进入小队有效属性
+PASS: 同一个小队不能重复附加同名月亮
+PASS: 战斗及快照副本变更不会污染准备阵容
+PASS: 合并同名指示物保留先附加者，同时保留不同名指示物
+PASS: 指示物身份、顺序和局部位置可序列化往返
+PASS: 月亮开场拥有初始护甲8与影蔽
+PASS: 影蔽阻止敌方主目标选择，不阻止友方治疗
+PASS: 发射行动后失去影蔽并启动固定3秒恢复
+PASS: 两秒时再次行动不把恢复推迟到五秒
+PASS: 行动计时线在第三秒恢复影蔽
+PASS: 影蔽单位仍然可被光折射副效果命中
+PASS: 双方太阳携带者均保留耀眼，其他耀眼被压制
+PASS: 最后的太阳移除后其他来源的耀眼恢复
+PASS: 星星转给没有星星的友军，获得完整星星与本场额外+1，合计+2
+PASS: 星星传播未改写战前持有者和位置
+PASS: 星星基础数值真实进入攻击公式，不只改变卡面
+PASS: 日月星库存使用原比例195×189卡板，视觉底板不拦截库存图标输入
+PASS: 开发主场景提供各一枚日月星独立库存
+PASS: 月亮四倍正交图保留原命中框与投影尺寸
+PASS: 月亮使用原轮廓吸附到卡边
+PASS: 月亮主体使用多级采样，网点投影独立
+PASS: 宝石不透底，星象外侧留透明边
+PASS: 银月牙内嵌紫宝石
+PASS: 月亮事件奖励保持原预览格
+PASS: 月亮快照和携带预览沿用库存尺寸与材质
+PASS: 月亮快照和携带预览沿用库存尺寸与材质
+PASS: 月亮偏抓保持原位
+PASS: 星星四倍正交图保留原命中框与投影尺寸
+PASS: 星星使用原轮廓吸附到卡边
+PASS: 星星主体使用多级采样，网点投影独立
+PASS: 宝石不透底，星象外侧留透明边
+PASS: 金四芒星中央嵌蓝钻
+PASS: 星星事件奖励保持原预览格
+PASS: 星星快照和携带预览沿用库存尺寸与材质
+PASS: 星星快照和携带预览沿用库存尺寸与材质
+PASS: 星星偏抓保持原位
+PASS: 太阳四倍正交图保留原命中框与投影尺寸
+PASS: 太阳使用原轮廓吸附到卡边
+PASS: 太阳主体使用多级采样，网点投影独立
+PASS: 宝石不透底，星象外侧留透明边
+PASS: 金八芒太阳中央嵌红宝石
+PASS: 太阳事件奖励保持原预览格
+PASS: 太阳快照和携带预览沿用库存尺寸与材质
+PASS: 太阳快照和携带预览沿用库存尺寸与材质
+PASS: 太阳偏抓保持原位
+PASS: 任务卷轴：清扫垃圾四倍正交图保留原命中框与投影尺寸
+PASS: 任务卷轴：清扫垃圾使用原轮廓吸附到卡边
+PASS: 任务卷轴：清扫垃圾主体使用多级采样，网点投影独立
+PASS: 任务卷轴：清扫垃圾事件奖励保持原预览格
+PASS: 任务卷轴：清扫垃圾快照和携带预览沿用库存尺寸与材质
+PASS: 任务卷轴：清扫垃圾快照和携带预览沿用库存尺寸与材质
+PASS: 任务卷轴：清扫垃圾偏抓保持原位
+PASS: 任务卷轴：清扫垃圾显示原任务进度
+PASS: 任务卷轴：临时镖客四倍正交图保留原命中框与投影尺寸
+PASS: 任务卷轴：临时镖客使用原轮廓吸附到卡边
+PASS: 任务卷轴：临时镖客主体使用多级采样，网点投影独立
+PASS: 任务卷轴：临时镖客事件奖励保持原预览格
+PASS: 任务卷轴：临时镖客快照和携带预览沿用库存尺寸与材质
+PASS: 任务卷轴：临时镖客快照和携带预览沿用库存尺寸与材质
+PASS: 任务卷轴：临时镖客偏抓保持原位
+PASS: 任务卷轴：临时镖客显示原任务进度
+PASS: 任务卷轴：丰衣足食四倍正交图保留原命中框与投影尺寸
+PASS: 任务卷轴：丰衣足食使用原轮廓吸附到卡边
+PASS: 任务卷轴：丰衣足食主体使用多级采样，网点投影独立
+PASS: 任务卷轴：丰衣足食事件奖励保持原预览格
+PASS: 任务卷轴：丰衣足食快照和携带预览沿用库存尺寸与材质
+PASS: 任务卷轴：丰衣足食快照和携带预览沿用库存尺寸与材质
+PASS: 任务卷轴：丰衣足食偏抓保持原位
+PASS: 任务卷轴：丰衣足食显示原任务进度
+PASS: 拿起第一帧保留屏幕可见位置，没有中心瞬移
+PASS: 日月星按图标中心判定卡内并吸附到合法点，偏抓时指针位置不影响判定
+PASS: 点击携带可把独立指示物绑定到随从
+PASS: 放下第一帧与手持图标位置一致，再向下落到卡面
+PASS: 日月星从原手持位置下落到吸附后的遮罩合法中心
+PASS: 真实主场景的指示物库存与阵容位置通过JSON存取
+PASS: 读取后同一实例仍绑定原小队，未复制或丢失库存
+PASS: 拆队把指示物返还独立库存并显示临时卡板
+PASS: 库存内长按拖动保留自由摆放位置，不对齐固定横排
+PASS: 库存自由位置写入并从JSON恢复
+PASS: 读档后指示物回到保存的库存位置
+PASS: 真实鼠标按住移动启动原生指示物拖拽
+PASS: 真实长按拖拽松手绑定到随从，与点击携带使用同一落点逻辑
+D2-6A celestial indicator checks: 0 failures
+Godot 日志 /private/tmp/project-card-cli-pzt8u7_a.log

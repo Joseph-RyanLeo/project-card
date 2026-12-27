@@ -1,7 +1,7 @@
 """哨位、星象和委托。仅限独立的 Blender 工厂后台进程，建模坐标单位为设计像素。"""
 import sys
 from contextlib import contextmanager
-from math import cos, sin, pi, tau, radians
+from math import acos, atan2, cos, sin, pi, tau, radians
 from pathlib import Path
 
 import bmesh
@@ -17,23 +17,27 @@ ASTRAL = ("sun", "moon", "star")
 TASKS = ("cleanup", "mercenary", "supplies")
 PAINT = {
     # 同一套手涂颜料。暗边、折面、倒角亮边是固定涂装的一部分。
-    "ink": ("10142b", .08, .75), "steel": ("455881", .38, .43),
+    "ink": ("0b0a12", .08, .67), "steel": ("455881", .38, .43),
     "blue steel": ("879ecc", .36, .37), "silver": ("c6d8f3", .36, .35),
     "edge": ("f5f9ff", .32, .29), "ivory": ("fff8dc", .05, .4),
     "bronze": ("944118", .36, .45), "amber": ("df781e", .38, .39),
     "gold": ("ffbf33", .42, .32), "glint": ("ffe88b", .4, .29),
-    "navy": ("102c75", .06, .59), "royal": ("1254c7", .07, .56),
+    "navy": ("102c75", .06, .59), "royal": ("104ebb", .10, .46),
     "azure": ("358dff", .07, .48), "cyan": ("79faff", .2, .2),
     "buff": ("ffbd73", .15, .45),  # 分节护指的浅金皮革
     "cocoa": ("411f25", 0, .72), "walnut": ("783826", .03, .6),
     "chestnut": ("a8542c", .03, .58), "honey": ("df8748", .04, .52),
     "paper": ("ffdc91", 0, .74), "deckle": ("cf8642", 0, .7),
     "parchment": ("f2b960", 0, .72), "seal": ("982132", .03, .55),
-    "ruby": ("f51916", .12, .25), "flame": ("ff5231", .16, .24),
-    "plum": ("45207a", .11, .26), "violet": ("9842fd", .1, .24),
-    "lavender": ("e196ff", .09, .26), "pine": ("085e45", .1, .51),
-    "jade": ("14ad72", .1, .42), "lake": ("188ad3", .1, .41),
-    "sapphire": ("1559e2", .14, .21),
+    "ruby": ("f51916", .12, .25), "plum": ("45207a", .11, .26),
+    "pine": ("085e45", .1, .51), "jade": ("14ad72", .1, .42),
+    "lake": ("188ad3", .1, .41), "sapphire": ("1559e2", .14, .21),
+    "warm gold": ("df8016", .38, .35), "saffron": ("f5a21c", .41, .31),
+    "moon silver": ("8599c8", .42, .36), "ice": ("9ceaff", .12, .16),
+    "turquoise": ("13b5fb", .18, .16), "lapis": ("0366c7", .18, .22),
+    "garnet": ("8b1006", .18, .2), "scarlet": ("e3270b", .19, .24),
+    "cinnabar": ("ff4830", .16, .14), "grape": ("480775", .15, .22),
+    "amethyst": ("8f1bdf", .18, .24), "orchid": ("b344fa", .18, .2),
 }
 paint = {}
 frame = Matrix.Identity(4)
@@ -164,7 +168,7 @@ def stone(r, bottom, depth, bands, n=8):
 
 # 下列尺寸基于哨位正投影三视图，木座直径 43.1，靴底和剑尖共用同一落地面。
 DECK = 9.0  # 座面高度
-GRIP_Y = -12.9  # 双手、剑刃和剑柄对齐的纵深
+GRIP_Y = -13.17  # 双手、剑刃和剑柄对齐的纵深
 
 
 def pedestal():
@@ -175,7 +179,7 @@ def pedestal():
                (3.81, 20.06), (7.48, 19.38), (7.72, 19.21), (8.76, 18.42), (DECK, 18.07)],
               ["cocoa", "walnut", "chestnut", "honey", "cocoa", "walnut", wood,
                "honey", "chestnut", "honey", "chestnut"], 64)
-    with part("Shield and compass star"), place((0, -20.08, 4.75), rx=-13):
+    with part("Shield and compass star"), place((0, -19.63, 4.54), rx=-24):
         shield = mirror([(0, 5.03), (2.14, 4.33), (4.94, 4.11), (4.72, 2.33),
                          (4.07, -.33), (3.04, -2.22), (1.64, -3.53), (0, -4.58)])
         badge(shield, -1.93, 1.34, "bronze", .21)
@@ -206,7 +210,7 @@ def uniform():
         lathe([(32, 9.26), (35.48, 9.39), (41.63, 10.67), (45.44, 9.72), (47.03, 6.67)],
               ["navy", "navy", "royal", "royal", "navy", "navy"], 32, .751)
         lathe([(32.13, 9.9), (32.31, 10.22), (34.62, 10.13), (34.91, 9.87)],
-              ["cocoa", "bronze", "walnut", "chestnut", "cocoa"], 32, .776)
+              ["cocoa", "bronze", "amber", "gold", "cocoa"], 32, .776)
         # 金领先在背面包住后颈，再向前收进下颊后方。
         def collar(r, z):
             return [(r*sin(a)*(1-.47*max(0, cos(a))), -1.057*r*cos(a)*(1-.51*max(0, cos(a))), z-7.43*max(0, cos(a))) for a in circle(40)]
@@ -261,7 +265,7 @@ def pauldron(s):
         for j, (xf, zf, d, xs, zs) in enumerate(profile):
             k = sin(a)
             z = zf + (zs-zf)*k + (.76*sin(2*a)**2 if 7 <= j <= 12 else 0)
-            row.append((s*(xf + (xs-xf)*k), .43-d*cos(a), z))
+            row.append((s*(xf + (xs-xf)*k), .33-1.065*d*cos(a), z))
         rings.append(row)
     colors = ["bronze", "glint", "gold", "glint", "amber", "silver", "silver",
               "blue steel", "amber", "glint", "gold", "amber", "bronze", "steel"]
@@ -272,6 +276,10 @@ def pauldron(s):
 def arms():
     for s in (-1, 1):
         pauldron(s)
+        # 蓝衣肩缝延伸到甲片下方，从高处可见，遮住肩甲内缘下方的空隙。
+        with part("Quilted shoulder"), place((s*9.86, .05, 0)):
+            lathe([(43.15, 3.46), (44.01, 4.49), (45.22, 4.68), (47.96, 3.75), (49.69, 2.29)],
+                  ["navy", "navy", "royal", "royal", "royal", "navy"], 24, 1.49)
         with part("Leather sleeve"), place((s*13.58, .46, 42.75), rx=-15, ry=-4*s):
             lathe([(-3.11, 4.92), (-2.96, 5.08), (-2.82, 5.19), (-1.3, 5.16), (2.7, 5.07)],
                   ["cocoa", "walnut", "chestnut", "walnut", "walnut", "cocoa"], 18, 1.086)
@@ -280,7 +288,7 @@ def arms():
             rings = []
             # 分别约束肘内、肘外的曲线，使内弯的截面顺序始终一致。
             for x, r, turn, yi, zi, yo, zo in (
-                    (13.97, 3.02, 0, -3.59, 42.69, 4.86, 42.69),
+                    (13.97, 3.16, 0, -3.59, 42.69, 4.86, 42.69),
                     (14.27, 3.77, 3, -4.04, 40.64, 3.94, 38.32),
                     (14.21, 4.05, 7, -4.33, 40.03, 2.95, 35.68),
                     (14.01, 4.06, 14, -4.68, 39.78, 1.01, 33.15),
@@ -300,12 +308,12 @@ def arms():
         with part("Blue glove"), place((s*3.86, GRIP_Y, 36.67), rz=10*s, ry=90*s):
             # 手背略鼓，腕口收窄，两侧掌心扣住剑柄。
             loft([[(r*sin(a), -d*cos(a), x) for a in circle(18)] for x, r, d in
-                  ((-2.91, 3.43, 2.08), (-2.51, 3.99, 2.7), (-.64, 4.29, 3.3),
+                  ((-2.91, 3.43, 2.08), (-2.51, 3.99, 2.7), (-.64, 4.35, 3.38),
                    (.93, 3.94, 3.24), (2.07, 3.42, 2.79), (3.31, 2.66, 2.55))],
                  ["navy", "royal", "royal", "royal", "royal", "navy", "navy"])
         with part("Articulated knuckles"):
             for j in range(4):
-                z = 33.41 + 2.15*j
+                z = 33.36 + 2.16*j
                 lift = (.4, 0, 0, .33)[j]
                 w = (2.33, 2.54, 2.55, 2.39)[j]
                 # 四道蓝色指根和四枚金皮护片分别环抱剑柄，两只手保留中缝。
@@ -345,102 +353,197 @@ def sword():
 
 
 def helm(variant):
-    # 帽檐的 V 形线在前方压低，往后抬至枕部。下沿在颈前给剑首留空。
+    # 从眼缝到后脑连续放样。帽沿高度、后脑宽度、盔顶弧率随盔型独立变化。
+    heavy = variant == 3
+    rx = (9.52, 9.37, 9.52, 9.32)[variant]
+    ry = (10.63, 10.17, 10.57, 10.02)[variant]
+    top = (67.56, 65.42, 67.17, 65.63)[variant]
+    peak = (1.42, 1.06, 1.22, .94)[variant]
+
     def brow(a):
-        return 50.84 + 7.85*abs(sin(a)) + .94*(1-cos(a)) if cos(a)>0 else 59.63 + .45*abs(cos(a))
+        front = (51.97, 53.01, 52.22, 55.36)[variant]
+        rise = (5.91, 4.96, 5.79, 3.28)[variant]
+        return front + rise*(abs(sin(a)) if cos(a)>0 else 1) + .72*max(0, -cos(a))
 
-    def curve(a, r, h):
-        wedge = max(0, 1-abs(sin(a))*1.37)*max(0, cos(a))
-        return (r*sin(a), -1.033*r*cos(a)-wedge*1.14-max(0, -cos(a))**2*max(0, h-59.5)*.179, h)
+    def curve(a, scale, z):
+        nose = peak*max(0, cos(a)-1.42*abs(sin(a)))
+        return (rx*scale*sin(a), -(ry*cos(a)+nose)*scale, z)
 
-    with part("Visor lining"):
-        loft([[(r*sin(a), -r*cos(a)*(1.106 if cos(a)>0 else .948), z) for a in circle(40)]
-              for z, r in ((43.82, 7.97), (47.85, 8.57), (51.63, 8.94), (55.88, 9.26), (59.68, 8.65))], "ink")
-    with part("Visor and cheek plates"):
-        for s in (-1, 1):
+    with part("Blackened inner helm"):
+        loft([[(r*sin(a), -r*cos(a)*1.115, z) for a in circle(48)]
+              for z, r in ((44.75, 7.6), (47, 8.06), (52.5, 8.47), (58, 8.65), (60, 7.55))], "ink")
+
+    # 脸甲的内边随视缝折向太阳穴。尖盔下巴闭合，另三顶为 T 形开口。
+    for side in (-1, 1):
+        with part("Faceted bevor"):
             path = []
-            for angle in (10, 14, 21, 28, 35, 41, 44, 45, 46, 49, 55, 63, 72, 81, 90, 99, 108,
-                          117, 126, 135, 144, 153, 162, 171, 179.96):
-                a = radians(s*angle)
-                lo = 43.04 + 3.95*abs(sin(a)) + 1.6*(1-cos(a))
-                hi = brow(a) - (4.28 if angle<=41 else 4.11 if angle==44 else .31)
-                path.append([curve(a, r, h) for r, h in
-                             [(8.12, lo+.31), (8.57, lo), (9.3, lo+.15), (10.45, hi-.32),
-                              (10.43, hi-.07), (10.25, hi+.1), (8.53, hi+.17)]])
-            loft(path, ["silver"]+[["steel", "steel", "silver", "silver", "edge", "blue steel", "steel"]]*(len(path)-1)+["steel"])
-            # 眼睛沿黑色衬甲切线嵌入，和两侧银色下颊之间留一道完整暗缝。
-            eyes = []
-            for angle, depth, half in ((10, 1.34, .085), (14, 1.65, .71), (20, 2.03, 1.17),
-                                       (25, 2.21, 1.28), (31, 2.02, 1.21), (35, 1.57, .81), (37, 1.03, .06)):
-                a = radians(angle*s)
-                eyes.append([(r*sin(a), -r*cos(a)*1.039, brow(a)-depth+w)
-                             for r, w in ((8.66, -half), (10.27, -half), (10.27, half), (8.66, half))])
-            loft(eyes, "ivory")
-            with place((s*9.4, 1.23, 54.36), ry=90*s):
-                lathe([(-1.23, 3.81), (.65, 3.97), (1.32, 3.88), (1.53, 3.72)],
-                      ["bronze", "amber", "gold", "glint", "gold"], 24)
-                disc(2.91, 1.42, 1.72, "amber", .12, 24)
+            cutoff = (48, 55, 53, 49)[variant]
+            angles = [(.04 if not variant else 7.7), 12, 18, 24, 30, 36, 41, cutoff-1, cutoff,
+                      cutoff+2, cutoff+5, 61, 66, 73, 80, 87, 94, 102, 110, 118, 126, 134, 142, 150, 158, 166, 174, 179.96]
+            for t in angles:
+                a = radians(t*side)
+                base = (43.09, 43.38, 43.17, 43.31)[variant]
+                lo = base + (3.91 if not heavy else 3.17)*abs(sin(a)) + 2.38*(1-cos(a))
+                lip = (4.13, 4.61, 4.45, 4.26)[variant] if t <= cutoff else (.99 if t == cutoff+2 else .03)
+                hi = brow(a)-lip
+                cheek = .953 if variant else .97
+                path.append([curve(a, r, z) for r, z in (
+                    (.81, lo+.2), (.923, lo), (cheek, lo+.29), (1.002, hi-.42),
+                    (1.006, hi-.18), (.986, hi), (.80, hi+.14))])
+            loft(path, ["edge"]+[["steel", "steel", "blue steel", "silver", "edge", "silver", "blue steel"]]*(len(path)-1)+["silver"])
+        with part("Ivory eye"):
+            rows = []
+            for t, mid, half in ((10, 1.37, .06), (14, 1.76, .73), (20, 2.15, 1.22), (26, 2.19, 1.25),
+                                 (32, 1.96, 1.14), (37, 1.62, .74), (40, 1.19, .07)):
+                a = radians(t*side)
+                rows.append([curve(a, r, brow(a)-mid+h) for r, h in ((.73, -half), (.938, -half), (.938, half), (.73, half))])
+            loft(rows, "ivory")
+        if variant == 1:
+            with part("Gilded hinge"), place((side*9.13, .79, 53.56), ry=90*side):
+                lathe([(-1.3, 3.32), (.28, 3.54), (.68, 3.22), (.89, 2.95), (1.0, 2.49), (1.21, 2.26)],
+                      ["bronze", "amber", "gold", "glint", "amber", "gold", "gold"], 32)
+        if variant in (2, 3):
+            # 眼缝外的金框从眉檐延伸到颊部，边线始终贴着曲面。
+            path = []
+            for t0, t1, z0, z1 in ([(22, 23, 50.01, 49.89), (29, 32, 51.08, 50.37), (45, 50, 53.09, 51.71),
+                                  (52, 62, 53.69, 52.66), (55, 66, 55.26, 55.24), (56, 69, 58.45, 58.69)] if not heavy else
+                                 [(23, 24, 46.03, 46.26), (24, 31, 47.97, 47.82), (25, 33, 50.36, 50.02),
+                                  (37, 48, 51.73, 51.24), (45, 60, 52.65, 52.29), (50, 64, 56.1, 55.81), (51, 65, 59, 59.43)]):
+                def stripe(u, r, h=0):
+                    return curve(radians(side*(t0+u*(t1-t0))), r, z0+u*(z1-z0)+h)
+                path.append([stripe(0, .876), stripe(0, 1.013), stripe(.08, 1.035), stripe(.91, 1.034), stripe(1, 1.013), stripe(1, .87)])
+            with part("Golden cheek rail"):
+                loft(path, ["gold"]+[["bronze", "amber", "glint", "gold", "amber", "bronze"]]*(len(path)-1)+["gold"])
 
-    with part("Silver sallet"):
-        path = circle(48)
-        loft([[curve(a, r, brow(a)+dz) for a in path]
-              for r, dz in ((10.17, -.15), (10.94, .1), (11.19, 2.44), (10.97, 2.78), (10.43, 2.87))]
-             + [[(r*sin(a), -r*cos(a)*1.059, h-(max(0,cos(a))**2)*max(0,66.94-h)*.98) for a in path]
-                for h, r in ((63.38, 9.39), (66.26, 6.41), (67.93, 3.81), (68.31, 1.75))],
-             ["steel", "blue steel", "silver", "edge", "edge", "silver", "silver", "silver", "silver", "edge"])
-    with part("Crown ridge"):
-        def ridge(x, width, gilded):
-            rings = []
-            for y, z, slope, rise in (
-                    (-12.43, 53.16, 1.5, 1.93), (-12.34, 55.34, 8, 1.34), (-11.31, 60.67, 23, .39),
-                    (-7.94, 65.37, 51, .09), (-3.72, 68.1, 74, .04), (0, 68.78, 90, 0),
-                    (3.87, 68.19, 107, 0), (7.38, 66.09, 123, 0), (10.98, 62.42, 151, 0),
-                    (11.62, 60.54, 174, 0), (10.61, 54.62, 177, 0), (9.46, 49.38, 179, 0)):
-                def p(u, h):
-                    return (x+u*width, y-h*cos(radians(slope)), z+h*sin(radians(slope))+rise*abs(u)-.033*x*x)
-                rings.append([p(-1, -2.1), p(-1, .28), p(-.91, .43), p(0, .97),
-                              p(.91, .43), p(1, .28), p(1, -2.1)])
-            stripe = (["bronze", "amber", "glint", "gold", "gold", "glint", "amber"]
-                      if gilded else ["steel", "blue steel", "edge", "silver", "silver", "edge", "blue steel"])
-            loft(rings, ["silver"]+[stripe]*(len(rings)-1)+["blue steel"])
-        if variant == 3:
-            ridge(-2.54, 1.26, False)
-            ridge(2.54, 1.26, False)
-        else:
-            ridge(0, 2.87 if not variant else 2.26, variant == 1)
+    def dome(x, y, up, lift=0):
+        # 以单位半球为参数，冠脊和嵌条随同一曲面弯曲，正上方和侧面都可读。
+        a = atan2(x, -y)
+        neck = 60.88
+        rim = brow(a)+2.27
+        z = neck+(top-neck)*up+(rim-neck)*(1-up)**2
+        nose = peak*max(0, -y-1.42*abs(x))*(1-up)
+        return (x*(rx+lift), y*(ry+lift)-nose, z+lift*up)
 
+    with part("Visor brim and vaulted crown"):
+        rings = []
+        for r, dz in ((.95, -.18), (1.032, .025), (1.045, 2.05), (1.025, 2.29), (1, 2.27)):
+            rings.append([curve(a, r, brow(a)+dz) for a in circle(56)])
+        for angle in (6, 13, 21, 30, 39, 48, 57, 66, 75, 84):
+            t = radians(angle)
+            rings.append([dome(sin(a)*cos(t), -cos(a)*cos(t), sin(t)) for a in circle(56)])
+        trim = (["blue steel", "silver", "edge", "silver"] if variant<2 else
+                ["amber", "gold", "glint", "amber"] if not heavy else
+                ["blue steel", ["gold" if cos(a)>0 else "blue steel" for a in circle(56)],
+                 ["glint" if cos(a)>0 else "silver" for a in circle(56)], "blue steel"])
+        loft(rings, ["steel"]+trim+["silver"]*(len(rings)-4))
 
-    if variant == 1:
-        with part("Pair of gilded wings"):
-            for s in (-1, 1):
-                with place((s*11.27, 1.56, 53.75), rz=42*s, rx=-21):
-                    for i in range(3):
-                        h = 9.25-2.18*i
-                        with place((s*1.26*i, 0, 0), ry=s*(8+13*i)):
-                            wing = [(s*x, z) for x, z in
-                                    [(-1.48, .6), (-1.33, h*.65), (1.21, h), (1.93, h*.5), (.89, -.86)]]
-                            badge(wing, -1, 1, "gold", .29)
-                            badge(shape(wing, .57, 0, .89), .93, 1.24, "glint", .07)
-    if variant == 2:
-        with part("Swept crest"), place((0, 0, 17.53)):
-            disc(2.77, 50.96, 53.39, "gold", .34, 14)
-            for i, width in enumerate((1, .86, .67)):
-                tuft = []
-                for y, z, r in ((.1, 51.86, 1.43), (.8, 54.3, 2.75), (3.91, 56.1, 3.66),
-                                (8, 56.67, 3.67), (12.83, 55.14, 2.96), (16.4, 51.71, .26)):
-                    tuft.append([(width*r*sin(a)+(i-1)*1.42, y+i*.36, z+r*.69*cos(a)-i*.63)
-                                 for a in circle(10)])
-                loft(tuft, ("royal", "azure", "navy")[i])
-    if variant == 3:
-        with part("Horns"), place((0, 0, 15.69)):
-            for s in (-1, 1):
+    def band(name, left, right, height, tint, first=0, last=180):
+        # 沿前额—头顶—后颈扫掠一条变宽的封闭脊。左右边界按冠弧参数求值。
+        with part(name):
+            path = []
+            for j in range(33):
+                u = j/32
+                t = radians(first+(last-first)*u)
+                def p(k, h):
+                    x = (left(u)*(1-k)+right(u)*k)/rx
+                    r = (1-x*x)**.5
+                    return dome(x, -r*cos(t), r*sin(t), h)
+                path.append([p(0, -.72), p(0, height*.59), p(.065, height*.83), p(.5, height),
+                             p(.935, height*.83), p(1, height*.59), p(1, -.72)])
+            loft(path, [tint[3]]+[tint]*(len(path)-1)+[tint[3]])
+
+    steel = ["steel", "blue steel", "edge", "silver", "silver", "edge", "blue steel"]
+    gold = ["bronze", "amber", "glint", "gold", "gold", "glint", "amber"]
+    if not variant:
+        def rib(u):
+            return .19+2.32*sin(pi*u)**.67
+        band("Tapered blade comb", lambda u:-rib(u), rib, 1.36, steel)
+        for s in (-1, 1):
+            band("Sapphire inlay", lambda u:s*(rib(u)-.07), lambda u:s*(rib(u)+.17+3.43*sin(pi*u)**.87), .31,
+                 ["navy", "navy", "royal", "royal", "royal", "navy", "navy"])
+    elif variant == 1:
+        def width(u):
+            return .16 + 4.8*sin(min(1, u*1.93)*pi*.5)**.63
+        band("Gold plume channel", lambda u:-width(u), width, .98, gold, 0, 166)
+        for s in (-1, 1):
+            band("Fluted gold rail", lambda u:s*(width(u)-.67), lambda u:s*(width(u)+.22), 1.3, gold, 13, 159)
+        # 三道独立弧羽伏在鎏金槽内，前视为扇面，侧视为后掠的弓形。
+        for i in (-1, 0, 1):
+            with part("Swept cobalt plume"):
+                path = []
+                for y, z, width, depth, turn, spread in (
+                     (-7.8, 63.36, .98, .61, 8, 1.7), (-7.49, 65.68, 1.48, 1.24, 19, 2.37),
+                     (-6.2, 68.04, 2.08, 1.62, 40, 3.04), (-4.18, 69.71, 2.43, 1.86, 63, 3.55),
+                     (-1.37, 70.6, 2.6, 1.99, 81, 3.91), (1.74, 70.65, 2.59, 1.94, 99, 3.94),
+                     (4.63, 69.91, 2.41, 1.86, 116, 3.89), (7.82, 67.93, 1.85, 1.46, 134, 3.24),
+                     (10.11, 65.02, 1.19, 1.02, 151, 1.8), (11.38, 61.91, .11, .11, 164, .52)):
+                    side = abs(i)
+                    path.append([(i*spread+width*(1-.13*side)*sin(a), y+side*.52-depth*cos(a)*cos(radians(turn)),
+                                  z-1.62*side+depth*cos(a)*sin(radians(turn))) for a in circle(18)])
+                plumes = ["navy" if cos(a)<-.1 else "royal" for a in circle(18)]
+                loft(path, ["navy"]+[plumes]*(len(path)-1)+["navy"])
+    elif variant == 2:
+        band("Silver crown spine", lambda u:-.16-1.56*min(u*7, 1), lambda u:.16+1.56*min(u*7, 1), 1.25, steel, 74, 180)
+        for s in (-1, 1):
+            band("Swept silver flute", lambda u:s*(3.85+3.62*sin(pi*u)), lambda u:s*(4.05+4.26*sin(pi*u)), .44, steel, 19, 162)
+        # 徽记随帽壳弯曲。金边、蓝底和星脊用相同的角坐标，隆起的银脊在徽记上端收口。
+        def emblem(x, v, depth):
+            t = radians(39+v*37.5-5.9*(1-v*v))
+            u = x/rx
+            c = (1-u*u)**.5
+            return dome(u, -c*cos(t), c*sin(t), depth)
+
+        def raised_polygon(angles, radius, levels, finish):
+            border = []
+            for i, p in enumerate(angles):
+                a, b = Vector(p), Vector(angles[(i+1)%len(angles)])
+                border += [a.lerp(b, t/8) for t in range(8)]
+            loft([[emblem(x*r*radius, y*r, h) for x, y in border] for r, h in levels], finish)
+
+        with part("Cobalt lozenge"):
+            raised_polygon(diamond(1, 1), 5.72, [(1, -.88), (1, .52), (.967, .78), (.895, .78), (.842, .64),
+                          (.72, .64), (.59, .65), (.44, .66), (.29, .66), (.12, .66)],
+                           ["steel", "amber", "glint", "gold", "navy"]+["royal"]*6)
+        with part("Raised compass star"):
+            points = [(sin(a)*(.33 if j%2 else 1), cos(a)*(.25 if j%2 else .857)) for j, a in enumerate(circle(8))]
+            rays = [c for c in ("gold", "amber", "gold", "amber", "warm gold", "gold", "glint", "gold") for _ in range(8)]
+            raised_polygon(points, 4.91, [(1, .23), (1, .79), (.91, .96), (.66, 1.29), (.38, 1.67), (.048, 2.04)],
+                           ["bronze", "amber", "gold", rays, rays, rays, "gold"])
+    else:
+        with part("Wide golden brow"):
+            path = []
+            for j in range(49):
+                a = radians(-74+148*j/48)
+                def lip(k, z):
+                    return curve(a, k, brow(a)+z)
+                path.append([lip(.91, -.08), lip(1.061, -.08), lip(1.095, .14), lip(1.095, 2.19),
+                             lip(1.067, 2.43), lip(.942, 3.83), lip(.911, 3.92), lip(.855, 3.7), lip(.806, 2.11)])
+            loft(path, ["amber"]+[["bronze", "amber", "gold", "gold", "glint", "gold", "glint", "amber", "bronze"]]*48+["amber"])
+
+        # 重盔上方的横箍贴着冠壳，侧面的阶差在高俯角下仍能辨识。
+        with part("Raised crown band"):
+            angles = circle(56)
+            def shell_ring(theta, lift):
+                t = radians(theta)
+                return [dome(sin(a)*cos(t), -cos(a)*cos(t), sin(t), lift) for a in angles]
+            loft([shell_ring(t, h) for t, h in ((16, -.23), (16, .28), (18, .36), (27, .43), (28, .31), (30, -.31))],
+                 ["steel", "steel", "silver", "silver", "edge", "blue steel", "steel"])
+        # 圆筒盔后部由两道横向银箍和下缘金箍扣紧。
+        with part("Horizontal reinforcement bands"):
+            for h, r, color in ((50.27, 1.033, "gold"), (53.6, 1.008, "silver"), (57.29, 1.004, "blue steel")):
                 rings = []
-                for x, y, z, r, turn in ((8.81, 1, 42.11, 2.19, 0), (12.29, 1.4, 42.67, 3.19, 14),
-                                           (13.4, 1.55, 43.05, 3.16, 24), (15.42, 1.8, 44.72, 2.21, 51),
-                                           (16.57, 2.25, 47.12, 1.21, 78), (16.66, 3, 51.1, .16, 93)):
-                    rings.append([(s*(x-r*sin(radians(turn))*cos(a)), y+r*sin(a),
-                                   z+r*cos(radians(turn))*cos(a)) for a in circle(10)])
-                loft(rings, ["bronze", "amber", "gold", "edge", "silver", "edge", "edge"])
+                for i in range(41):
+                    a=radians(53+254*i/40)
+                    rings.append([curve(a, k, z) for k, z in
+                                  ((.87, h), (r, h+.04), (r+.023, h+.27), (r+.023, h+2.03), (r, h+2.21), (.87, h+2.23))])
+                loft(rings, [color]+[["steel", "amber" if color=="gold" else "steel", color, color,
+                            "glint" if color=="gold" else "silver", "steel"]]*(len(rings)-1)+[color])
+        band("Heavy silver bar", lambda u:-2.66-.67*sin(pi*u), lambda u:2.66+.67*sin(pi*u), 1.88, steel, 24, 180)
+        with part("Nape guard"):
+            loft([[(x, y, z) for x, y in ((-2.72, 8.68), (-2.73, 10.87), (-2.46, 11.24), (0, 11.68),
+                                       (2.46, 11.24), (2.73, 10.87), (2.72, 8.68))] for z in (50.19, 61.11)],
+                 ["steel", ["steel", "blue steel", "edge", "silver", "silver", "edge", "blue steel"], "silver"])
+
 
 
 def sentry(variant):
@@ -450,35 +553,24 @@ def sentry(variant):
     sword()
     with place((0, 1.37, 0)):
         helm(variant)
-    # 只柔化哨位的曲面。保留剑脊、棱顶、切面盔饰和换色处的硬边。
+    # 保留剑脊和两处金属星徽的硬边，盔甲弧面按面夹角柔化。
     for obj in bpy.context.scene.objects:
-        if obj.name in ("Sword blade", "Shield and compass star", "Crown ridge", "Horns", "Swept crest"):
+        if obj.name in ("Sword blade", "Shield and compass star", "Raised compass star"):
             continue
-        hull = bmesh.new()
-        hull.from_mesh(obj.data)
-        hull.normal_update()
-        for f in hull.faces:
-            f.smooth = len(f.verts) == 4
-        for e in hull.edges:
-            a, b = e.link_faces
-            e.smooth = a.material_index == b.material_index and e.calc_face_angle() < radians(32)
-        hull.to_mesh(obj.data)
-        hull.free()
+        smooth_plates(obj, 32)
 
 
-def rays(n, radius, waist, stretch, height, secondary):
-    """射线沿中线隆起，朝侧边收尖，背面留平底。"""
-    angles = circle(2*n)
-    def section(k, z, crown=0):
-        loop = []
-        for j, a in enumerate(angles):
-            r = waist if j%2 else radius * (secondary if j%4 else 1)
-            loop.append((k*r*sin(a), -k*r*cos(a)*stretch, z+(0 if j%2 else crown)))
-        return loop
-    planes = ["gold" if i%2 else "amber" for i in range(2*n)]
-    loft([section(.93, .5), section(1, 1.18), section(1, height*.64, -.43),
-          section(.947, height*.72), section(.926, height*.84), section(.39, height*.94, 2.58)],
-         ["bronze", "walnut", "bronze", "amber", "glint", planes, "gold"])
+def smooth_plates(obj, angle):
+    hull = bmesh.new()
+    hull.from_mesh(obj.data)
+    hull.normal_update()
+    for f in hull.faces:
+        f.smooth = len(f.verts) == 4
+    for e in hull.edges:
+        a, b = e.link_faces
+        e.smooth = a.material_index == b.material_index and e.calc_face_angle() < radians(angle)
+    hull.to_mesh(obj.data)
+    hull.free()
 
 
 def starlet(x, y, z, r, color, depth=.32):
@@ -487,77 +579,111 @@ def starlet(x, y, z, r, color, depth=.32):
     plate(shape(points, 1, x, y), z-depth, z, color)
 
 
+def rays(count, radius, waist, height, aspect, diagonal=1):
+    """厚实星体的平底、圆尖倒角和正面折坡共用轮廓，正面直接收向宝石。"""
+    vertices = []
+    for i, a in enumerate(circle(2*count)):
+        r = waist if i%2 else radius*(diagonal if i%4 else 1)
+        vertices.append(Vector((r*sin(a), -r*aspect*cos(a))))
+    shape = []
+    facets = []
+    for i, v in enumerate(vertices):
+        prev = vertices[i-1]
+        nxt = vertices[(i+1)%len(vertices)]
+        cut = (.54 if i%2 else 1.32) if count == 4 else (.35 if i%2 else 1.74)
+        a = v+(prev-v).normalized()*cut
+        b = v+(nxt-v).normalized()*cut
+        for j in range(5):
+            t = j/4
+            shape.append((1-t)**2*a+2*t*(1-t)*v+t*t*b)
+            facets.append("gold" if (i+(j>2))%2 else "saffron")
+    def path(scale, z):
+        return [(v.x*scale, v.y*scale, z) for v in shape]
+    loft([path(.95, 0), path(.988, .16), path(1, .46), path(1, height-.43),
+          path(.993, height-.15), path(.977, height), path(.185, height+radius*(.208 if count==8 else .219))],
+         ["amber", "bronze", "amber", "warm gold", "gold", "glint", facets, "gold"])
+
+
+def jewel(r, z, h, hues):
+    """圆形台面和交错冠部。每一大刻面连接上下两圈的半边，完全依靠真实切面反光。"""
+    dark, body, hot = hues
+    def ring(k, d, turn):
+        return [(r*k*sin(a+turn), -r*k*cos(a+turn), z+d*h) for a in circle(10)]
+    # 除台面外，以偏转小半格的截面形成斜切棱。
+    def colors(offset):
+        return [hot if i in (6, 7) else dark if i in offset else body for i in range(10)]
+    loft([ring(.85, 0, 0), ring(1, .26, 0), ring(.963, .49, .02), ring(.773, .806, .04), ring(.483, 1, .085)],
+         [dark, dark, colors((0, 1, 2, 3)), colors((0, 1, 2)), colors(()), body])
+
+
 def sun():
-    with part("Eight sunbeams"):
-        rays(8, 21.5, 13.99, 1.158, 6.6, .855)
-        disc(12.93, 0, 4, "bronze", .62, 32)
-        # 镜背的刻纹和圆足。
-        disc(10.2, -.1, .18, "amber", .08, 32)
-        disc(9.36, -.18, .05, "bronze", .08, 32)
-    with part("Solar circlet"):
-        lathe([(3.96, 13.73), (5.62, 14.16), (6.36, 14.06), (6.67, 13.48),
-               (7.15, 13.28), (8.66, 12.21), (8.93, 11.29), (9.36, 10.84)],
-              ["bronze", "amber", "gold", "glint", "bronze", "gold", "glint", "gold", "bronze"], 32)
-        for j in range(8):
-            with place(rz=45*j):
-                with place((0, -12.56, 8.18), rx=49):
-                    plate(diamond(.99, 1.03), -.42, .49, "amber", .14)
-                    plate(diamond(.58, .71), .37, .58, "glint", .06)
-        disc(10.33, 8.53, 9.64, "amber", .21, 24)
-        disc(9.77, 9.21, 9.95, "seal", .18, 24)
-    with part("Heart of fire"):
-        stone(9.1, 9.42, 6.53, ("seal", "ruby", "flame"), 12)
-        with place((-2.61, 1.87, 15.91), rx=0):
-            starlet(0, 0, .19, 1.97, "ivory")
+    with part("Eight rounded solar rays"):
+        rays(8, 21.75, 13.59, 8.22, 1.033, .924)
+    with part("Burnished circular bezel"), place((0, 0, 1.77)):
+        # 内缘下沉包围圆红宝石，外缘只留一圈连续素金。
+        lathe([(7.39, 11.95), (8.44, 12.08), (10.57, 12.08), (10.99, 11.87),
+               (11.06, 11.71), (11.06, 9.15), (10.91, 8.98), (10.04, 8.73)],
+              ["amber", "amber", "warm gold", "gold", "glint", "gold", "glint", "amber", "garnet"], 72)
+    with part("Round vermilion corundum"):
+        jewel(8.68, 10.59, 5.46, ("garnet", "scarlet", "cinnabar"))
 
 
 def star():
-    with part("Polar cross"):
-        rays(4, 17.95, 7.67, 1.077, 5.85, .858)
-        # 交叉星芒间露出一圈较深的金边。
-        disc(6.78, 0, 4.33, "bronze", .51, 24)
-        disc(5.77, -.15, .23, "amber", .11, 24)
-    with part("Diamond setting"):
-        disc(7.04, 5.74, 7.7, "gold", .49, 4)
-        disc(5.84, 7.11, 8.16, "glint", .34, 4)
-        disc(5.11, 7.86, 8.37, "navy", .15, 4)
-        stone(4.72, 8.03, 3.81, ("sapphire", "lake", "cyan"), 4)
-        with place((-.99, .77, 11.81)):
-            starlet(0, 0, .19, .94, "edge")
+    with part("Four bevelled gold points"):
+        rays(4, 15.88, 7.96, 8.13, 1.076)
+    with part("Recessed diamond seat"), place((0, 0, .99)):
+        lathe([(9.42, 5.85), (10.2, 5.79), (10.38, 5.56), (10.38, 4.77),
+               (10.19, 4.49), (10.16, 4.26)],
+              ["amber", "warm gold", "glint", "gold", "amber", "ink", "navy"], 4, 1.11)
+    with part("Azure diamond"), place((0, 0, .99)):
+        def layer(r, z):
+            return [(x, y, z) for x, y in diamond(r, r*1.11)]
+        loft([layer(4.19, 10.06), layer(4.15, 10.43), layer(3.46, 11.13), layer(.28, 12.42)],
+             ["navy", "sapphire", ["cyan", "azure", "sapphire", "lake"],
+              ["ice", "turquoise", "lapis", "azure"], "cyan"])
 
 
 def moon():
-    with part("Silver crescent"):
-        rows = []
-        for j in range(33):
-            t = .015+.97*j/32
-            a, b = radians(90+270*t), radians(147+156*t)
-            outer = Vector((13*cos(a), 13*sin(a)))
-            inner = Vector((7.9+9.404*cos(b), 7.9+9.404*sin(b)))
-            def p(k, z):
-                x, y = outer.lerp(inner, k)
-                return (x, 1.12*y, z)
-            rows.append([p(.07, 0), p(0, 1.27), p(0, 4.22), p(.045, 5.14), p(.2, 6.15),
-                         p(.65, 6.86+sin(t*pi)*.63), p(.91, 6.19), p(1, 5.57), p(1, 1.42), p(.87, 0)])
-        bands = ["steel", "steel", "blue steel", "silver", "edge",
-                 "silver", "blue steel", "silver", "steel", "blue steel"]
-        loft(rows, ["edge"]+[bands]*(len(rows)-1)+["edge"])
-        # 银桥藏在月牙与宝石下方，把月珠固定到内弧。
-        with place(rz=-42):
-            plate([(-1.9, -6), (1.9, -6), (1.9, 10), (-1.9, 10)], .74, 3.5, "steel", .51)
-        with place((-6.2, -6.36, 6.8), rx=7, ry=-7):
-            starlet(0, 0, .22, 2.51, "steel", .71)
-            starlet(0, 0, .32, 1.65, "gold")
-    with part("Amethyst"), place((5.37, 6.29, 0)):
-        lathe([(0, 4.06), (.88, 5.12), (3.73, 5.53), (4.71, 5.48), (5.06, 5.13)],
-              ["steel", "steel", "blue steel", "silver", "edge", "plum"], 16)
-        stone(4.93, 4.44, 4.69, ("plum", "violet", "lavender"), 10)
-        with place((-1.18, .93, 9.11)):
-            starlet(0, 0, .26, 1.24, "edge")
+    # 将两个相交圆的长弧成对配准，天然形成两端渐窄的月牙。紫宝石坐在内弧里。
+    radius, inside = 13.06, 8.0
+    center = Vector((5.04, 3.45))
+    d = center.length
+    direction = atan2(center.y, center.x)
+    start = acos((radius**2+d**2-inside**2)/(2*radius*d))
+    inset = acos((radius**2-d**2-inside**2)/(2*inside*d))
+    with part("Hammered silver crescent"):
+        sections = []
+        for i in range(65):
+            t = .009+.982*i/64
+            a, b = direction+start+t*(tau-2*start), direction+inset+t*(tau-2*inset)
+            outer = Vector((radius*cos(a), radius*sin(a)))
+            inner = center+Vector((inside*cos(b), inside*sin(b)))
+            def point(u, z):
+                x, y = outer.lerp(inner, u)
+                return x, y, z
+            rise = sin(pi*t)**.54
+            sections.append([point(.055, 0), point(.008, .37), point(0, .62), point(0, 7.6),
+                             point(.017, 7.92), point(.052, 8.2), point(.187, 8.34+.55*rise),
+                             point(.4, 8.55+1.01*rise), point(.604, 8.55+.96*rise),
+                             point(.82, 8.38+.56*rise), point(.95, 8.25), point(.987, 8.03),
+                             point(1, 7.64), point(1, .51), point(.944, 0)])
+        bands = ["steel", "steel", "blue steel", "moon silver", "silver", "edge",
+                 "silver", "silver", "silver", "silver", "silver", "edge", "blue steel", "steel", "steel"]
+        loft(sections, ["silver"]+[bands]*(len(sections)-1)+["silver"])
+    with place((center.x-.47, center.y-.34, 0)):
+        with part("Lunar inner socket"):
+            lathe([(.43, 6.94), (.77, 7.51), (6.33, 7.57), (6.59, 7.31), (6.67, 6.68)],
+                  ["steel", "steel", "moon silver", "steel", "plum", "plum"], 48)
+        with part("Inset amethyst"):
+            jewel(6.97, 5.41, 5.74, ("grape", "amethyst", "orchid"))
 
 
 def astral(key):
-    {"sun": sun, "moon": moon, "star": star}[key]()
+    {"sun":sun, "moon":moon, "star":star}[key]()
+    for ob in bpy.context.scene.objects:
+        if ob.name in ("Hammered silver crescent", "Burnished circular bezel", "Lunar inner socket"):
+            smooth_plates(ob, 40)
+
 
 
 def parchment(dark, dye):

@@ -1,0 +1,24 @@
+{
+  "captured_utc": "2026-12-26T05:48:53",
+  "loaded_map_sources": {
+    "bone_tribe": "4abd7e577dd0911af6c3370baedde9561d42bf6e6b65145ed5495be584bb30e7",
+    "spirit_stained_forest": "1ee840f3a42f09d7ca2d2dffe97743cf347d1481626cf023f02d1bb3b71ef539",
+    "styx_tomb": "bc5e9e1f4030d838c2d956d47b272453afb91176054dc59d23201ee3c9ec7627",
+    "twisted_vein": "37b73e0c64df81cda7e86e1ebb8ecd4e6d9cec0153d08e76e23fa145324b17fc"
+  },
+  "review_build_sources": {
+    "scripts/ui/table_lighting.gd": "940bbe4498f8ea84163cc322b543817ae42030939fe25cf01b7b3d31298ef46e",
+    "scripts/ui/table_atmosphere.gd": "b64bda7ca6d160eb7a590e8aa9e6322f59f39afcc8815960eaf8e6974c7c2de7",
+    "scripts/ui/event_decor_view.gd": "6b79238ba52842510c8cf16f3314ab0cf151b571525d650331398d11d4b6fc21",
+    "scripts/ui/run_collection_book.gd": "f5c5954eafff8d690bb571afebf7e05ee6f170568b2fa060cc285eacb510d7e5",
+    "scripts/ui/book_cover_transition.gd": "6597ed74038071903d4f522ac8e31431df8b8d4acb63f5a17eb8d97c2cb9c175",
+    "scripts/main.gd": "c7bfb202bff851d75e4ede62615f69f604cbc4f5b0b648ac3da4713ffa10e604",
+    "shaders/event_decor_paint.gdshader": "f6b41b2372b3a5b3101a6c229022aacaee69d5f1e16b528063cce94d3c1bd674",
+    "shaders/event_decor_glass.gdshader": "e958650eb1c81264c72d342985a13918b0425d51c5fd1517dc221f87c78d4011",
+    "shaders/event_decor_sparks.gdshader": "e18534556f6592b067d17cdd7486341d7d0b73925ebd85f2a873de91c7dae603",
+    "shaders/book_stack.gdshader": "6a4644c4814cda6c784729d6ab16a133e156da2a638694dcb342a6d87eca2e29",
+    "tools/preview_table_maps.gd": "4e3e767ee83aaab80da912b39907a1db8f54f83a0bbeab902ad160615bd6576f",
+    "tools/preview_atmosphere_light.gd": "8b45211d4760c5d98bc98de8d4dccfafc444f61a172e41e8651c17c4dcea3fdf",
+    "tests/event_decor_editor_test.gd": "3ceb0a75aff342b975b4fd41d1e3238b400daa2f5d17a7ab6f1d6fd2a423fa21"
+  }
+}

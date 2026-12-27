@@ -3,6 +3,7 @@ extends Node2D
 
 ## 显示火的持续伤害／治疗／护甲；状态、每跳和结束时间由战斗控制器提供。
 const Profiles = preload("res://scripts/battle/battle_attack_effect_profiles.gd")
+const Catalog = preload("res://scripts/battle/hand_drawn/catalog.gd")
 const FIRE_SHADER: Shader = preload("res://shaders/battle_pixel_fire.gdshader")
 const CardFlash = preload("res://scripts/battle/battle_card_flash.gd")
 const SIDE_MARGIN := 16.0 # 火焰伸出卡面左右边缘的逻辑像素
@@ -26,13 +27,47 @@ var _started_at := -1.0
 var _pulse_at := -1000.0
 var _finisher := false
 var _flash_cards := true
+var _style := -1
+var _hand_front: Node2D
+var _cards: Array[Rect2] = []
+var _elapsed := 0.0
+var _pulse_value := 0.0
 
 
-func configure(profile: Dictionary, foreground_z_index: int = 30) -> void:
-	_profile = profile.duplicate(true)
+func configure(profile: Dictionary, foreground_z_index: int = 30, style: int = -1) -> void:
+	name = "FireBurnVisual"
+	process_mode = Node.PROCESS_MODE_PAUSABLE
+	_style = style
+	if style >= 0:
+		if _hand_front == null:
+			_hand_front = Node2D.new()
+			_hand_front.name = "HandDrawnEdgeFlames"
+			_hand_front.z_as_relative = false
+			_hand_front.draw.connect(_draw_hand.bind(_hand_front, false))
+			add_child(_hand_front)
+		_hand_front.z_index = foreground_z_index
+		_hand_front.queue_redraw()
+	else:
+		_profile = profile.duplicate(true)
+		_configure_pixel_fire(foreground_z_index)
+	if flame != null:
+		flame.visible = style < 0
+		foreground.visible = style < 0
+	if _hand_front != null:
+		_hand_front.visible = style >= 0
+		queue_redraw()
+	if white_flash == null:
+		white_flash = CardFlash.new()
+		white_flash.name = "CardWhiteFlash"
+		white_flash.z_as_relative = false
+		white_flash.visible = false
+		add_child(white_flash)
+	white_flash.z_index = foreground_z_index
+	move_child(white_flash, -1)
+
+
+func _configure_pixel_fire(foreground_z_index: int) -> void:
 	if flame == null:
-		name = "FireBurnVisual"
-		process_mode = Node.PROCESS_MODE_PAUSABLE
 		flame = ColorRect.new()
 		flame.name = "Flame"
 		flame.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -49,13 +84,6 @@ func configure(profile: Dictionary, foreground_z_index: int = 30) -> void:
 		foreground.z_as_relative = false
 		add_child(foreground)
 	foreground.z_index = foreground_z_index
-	if white_flash == null:
-		white_flash = CardFlash.new()
-		white_flash.name = "CardWhiteFlash"
-		white_flash.z_as_relative = false
-		white_flash.visible = false
-		add_child(white_flash)
-	white_flash.z_index = foreground_z_index
 	for material: ShaderMaterial in [effect, foreground.material]:
 		material.set_shader_parameter("canvas_width_scale", CANVAS_WIDTH_SCALE)
 	for key: String in ["pixel_size", "flow_speed", "flow_frequency", "warp_strength"]:
@@ -75,6 +103,19 @@ func has_pulse(time: float) -> bool:
 
 func update_visual(bounds: Rect2, time: float, strength: float = 1.0, opacity: float = 1.0, card_bounds: Array[Rect2] = []) -> void:
 	if _started_at < 0.0: _started_at = time
+	var cards := card_bounds
+	if cards.is_empty(): cards = [bounds]
+	var amount := clampf(1.0 - (time - _pulse_at) / WHITE_FLASH_SECONDS, 0.0, 1.0) if _flash_cards else 0.0
+	white_flash.show_pulse(cards, amount)
+	var pulse_value := clampf(1.0 - (time - _pulse_at) / PULSE_SECONDS, 0.0, 1.0)
+	if _style >= 0:
+		if _elapsed == time - _started_at and _pulse_value == pulse_value and _cards == cards: return
+		_elapsed = time - _started_at
+		_pulse_value = pulse_value
+		_cards = cards
+		queue_redraw()
+		_hand_front.queue_redraw()
+		return
 	var card_scale := bounds.size.y / CARD_HEIGHT
 	var height := float(_profile["beam_height"]) * card_scale
 	var margin := SIDE_MARGIN * card_scale
@@ -84,7 +125,6 @@ func update_visual(bounds: Rect2, time: float, strength: float = 1.0, opacity: f
 	effect.set_shader_parameter("effect_time", time)
 	effect.set_shader_parameter("pixel_size", float(_profile["pixel_size"]) * card_scale)
 	effect.set_shader_parameter("intensity", strength)
-	var pulse_value := maxf(0.0, 1.0 - (time - _pulse_at) / PULSE_SECONDS)
 	effect.set_shader_parameter("pulse_strength", pulse_value * (2.0 if _finisher else 1.0))
 	effect.set_shader_parameter("opacity", clampf((time - _started_at) / APPEAR_SECONDS, 0.0, 1.0) * opacity * FIRE_OPACITY)
 	# 两层使用完全相同的画布与像素网格，前景只是同一团火被卡面挡住的一小部分。
@@ -98,8 +138,16 @@ func update_visual(bounds: Rect2, time: float, strength: float = 1.0, opacity: f
 	front_effect.set_shader_parameter("foreground_depth", FOREGROUND_DEPTH * card_scale)
 	front_effect.set_shader_parameter("foreground_tip_depth", FOREGROUND_TIP_DEPTH * card_scale)
 	front_effect.set_shader_parameter("opacity", float(effect.get_shader_parameter("opacity")) * FOREGROUND_OPACITY)
-	var amount := clampf(1.0 - (time - _pulse_at) / WHITE_FLASH_SECONDS, 0.0, 1.0) if _flash_cards else 0.0
-	white_flash.show_pulse(card_bounds if not card_bounds.is_empty() else [bounds], amount)
+
+
+func _draw() -> void:
+	if _style >= 0: _draw_hand(self, true)
+
+
+func _draw_hand(canvas: CanvasItem, back: bool) -> void:
+	# 同一目标的多份持续效果只用一组前后层，分别贴合小队中的每张卡。
+	for rect: Rect2 in _cards:
+		Catalog.fire(canvas, rect, _elapsed, _pulse_value, _finisher and _pulse_value > 0.0, _style, back)
 
 
 static func play_event(event: BattleEffectEvent, visuals: Dictionary, controller: BattleController, slots: Dictionary, layer: CanvasItem, background_z: int, foreground_z: int) -> void:
@@ -119,8 +167,10 @@ static func _ensure_target(target: BattleSquadState, visuals: Dictionary, layer:
 		visual.z_as_relative = false
 		visual.z_index = background_z
 		layer.add_child(visual)
-		visual.configure(Profiles.get_profile(&"fire_burn"), foreground_z)
 		visuals[target] = visual
+	var style := Catalog.selected(&"fire_burn")
+	if visual.white_flash == null or visual._style != style:
+		visual.configure(Profiles.get_profile(&"fire_burn"), foreground_z, style)
 	return visual
 
 
@@ -129,8 +179,9 @@ static func sync_targets(visuals: Dictionary, controller: BattleController, slot
 	for status: Dictionary in controller.active_continuous_effects:
 		var target := status.get("target") as BattleSquadState
 		if target == null or not target.alive or target.current_health <= 0.0: continue
+		if not counts.has(target):
+			_ensure_target(target, visuals, layer, background_z, foreground_z)
 		counts[target] = int(counts.get(target, 0)) + 1
-		_ensure_target(target, visuals, layer, background_z, foreground_z)
 	var time := controller.elapsed_seconds
 	var inverse := layer.get_global_transform_with_canvas().affine_inverse()
 	for target: BattleSquadState in visuals.keys():

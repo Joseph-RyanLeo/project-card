@@ -50,6 +50,7 @@ func drag_control(source: Control, target: Control, inserts: bool = false) -> vo
 	var hub: Control = shell._slot_progress_panel
 	var target_name := str(target.name)
 	var original := source.get_node("CartridgeArt") as TextureRect
+	var grab_in_art := original.get_global_transform_with_canvas().affine_inverse() * source.get_global_rect().get_center()
 	var from: Vector2 = display_transform * source.get_global_rect().get_center()
 	var to: Vector2 = display_transform * target.get_global_rect().get_center()
 	var start := InputEventMouseMotion.new()
@@ -69,7 +70,13 @@ func drag_control(source: Control, target: Control, inserts: bool = false) -> vo
 		root.push_input(motion, true)
 		await process_frame
 	var moving: TextureRect = hub._carried_art
-	check(is_instance_valid(moving) and not original.visible and moving.get_global_rect().get_center().is_equal_approx(display_transform.affine_inverse() * to), "拖动时原位隐藏，单张卡带在鼠标下")
+	# 携带图已挂到窗口画布；从插槽拿起会露出完整下半壳，因此核对抓取点而非新图中心。
+	# 整像素定位允许抓取点与鼠标相差半个显示像素。
+	var under_pointer := false
+	if is_instance_valid(moving):
+		var difference := (moving.get_global_transform_with_canvas() * grab_in_art - to).abs()
+		under_pointer = difference.x <= 0.5 and difference.y <= 0.5
+	check(is_instance_valid(moving) and moving.get_parent() == shell and not original.visible and under_pointer, "拖动时原位隐藏，抓取点在鼠标下并对齐显示像素")
 	var up := InputEventMouseButton.new()
 	up.position = to
 	up.button_index = MOUSE_BUTTON_LEFT

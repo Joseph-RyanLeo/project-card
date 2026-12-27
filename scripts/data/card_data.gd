@@ -13,7 +13,7 @@ const ART_OFFSET_KEYS: Array[StringName] = [&"plain", &"overframe"]
 
 enum BackgroundStyle { ORIGINAL, BLUE_ALLEY, SUNNY_SQUARE, EMBERSEA_NIGHT }
 
-const BACKGROUND_NAMES := ["原始背景", "蓝色街巷", "晴日广场", "余烬秘渊"]
+const BACKGROUND_NAMES := ["原始背景", "蓝色街巷", "晴日广场", "迷宫牌"]
 const BACKGROUND_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/card_backgrounds/card_background_placeholder.png"),
 	preload("res://assets/card_backgrounds/blue_alley.png"),

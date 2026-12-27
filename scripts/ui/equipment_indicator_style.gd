@@ -13,7 +13,7 @@ const TEXTURES := {
 	CardData.EquipmentType.CONSUMABLE: preload("res://assets/props/indicators/equipment/potion.png"),
 	CardData.EquipmentType.FOCUS: preload("res://assets/props/indicators/equipment/orb.png"),
 }
-# 仅取原圆片的透明轮廓判定落点。模型俯角、武器伸出部分与高光不改变吸附边界。
+# 仍按原圆片的透明轮廓判定落点，硬币的浮雕与倒角不改变吸附边界。
 const PLACEMENT_MASK: Texture2D = preload("res://assets/props/indicators/equipment/placement_mask.tres")
 const DISPLAY_SIZE := Vector2(30.0, 30.0) # 卡面、拖动与命中框共用的逻辑尺寸
 const TEXTURE_SIZE := DISPLAY_SIZE * 4.0 # 正交图以四倍分辨率保存，允许检视和缩放

@@ -53,6 +53,10 @@ func _ready() -> void:
 	_indicator_visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_indicator_visual.size = get_indicator_size()
 	add_child(_indicator_visual)
+	# 纹理为烘焙的小模型，桌面环境光和局部火光只调制实体，不染提示文字或投影。
+	var world := find_parent("WorldContent")
+	if world != null and world.has_node("WoodWorld"):
+		world.get_node("WoodWorld").bind_canvas_surface(_indicator_visual, 1.0)
 	_indicator_shadow = EquipmentIndicatorStyleScript.create_shadow(get_indicator_size())
 	add_child(_indicator_shadow)
 	move_child(_indicator_shadow, 0)

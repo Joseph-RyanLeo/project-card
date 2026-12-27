@@ -1,6 +1,6 @@
 extends SceneTree
 
-## 1×内部画布、正式运行素材与四档显示模式集成检查。
+## 逻辑布局、原生渲染画幅、正式运行素材与显示模式集成检查。
 
 const DISPLAY_SCENE: PackedScene = preload("res://scenes/GameDisplay.tscn")
 const TablePiece := preload("res://scripts/ui/table_piece.gd")
@@ -27,7 +27,7 @@ func _test_project_window_defaults() -> void:
 	_expect(
 		ProjectSettings.get_setting("application/run/main_scene")
 		== "res://scenes/StartMenu.tscn",
-		"项目从带开始菜单的1×内部画布显示壳启动"
+		"项目从带开始菜单的显示壳启动"
 	)
 	_expect(
 		ProjectSettings.get_setting("display/window/size/mode")
@@ -43,16 +43,24 @@ func _test_project_window_defaults() -> void:
 
 func _test_display_scene() -> void:
 	var display := DISPLAY_SCENE.instantiate() as GameDisplay
-	DirAccess.make_dir_recursive_absolute("/private/tmp/project-card-display-test")
-	display.run_slots.directory = "/private/tmp/project-card-display-test"
+	display.run_slots.directory = OS.get_temp_dir().path_join("project-card-display-%s" % OS.get_process_id())
+	DirAccess.make_dir_recursive_absolute(display.run_slots.directory)
 	root.add_child(display)
 	await process_frame
 	await process_frame
 	await _test_direct_output_sizes(display)
+	display.open_developer_tool(&"indicator_gallery")
+	await process_frame
+	_expect(not display.main_screen.visible and display.internal_viewport.size == Vector2i(2560, 1440)
+		and display._model_viewer._table.size == Vector2i(1800, 860), "展厅隐藏主场景后仍按 2K 实际像素绘制")
+	display._close_model_viewer()
+	await process_frame
+	_expect(display.main_screen.visible and display.internal_viewport.size == Vector2i(2560, 1440),
+		"退出展厅后保持局内真实画幅")
 	var render_container := display.get_node("RenderContainer") as SubViewportContainer
 	var main := display.get_node("RenderContainer/InternalViewport/DesignCanvas/Main")
 	var card := _find_real_card(main)
-	_expect(card != null, "1×显示壳中的 Main 已创建真实卡牌")
+	_expect(card != null, "显示壳中的 Main 已创建真实卡牌")
 	if card == null:
 		display.queue_free()
 		await process_frame
@@ -96,6 +104,14 @@ func _test_display_scene() -> void:
 		var projected := camera.unproject_position(surface) * wood_world.size / Vector2(table.size)
 		var target: Vector2 = anchor.get_global_rect().get_center() - main.world_content.global_position
 		_expect(projected.distance_to(target) < 0.5, anchor.name + " 模型表面与像素布局对齐")
+	var runner := table.get_node("TableclothDecor").find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	var weave := runner.material_override as ShaderMaterial
+	_expect(weave != null and weave.shader == preload("res://shaders/runner.gdshader")
+		and wood_world.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "桌布在模型上处理斜纹，桌面纹理仍用最近邻")
+	for index in runner.mesh.get_surface_count():
+		var fabric := runner.mesh.surface_get_material(index) as StandardMaterial3D
+		_expect(weave != null and weave.get_shader_parameter(fabric.resource_name.to_lower()) == fabric.albedo_color,
+			"桌布保留模型底色 " + fabric.resource_name)
 	var hero := table.get_node("Iaon") as Node3D
 	_expect(hero.find_children("*", "MeshInstance3D", true, false).size() == 1
 		and main.player_avatar_button.self_modulate.a == 0.0, "伊奥恩在桌上使用单个三维模型，原按钮保留交互")
@@ -104,27 +120,23 @@ func _test_display_scene() -> void:
 	var first_action_tab := main.action_filter_tabs.get_child(0) as Control
 	var action_filter_icon := first_action_tab.get_node("ActionIcon") as TextureRect
 	_expect(
-		display.internal_viewport.size == Vector2i(1280, 720)
+		display.internal_viewport.size == Vector2i(2560, 1440)
+		and display.internal_viewport.size_2d_override == GameDisplay.DESIGN_SIZE
+		and display.internal_viewport.size_2d_override_stretch
 		and display.design_canvas.size == Vector2(1280, 720)
 		and display.design_canvas.scale == Vector2.ONE
-		and display.internal_viewport.canvas_item_default_texture_filter
-		== Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
-		and render_container.size == Vector2(1280, 720)
-		and render_container.scale == Vector2(
-			display.size.x / 1280.0,
-			display.size.y / 720.0
-		)
-		and render_container.texture_filter
-		== CanvasItem.TEXTURE_FILTER_NEAREST
+		and display.internal_viewport.canvas_item_default_texture_filter == Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+		and render_container.size == display.size and render_container.scale == Vector2.ONE
+		and render_container.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST
 		and not render_container.stretch
 		and ProjectSettings.get_setting("display/window/stretch/mode") == "disabled",
-		"内部1×像素先以最近邻合成，2K整数倍率继续使用最近邻输出"
+		"2K 画布直接逐像素输出，卡画和卡框沿用原始逻辑比例与最近邻采样"
 	)
 	_expect(
 		display.size == Vector2(display.get_window().size)
 		and render_container.mouse_filter != Control.MOUSE_FILTER_IGNORE
 		and not display.internal_viewport.gui_disable_input,
-		"SubViewportContainer 负责 1×内部视口到客户区的一次缩放与输入反映射"
+		"SubViewportContainer 负责转发输入，视口按逻辑范围反映射"
 	)
 	_expect(
 		card.card_frame.texture.get_size() == Vector2(99, 136)
@@ -182,7 +194,7 @@ func _test_display_scene() -> void:
 		and native_drag_data["drag_visual_offset"]
 		== grab_local_position
 		and native_drag_card.scale == Vector2.ONE,
-		"原生长按拖拽视觉与当前 1×画布一致，堆叠规则尺寸仍保持逻辑 1×"
+		"原生长按拖拽与堆叠规则保持相同逻辑尺寸"
 	)
 	_expect(
 		transformed_grab_position.distance_to(native_drag_visual.global_position) < 1.0,
@@ -203,14 +215,14 @@ func _test_display_scene() -> void:
 	)
 	_expect(
 		is_equal_approx(animation_slot.card_visual_layer.position.x, -120.0),
-		"1×内部画布的 120px 全局位移保持为 120px 本地让位"
+		"逻辑画布的 120px 全局位移保持为 120px 本地让位"
 	)
 	var card_resting_position := card.position
 	var card_canvas_position := card.get_global_transform_with_canvas().origin
 	card.animate_from_global_position(card_canvas_position + Vector2(80, 0))
 	_expect(
 		is_equal_approx(card.position.x - card_resting_position.x, 80.0),
-		"1×内部画布的收藏飞入起点保持逻辑距离"
+		"逻辑画布的收藏飞入起点保持逻辑距离"
 	)
 	_expect(
 		display.display_mode_option.item_count == 4
@@ -258,7 +270,7 @@ func _test_display_scene() -> void:
 		display.is_battle_lab_open()
 		and not main.visible
 		and display.display_mode_option.visible,
-		"进入战斗实验室时复用固定内部画布并保留显示菜单"
+		"进入战斗实验室时复用逻辑画布并保留显示菜单"
 	)
 	var lab := display.design_canvas.get_node("BattleLab") as BattleLab
 	lab.close_requested.emit()
@@ -277,7 +289,7 @@ func _test_display_scene() -> void:
 		display.is_attack_effect_lab_open()
 		and not main.visible
 		and display.display_mode_option.visible,
-		"进入攻击特效调试器时复用固定内部画布并保留显示菜单"
+		"进入攻击特效调试器时复用逻辑画布并保留显示菜单"
 	)
 	var effect_lab := display.design_canvas.get_node("AttackEffectLab") as AttackEffectLab
 	effect_lab.close_requested.emit()
@@ -291,7 +303,7 @@ func _test_display_scene() -> void:
 	await _test_spell_drawers(main)
 	_test_table_lighting(main)
 	display.queue_free()
-	await process_frame
+	for frame in 4: await process_frame
 
 
 func _test_table_lighting(main: Control) -> void:
@@ -336,15 +348,15 @@ func _test_spell_drawers(main: Control) -> void:
 	main.set_world_view(main.WorldView.COLLECTION, false)
 	var park: TextureButton = main._tabletop_park_button
 	var hero := main.get_node("WorldContent/WoodWorld/Table/Iaon") as Node3D
-	_expect(hero.basis.z.is_equal_approx(Vector3.BACK), "收藏视角英雄面向玩家")
+	_expect(hero.basis.z.normalized().is_equal_approx(Vector3.BACK), "收藏视角英雄面向玩家")
 	_expect(park.position == main.TABLETOP_PARK_BUTTON_POSITION, "收藏视角保留收板按钮原有锚点")
 	main.set_world_view(main.WorldView.BATTLEFIELDS, false)
-	_expect(hero.basis.z.is_equal_approx(Vector3.FORWARD), "战场视角英雄转身面向敌方")
+	_expect(hero.basis.z.normalized().is_equal_approx(Vector3.FORWARD), "战场视角英雄转身面向敌方")
 	_expect(park.size == Vector2(82, 21) and park.position == main.TABLETOP_PARK_BUTTON_POSITION
 		and park.disabled and park.get_global_rect().end.y > 720,
 		"战场视角收板按钮固定在箱侧，允许下沿裁切")
-	main._slide_enemy_tray(main.enemy_spell_preparation_tray, true, main.ENEMY_SPELL_TRAY_POSITION, main.ENEMY_SPELL_TRAY_STOWED)
-	await create_timer(main.ENEMY_TRAY_SLIDE_SECONDS + 0.1).timeout
+	main._slide_side_tray(main.enemy_spell_preparation_tray, true, main.ENEMY_SPELL_TRAY_POSITION, main.ENEMY_SPELL_TRAY_STOWED)
+	await create_timer(main.SIDE_TRAY_SLIDE_SECONDS + 0.1).timeout
 	var spells: Array[OwnedCard] = []
 	for id: String in ["side_by_side", "battle_fury", "volley_order"]:
 		spells.append(main.owned_card_collection.create_card(load("res://resources/cards/%s.tres" % id)))
@@ -378,35 +390,63 @@ func _find_real_card(main: Node) -> CardView:
 
 func _test_direct_output_sizes(display: GameDisplay) -> void:
 	var was_enabled: bool = display._preferences.pixel_edge_aa
-	for output_size: Vector2i in [
-		Vector2i(1280, 720),
-		Vector2i(1920, 1080),
-		Vector2i(2560, 1440),
-	]:
-		root.size = output_size
+	var output := display.get_node("RenderContainer") as SubViewportContainer
+	var viewport := display.internal_viewport
+	var world := display.main_screen.get_node("WorldContent/WoodWorld") as TextureRect
+	var table := world.get_node("Table") as SubViewport
+	var target := Control.new()
+	target.size = Vector2(GameDisplay.DESIGN_SIZE)
+	target.z_index = 4095
+	display.design_canvas.add_child(target)
+	var focus_target := Control.new()
+	focus_target.size = Vector2(8, 8)
+	target.add_child(focus_target)
+	var clicks: Array[Vector2] = []
+	target.gui_input.connect(func(event: InputEvent):
+		if event is InputEventMouseButton and event.pressed: clicks.append(event.position))
+	for extent: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1440),
+		Vector2i(960, 540), Vector2i(1600, 1000), Vector2i(1280, 720), Vector2i(2560, 1440)]:
+		root.size = extent
 		await process_frame
-		var render_container := display.get_node("RenderContainer") as SubViewportContainer
-		var expected_scale := Vector2(output_size) / Vector2(1280, 720)
-		var output := display.get_node("TabletopOutput") as Control
-		var native := output_size.x > 1280
-		_expect(output.visible == native and display.internal_viewport.transparent_bg == native
-			and output.get_child_count() == 1 and output.mouse_filter == Control.MOUSE_FILTER_IGNORE,
-			"高清桌面覆盖木桌、桌布、四个抽屉、箱框和四排内衬，像素画布仍负责输入")
-		for view: TextureRect in output.get_children():
-			_expect(view.texture.get_size() == (view.size * expected_scale).round(),
-				"%s 的 3D 视口跟随显示倍率" % view.name)
-		_expect(display.size == Vector2(output_size)
-			and display.internal_viewport.size == Vector2i(1280, 720)
-			and render_container.size == Vector2(1280, 720)
-			and render_container.scale.is_equal_approx(expected_scale), "%s 保留逻辑画布和实际显示倍率" % output_size)
+		var expected := Vector2i(1600, 900) if extent == Vector2i(1600, 1000) else extent
+		var scale := Vector2(expected) / Vector2(GameDisplay.DESIGN_SIZE)
+		var offset := (Vector2(extent) - Vector2(expected)) * 0.5
+		_expect(display.size == Vector2(extent) and viewport.size == expected
+			and viewport.get_texture().get_size() == Vector2(expected)
+			and viewport.get_visible_rect().size == target.size and display.design_canvas.size == target.size
+			and viewport.get_stretch_transform().get_scale().is_equal_approx(scale)
+			and output.position == offset and output.scale == Vector2.ONE and output.size == Vector2(expected)
+			and display.render_container.scale.is_equal_approx(scale) and display.render_container.position == offset,
+			"%s 实际纹理与内容区逐像素对应，输入与控件保持逻辑尺寸" % extent)
+		_expect(table == world.get_node("Table") and world.texture.get_size() == (world.size * scale).round()
+			and not viewport.transparent_bg and not display.has_node("TabletopOutput")
+			and world.self_modulate.a == 1.0, "%s 木桌与抽屉复用同一视口并在局内直接合成" % extent)
+		focus_target.position = Vector2(1270, 710)
+		var on_canvas: bool = display._gamepad_pointer._usable(focus_target)
+		focus_target.position = Vector2(1280, 720)
+		_expect(on_canvas and not display._gamepad_pointer._usable(focus_target), "%s 手柄焦点遵循逻辑边界" % extent)
+		for point in [Vector2(46, 410), Vector2(585, 425), Vector2(1172, 135), Vector2(1214, 527)]:
+			clicks.clear()
+			var motion := InputEventMouseMotion.new()
+			motion.position = (offset + point * scale).round()
+			motion.global_position = motion.position
+			root.push_input(motion, true)
+			for pressed in [true, false]:
+				var click := InputEventMouseButton.new()
+				click.position = motion.position
+				click.global_position = click.position
+				click.button_index = MOUSE_BUTTON_LEFT
+				click.pressed = pressed
+				root.push_input(click, true)
+			_expect(clicks.size() == 1 and clicks[0].distance_to(point) < 1.0, "%s 单次命中逻辑点 %s" % [extent, point])
 		for enabled in [false, true]:
 			display._preferences.pixel_edge_aa = enabled
 			display._layout_render_container()
-			var blend := bool(enabled) and output_size.x == 1920
-			var expected := CanvasItem.TEXTURE_FILTER_LINEAR if blend else CanvasItem.TEXTURE_FILTER_NEAREST
-			_expect(render_container.texture_filter == expected
-				and (render_container.material != null) == blend,
-				"%s 抗锯齿 %s 时只在需要跨格采样的倍率混色" % [output_size, enabled])
+			var smooth := bool(enabled) and not scale.is_equal_approx(scale.round())
+			_expect(output.material == null and output.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST
+				and table.msaa_3d == (Viewport.MSAA_2X if smooth else Viewport.MSAA_DISABLED),
+				"%s 轮廓抗锯齿 %s 时没有全屏混色" % [extent, enabled])
+	target.free()
 	display._preferences.pixel_edge_aa = was_enabled
 	display._layout_render_container()
 

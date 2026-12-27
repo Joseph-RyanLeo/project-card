@@ -19,17 +19,18 @@ func _ready() -> void:
 		# 独立法术调光预览不在战场内。
 		var preview := preload("res://scenes/ui/TableLayer.tscn").instantiate() as TextureRect
 		preview.size = size
-		preview.flip_h = flip_h
+		preview.flip_h = flip_h and not right_asset
 		add_child(preview)
 		var viewport := preview.get_node("Table") as SubViewport
 		viewport.size = Vector2i(size)
 		var camera := viewport.get_node("Camera") as Camera3D
 		camera.size = size.x / 100.0
 		camera.position.y += surface - 0.17
-		viewport.add_child(asset.instantiate())
+		viewport.add_child((right_asset if flip_h and right_asset else asset).instantiate())
 		return
 	_table = _world.get_node("WoodWorld/Table")
 	_mount()
+	_world.get_node("WoodWorld").style_table_model(_model)
 	_sync()
 	RenderingServer.frame_pre_draw.connect(_sync)
 
@@ -81,7 +82,9 @@ func _sync() -> void:
 	var center := global_position - _world.global_position + size * 0.5
 	if center == _last_center and _mirrored == flip_h: return
 	_last_center = center
-	if _mirrored != flip_h: _mount()
+	if _mirrored != flip_h:
+		_mount()
+		_world.get_node("WoodWorld").style_table_model(_model)
 	var camera := _table.get_camera_3d()
 	var pixel := center * Vector2(_table.size) / _world.size
 	var ray := camera.project_ray_normal(pixel)

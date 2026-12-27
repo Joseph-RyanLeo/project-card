@@ -10,6 +10,8 @@ enum CarryGesture { PICKING_UP, DRAGGING, CLICK_CARRY, PLACING }
 
 const Style = preload("res://scripts/ui/menu_style.gd")
 const Monitor = preload("res://scripts/ui/arcade_monitor.gd")
+const PropFeedback = preload("res://scripts/ui/arcade_prop_feedback.gd")
+const SHELF_PROPS_SHADER := preload("res://shaders/arcade_shelf_props.gdshader")
 const SHELVES := preload("res://assets/ui/arcade/shelves.png")
 const PLAY := preload("res://assets/ui/arcade/play.png")
 const HERO_NAMES := {"ioann_warden": "伊奥恩", "lyste": "莉丝忒", "six_eyed_raven": "六目血鸦"}
@@ -54,6 +56,7 @@ var _display: Control
 var _drag := {}
 var _carried_art: TextureRect
 var _flights := 0
+var _props: Dictionary[Button, Control] = {}
 
 
 func _ready() -> void:
@@ -70,6 +73,9 @@ func _ready() -> void:
 	_rack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_rack)
 	_shelf_art = Monitor.picture(_rack, SHELVES, Rect2(Vector2.ZERO, RACK_SIZE))
+	var shelf_material := ShaderMaterial.new()
+	shelf_material.shader = SHELF_PROPS_SHADER
+	_shelf_art.material = shelf_material
 	_arriving = monitor != null
 	if not _arriving: monitor = Monitor.new()
 	monitor.position = MONITOR_POSITION
@@ -78,9 +84,12 @@ func _ready() -> void:
 	_status = _label(monitor, "", Rect2(62, 69, 440, 36), 18)
 	_status.add_theme_color_override("font_outline_color", Color("25131a"))
 	_status.add_theme_constant_override("outline_size", 4) # 提示文字在主机屏幕上的描边
-	Monitor.hotspot(monitor, Rect2(479, 432, 52, 52), "HubReturnButton", "返回存档选择", return_requested.emit)
-	Monitor.hotspot(_rack, Rect2(592, 64, 557, 46), "HubSettingsButton", "规则书 · 设置", settings_requested.emit)
-	Monitor.hotspot(_rack, Rect2(1156, 67, 79, 631), "GalleryButton", "珍藏册", gallery_requested.emit)
+	_build_prop(monitor, Monitor.BODY, Rect2(482, 435, 46, 46), PropFeedback.Finish.Kind.POWER,
+		Rect2(479, 432, 52, 52), "HubReturnButton", "返回存档选择", return_requested.emit)
+	_build_prop(_rack, SHELVES, Rect2(594, 66, 555, 43), PropFeedback.Finish.Kind.RULEBOOK,
+		Rect2(592, 64, 557, 46), "HubSettingsButton", "规则书 · 设置", settings_requested.emit)
+	_build_prop(_rack, SHELVES, Rect2(1140, 66, 99, 635), PropFeedback.Finish.Kind.COLLECTION,
+		Rect2(1156, 67, 79, 631), "GalleryButton", "珍藏册", gallery_requested.emit)
 	_library = Control.new()
 	_library.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_rack.add_child(_library)
@@ -100,6 +109,43 @@ func _set_scenery_alpha(alpha: float) -> void:
 	_shelf_art.modulate.a = alpha
 	_library.modulate.a = alpha
 	_dock.modulate.a = alpha
+	for button: Button in _props:
+		if button.name != "HubReturnButton": _props[button].modulate.a = alpha
+
+
+func _build_prop(parent: Control, atlas: Texture2D, region: Rect2, kind: PropFeedback.Finish.Kind, bounds: Rect2, node_name: String, hint: String, action: Callable) -> void:
+	var texture := AtlasTexture.new()
+	texture.atlas = atlas
+	texture.region = region
+	texture.filter_clip = true
+	var prop := PropFeedback.new()
+	prop.name = node_name + "Prop"
+	prop.texture = texture
+	prop.kind = kind
+	prop.position = region.position
+	parent.add_child(prop)
+	var button := Monitor.hotspot(parent, bounds, node_name, hint, _activate_prop.bind(action))
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	_props[button] = prop
+
+
+func _activate_prop(action: Callable) -> void:
+	if not _drag.is_empty() or _flights > 0 or _arriving: return
+	_reset_prop_feedback()
+	action.call()
+
+
+func _reset_prop_feedback() -> void:
+	for prop: Control in _props.values(): prop.reset()
+
+
+func _update_prop_feedback() -> void:
+	var enabled := _drag.is_empty() and _flights == 0 and not _arriving and get_window().has_focus()
+	if is_instance_valid(_view_tween) and _view_tween.is_running(): enabled = false
+	if is_instance_valid(_display): enabled = enabled and _display._get_gamepad_menu() == self
+	for button: Button in _props:
+		if enabled: _props[button].highlight(button.is_hovered() or button.has_focus())
+		else: _props[button].reset()
 
 
 func reveal_arrival() -> void:
@@ -134,6 +180,7 @@ func _gui_input(event: InputEvent) -> void:
 
 func _switch_view(show_tasks: bool) -> void:
 	if _arriving or show_tasks == _task_view: return
+	_reset_prop_feedback()
 	_task_view = show_tasks
 	if is_instance_valid(_view_tween): _view_tween.kill()
 	_view_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -155,7 +202,11 @@ func _release_offscreen_focus() -> void:
 
 
 func _process(delta: float) -> void:
-	if _arriving or not is_visible_in_tree(): return
+	if not is_visible_in_tree():
+		_reset_prop_feedback()
+		return
+	_update_prop_feedback()
+	if _arriving: return
 	_blink_time = fposmod(_blink_time + delta, BLINK_SECONDS)
 	var highlighted := _drag.is_empty() and (_play_button.is_hovered() or _play_button.has_focus())
 	var play_visible := highlighted or _blink_time < BLINK_SECONDS * 0.68
@@ -231,7 +282,7 @@ func _build_hero_shelf() -> void:
 		if id == _installed.hero: continue
 		var texture: Texture2D = Monitor.HERO_ART[id]
 		var hero := _target(_library, Rect2(at, texture.get_size()), "Hero_" + id)
-		Monitor.cartridge_art(hero, texture, Vector2.ZERO)
+		Monitor.cartridge_art(hero, texture, Vector2.ZERO, "hero", id)
 		hero.tooltip_text = HERO_NAMES[id] if id == ProfileProgress.INITIAL_HERO else "%s · 暂未开放" % HERO_NAMES[id]
 		_allow_drag(hero, "hero", id)
 
@@ -291,7 +342,7 @@ func _task_name(id: String) -> String:
 func _draw_task(parent: Control, at: Vector2, task: Dictionary, art: Monitor.TaskArt = Monitor.TaskArt.OWNED, done: bool = false) -> void:
 	var atlas := Monitor.task_texture(task, art)
 	var bounds := Rect2(at, atlas.get_size())
-	var image := Monitor.cartridge_art(parent, atlas, at)
+	var image := Monitor.cartridge_art(parent, atlas, at, task.category, task.id)
 	if done:
 		# 编号跟随原稿纹理置灰，绿勾单独绘制。
 		image.material = preload("res://resources/ui/arcade_task_completed.tres")
@@ -319,6 +370,7 @@ func _allow_drag(source: Control, kind: String, id: String, installed: bool = fa
 func _grab_cartridge(event: InputEvent, source: Control, kind: String, id: String, installed: bool) -> void:
 	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT or not event.pressed: return
 	if not _drag.is_empty() or _flights > 0 or _arriving: return
+	_reset_prop_feedback()
 	source.accept_event()
 	get_viewport().gui_release_focus()
 	var original := source.get_node("CartridgeArt") as TextureRect
@@ -340,7 +392,7 @@ func _grab_cartridge(event: InputEvent, source: Control, kind: String, id: Strin
 
 func _make_moving_art(kind: String, id: String, at: Vector2) -> TextureRect:
 	var texture: Texture2D = Monitor.HERO_ART[id] if kind == "hero" else Monitor.task_texture(TaskCatalog.get_task(id))
-	var image := Monitor.picture(self, texture, Rect2(at, texture.get_size()))
+	var image := Monitor.cartridge_art(self, texture, at, kind, id)
 	image.z_index = 5
 	return image
 

@@ -24,6 +24,7 @@ var use_2k := false
 var legacy_extras := false
 var page_repeats := 1
 var page_only := false
+var page_pointer := false
 var resource_fixture := false
 
 func _initialize() -> void:
@@ -38,6 +39,7 @@ func record_frame() -> void:
 
 func mark(value: String) -> void:
 	stage = value
+	if page_pointer: return
 	main.diagnostic_stage = value
 	for row: Node in rows: row.diagnostic_stage = value
 	print("PERF_STAGE ", stage)
@@ -62,6 +64,7 @@ func run() -> void:
 		elif arg == "--2k": use_2k = true
 		elif arg == "--legacy-extras": legacy_extras = true
 		elif arg == "--page-only": page_only = true
+		elif arg == "--page-pointer": page_pointer = true
 		elif arg == "--resource-fixture": resource_fixture = true
 		elif arg.begins_with("--page-repeats="): page_repeats = maxi(1, int(arg.trim_prefix("--page-repeats=")))
 	output_path = output_path.simplify_path()
@@ -77,18 +80,22 @@ func run() -> void:
 	create_timer(TEST_TIMEOUT).timeout.connect(func(): push_error("性能测试超时"); export_data(); quit(1))
 	shell = DISPLAY.instantiate()
 	main = shell.get_node("RenderContainer/InternalViewport/DesignCanvas/Main")
-	main.set_script(load("res://tests/performance/profiled_main.gd"))
+	if not page_pointer:
+		main.set_script(preload("res://tests/performance/profiled_main.gd"))
 	main.run_save_path = save_path
 	main.short_maze_enabled = false
 	root.add_child(shell)
-	rows = main.diagnostic_rows
+	if page_pointer:
+		rows = [main.front_row, main.back_row, main.enemy_front_row, main.enemy_back_row]
+	else:
+		rows = main.diagnostic_rows
 	if rows.size() != 4:
 		push_error("计时夹具必须包含完整四排战场")
 		quit(1)
 		return
 	shell.apply_display_mode(DisplayScript.DisplayMode.WINDOW_2K if use_2k else DisplayScript.DisplayMode.WINDOW_1080P)
-	main._battle_performance_trace_enabled = true
-	main.battle_controller.performance_trace_enabled = true
+	main._battle_performance_trace_enabled = not page_pointer
+	main.battle_controller.performance_trace_enabled = not page_pointer
 	await create_timer(1.0).timeout
 	var expected_size := Vector2i(2560, 1440) if use_2k else Vector2i(1920, 1080)
 	if DisplayServer.window_get_size() != expected_size:
@@ -135,6 +142,17 @@ func run() -> void:
 	await create_timer(0.5).timeout
 	mark("idle72")
 	await create_timer(1.0).timeout
+	if page_pointer:
+		for wheel: bool in [false, true]:
+			for direction: int in [1,1,1,1,1,-1,-1,-1,-1,-1]:
+				await pointer_turn(direction, wheel)
+				if failures: break
+			if failures: break
+		export_data()
+		shell.queue_free()
+		for frame in 4: await process_frame
+		quit(failures)
+		return
 	for repeat: int in page_repeats:
 		for target: int in [1, 2, 3, 4, 5, 0, 1, 0]:
 			mark("page72")
@@ -183,6 +201,63 @@ func run() -> void:
 	shell.queue_free()
 	await process_frame
 	quit(failures)
+
+func pointer_button(point: Vector2, button: MouseButton, pressed: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = shell.render_container.get_global_transform_with_canvas() * point
+	event.global_position = event.position
+	event.button_index = button
+	event.pressed = pressed
+	root.push_input(event, true)
+
+
+func pointer_turn(direction: int, wheel: bool) -> void:
+	var edge: Button = main.right_edge_button if direction > 0 else main.left_edge_button
+	var point := edge.get_global_rect().get_center()
+	var button := MOUSE_BUTTON_LEFT
+	if wheel:
+		point = main._get_collection_card_slots()[0].get_child(0).get_global_rect().get_center()
+		button = MOUSE_BUTTON_WHEEL_DOWN if direction > 0 else MOUSE_BUTTON_WHEEL_UP
+	mark("wheel" if wheel else "edge")
+	await move(point)
+	await create_timer(0.1).timeout
+	await process_frame
+	var target: int = main.current_collection_page + direction
+	var press := Time.get_ticks_usec()
+	pointer_button(point, button, true)
+	if not wheel: await process_frame
+	var began := press if wheel else Time.get_ticks_usec()
+	pointer_button(point, button, false)
+	var cpu := Time.get_ticks_usec() - began
+	await RenderingServer.frame_pre_draw
+	var render := Time.get_ticks_usec()
+	var book = main._collection_book
+	var drawn := 0
+	var moved := 0
+	var count := 0
+	while main.is_page_turning():
+		await RenderingServer.frame_post_draw
+		if book._leaves.is_empty(): break
+		count += 1
+		if not drawn: drawn = Time.get_ticks_usec()
+		# 三维折线末端投影到书册视口。只测首次移动一像素，避免逐帧回读纹理影响计时。
+		if not moved:
+			var leaf = book._leaves[0]
+			var tip: Vector2 = leaf.shadow
+			var cam: Camera3D = book._view.get_camera_3d()
+			var lifted := cam.unproject_position(leaf.to_global(Vector3(tip.x, tip.y, 0)))
+			var flat := cam.unproject_position(leaf.to_global(Vector3(direction * main.COLLECTION_PAGE_SIZE.x, 0, 0)))
+			if lifted.distance_to(flat) >= 1.0: moved = Time.get_ticks_usec()
+	if not moved or main.current_collection_page != target or main.last_page_turn_method != StringName(stage) \
+			or not main.collection_card_row.visible or main.collection_card_row.get_child_count() != 12:
+		failures += 1
+		push_error("鼠标翻页或落平失败 %s → %d" % [stage, target])
+		return
+	operations.append({"stage": stage, "tag": "page_input", "target": target, "cpu_ms": cpu / 1000.0,
+		"to_draw_ms": (drawn - began) / 1000.0, "render_ms": (drawn - render) / 1000.0,
+		"press_to_draw_ms": (drawn - press) / 1000.0, "press_to_pixel_ms": (moved - press) / 1000.0,
+		"turn_frames": count})
+
 
 func drag_cards(kind: int, label: String) -> void:
 	mark(label + "_prepare")
@@ -247,12 +322,14 @@ func drag_cards(kind: int, label: String) -> void:
 	await create_timer(FRAME_SETTLE_WAIT).timeout
 
 func export_data() -> void:
-	var data: Array[Dictionary] = main.diagnostic_samples.duplicate()
-	for row: Node in rows:
-		for sample: Dictionary in row.diagnostic_samples:
-			var item := sample.duplicate()
-			item.tag = "row." + String(item.tag)
-			data.append(item)
+	var data: Array[Dictionary] = []
+	if not page_pointer:
+		data.assign(main.diagnostic_samples)
+		for row: Node in rows:
+			for sample: Dictionary in row.diagnostic_samples:
+				var item := sample.duplicate()
+				item.tag = "row." + String(item.tag)
+				data.append(item)
 	var payload := {"os": OS.get_name(), "processor": OS.get_processor_name(), "adapter": RenderingServer.get_video_adapter_name(), "display": DisplayServer.get_name(), "window": [DisplayServer.window_get_size().x, DisplayServer.window_get_size().y], "collection_cards": main.owned_card_collection.get_cards().size(), "fixture_seed": FIXTURE_SEED, "operations": operations, "frames": frames, "modules": data, "existing_trace": main._battle_trace_frame_samples, "failures": failures}
 	var file := FileAccess.open(output_path, FileAccess.WRITE)
 	if file == null:

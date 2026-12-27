@@ -178,7 +178,7 @@ func _run() -> void:
 	if not tray._piece_by_cell.is_empty():
 		var resource_cell: Vector2i = tray._piece_by_cell.keys()[0]
 		await move(tray.get_global_transform_with_canvas() * (tray.LAYOUT_ORIGIN + ResourceHexLayout.center(resource_cell)))
-		check(is_instance_valid(tray._hover_card) and tray._hover_card.get_parent().z_index + tray._hover_card.z_index > main.ordinary_shop_layer.z_index, "真实资源悬停详情位于商店之上")
+		check(not tray.visible and not is_instance_valid(tray._hover_card), "进店收起资源抽屉，原部署位置不再触发详情")
 		await capture("resource-2k" if is_2k else "resource-720p")
 	await move(Vector2(600, 300))
 	await capture("table-2k" if is_2k else "table-720p")

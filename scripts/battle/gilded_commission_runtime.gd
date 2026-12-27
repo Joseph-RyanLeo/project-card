@@ -181,11 +181,14 @@ func on_summoned(created: BattleSquadState) -> void:
 		if not c.twisted_vein.active(state, &"insect_blade", true): continue
 		var owner := BattleEffectOwnerRef.for_state(state, BattleEffectDefinition.OwnerKind.EQUIPMENT_INSTANCE)
 		var current := int(owner.owned_card.progress_by_source.get(INSECT_PROGRESS, 0))
-		if current < INSECT_REQUIRED: _record_progress(owner, INSECT_PROGRESS, current + 1, &"insect_blade")
+		if current >= INSECT_REQUIRED: continue
+		if _record_progress(owner, INSECT_PROGRESS, current + 1, &"insect_blade") and current + 1 == INSECT_REQUIRED:
+			c.present_keyword(&"quest", state, null, owner.owned_card_instance_id)
 	on_movement(created.side)
 
 
-func equipment_trigger(source: BattleSquadState, key: StringName, dead: bool) -> bool:
+func equipment_trigger(source: BattleSquadState, key: StringName, dead: bool, context: Dictionary = {}) -> bool:
+	context["keyword_target"] = null
 	var c = _controller.get_ref()
 	if not c.twisted_vein.active(source, key, true, dead): return false
 	var item := source.squad_data.get_equipped_item()
@@ -197,6 +200,7 @@ func equipment_trigger(source: BattleSquadState, key: StringName, dead: bool) ->
 		for index: int in 2:
 			var target_index: int = c._random.randi_range(0, targets.size() - 1)
 			var target := targets[target_index]
+			if context.keyword_target == null: context.keyword_target = target
 			if distinct: targets.remove_at(target_index)
 			_launch_fixed_damage(source, target, 2.0, "虫刃回响", &"ranged_attack")
 		return true
@@ -205,7 +209,9 @@ func equipment_trigger(source: BattleSquadState, key: StringName, dead: bool) ->
 		if not String(kind).begins_with(GRAVE_PREFIX): continue
 		targets = c.get_primary_target_candidates(1 - source.side)
 		if targets.is_empty(): break
-		_launch_fixed_damage(source, targets[c._random.randi_range(0, targets.size() - 1)], 1.0, "守墓人的笔记", &"magic_attack")
+		var target := targets[c._random.randi_range(0, targets.size() - 1)]
+		if context.keyword_target == null: context.keyword_target = target
+		_launch_fixed_damage(source, target, 1.0, "守墓人的笔记", &"magic_attack")
 	return true
 
 
@@ -217,11 +223,12 @@ func _launch_fixed_damage(source: BattleSquadState, target: BattleSquadState, am
 	c.launch_content_effect(event)
 
 
-func _record_progress(owner: BattleEffectOwnerRef, key: StringName, value: int, effect: StringName) -> void:
+func _record_progress(owner: BattleEffectOwnerRef, key: StringName, value: int, effect: StringName) -> bool:
 	var c = _controller.get_ref()
 	if owner.state.side == BattleSquadState.Side.PLAYER and not owner.state.battle_summoned and (not owner.owned_card.is_temporary_equipment() or (effect == &"secret_mission" and _collection_ids.has(owner.owned_card_instance_id))):
-		if not c.owned_card_change_ledger.record_progress_value(owner, key, value, effect, c.battle_instance_id, roundi(c.elapsed_seconds * 1000000.0), true): return
+		if not c.owned_card_change_ledger.record_progress_value(owner, key, value, effect, c.battle_instance_id, roundi(c.elapsed_seconds * 1000000.0), true): return false
 	owner.owned_card.progress_by_source[key] = value
+	return true
 
 
 func upgrades_pair(state: BattleSquadState) -> bool:
@@ -265,6 +272,7 @@ func on_defeated(defeated: BattleSquadState) -> void:
 				if not _living(ally): continue
 				c.ironwall.add(ally, BattleModifier.Stat.ACTION_VALUE, 1.0, &"damili_bloodthorn", killer)
 				ally.apply_healing_exact(2.0, killer)
+			c.present_keyword(&"glory", killer, defeated)
 	for neighbor: BattleSquadState in c.get_death_neighbors(defeated):
 		if not c.twisted_vein.active(neighbor, &"doorboard"): continue
 		var owner := BattleEffectOwnerRef.for_state(neighbor, BattleEffectDefinition.OwnerKind.MINION_CARD_INSTANCE)
@@ -288,6 +296,7 @@ func on_defeated(defeated: BattleSquadState) -> void:
 		var before := target.get_max_health()
 		c.ironwall.add(target, BattleModifier.Stat.MAX_HEALTH, health, &"doorboard", defeated)
 		target.apply_max_health_increase(before, health)
+		c.present_keyword(&"last_wish", defeated, target)
 
 
 func fill_vacated_slots(defeated: Array[BattleSquadState]) -> void:
@@ -380,7 +389,8 @@ func process_due() -> void:
 		for state: BattleSquadState in _mogris_checks:
 			if state.alive and state.current_health > 0.0 and not state.battle_ever_defeated:
 				var owner := BattleEffectOwnerRef.for_state(state, BattleEffectDefinition.OwnerKind.MINION_CARD_INSTANCE)
-				if owner.owned_card != null: _record_progress(owner, &"mogris_survived", 1, &"mogris_old_oak")
+				if owner.owned_card != null and _record_progress(owner, &"mogris_survived", 1, &"mogris_old_oak"):
+					c.present_keyword(&"quest", state, null, owner.owned_card_instance_id)
 		# 保留本场锁定标记，防止后来重新触发突击提前解锁。
 		for state: BattleSquadState in _mogris_checks: state.buff_stacks[&"mogris_unlock_pending"] = 1
 		_mogris_checks.clear()

@@ -8,7 +8,7 @@ const MUG_PERIOD: float = 3.0 # 啤酒杯强化周期
 const PENDANT_PERIOD: float = 10.0 # 铁心吊坠保护周期
 const SENTRY_SLEEP_SECONDS: float = 30.0 # 警戒机械开战休眠的持续秒数
 const SENTRY_SLEEP_SOURCE: StringName = &"ironwall_sentry_entry"
-const ANVIL_STUN_SECONDS: float = 2.0 # 符文铁砧主目标眩晕时长
+const ANVIL_STUN_SECONDS: float = 2.0 # 符文铁砧主目标休眠时长
 var controller: Node
 var initial_vitals: Dictionary = {}
 var repairs: Dictionary = {}
@@ -22,6 +22,7 @@ var blessed_sides: Array[int] = []
 var temporary_emblems: Array[Dictionary] = []
 var temporary_items: Array[Dictionary] = []
 var syncing: bool = false
+var _masked_squads: Dictionary[BattleSquadState, bool] = {} # 标记已扣除小队加成的队伍，解除遮蔽时归零
 
 func initialize(value: Node, preview: bool = false) -> void:
 	controller = value
@@ -103,15 +104,18 @@ func sync_auras() -> void:
 	if syncing: return
 	syncing = true
 	for state: BattleSquadState in controller.get_all_states():
-		var masked = state.has_effective_shadow() or state.has_runtime_keyword(&"silenced")
-		controller.silvermoon.set_aura(state, BattleModifier.Stat.ACTION_VALUE, -state.squad_data.get_ironwall_squad_bonus(&"base_value") if masked else 0, &"ironwall_masked_value")
-		controller.silvermoon.set_aura(state, BattleModifier.Stat.MAX_HEALTH, -state.squad_data.get_ironwall_squad_bonus(&"max_health") if masked else 0, &"ironwall_masked_health")
+		var masked := state.squad_data.get_card_count() > 1 and (state.has_effective_shadow() or state.has_runtime_keyword(&"silenced"))
+		if masked or _masked_squads.erase(state):
+			if masked: _masked_squads[state] = true
+			controller.silvermoon.set_aura(state, BattleModifier.Stat.ACTION_VALUE, -state.squad_data.get_ironwall_squad_bonus(&"base_value") if masked else 0, &"ironwall_masked_value")
+			controller.silvermoon.set_aura(state, BattleModifier.Stat.MAX_HEALTH, -state.squad_data.get_ironwall_squad_bonus(&"max_health") if masked else 0, &"ironwall_masked_health")
 		if active(state, &"thunderstorm_infantry"):
 			convert_thunderstorm_zeal(state)
 	syncing = false
 
-func execute_trigger(state: BattleSquadState, key: StringName, trigger: int, equipment: bool, _context: Dictionary) -> bool:
+func execute_trigger(state: BattleSquadState, key: StringName, trigger: int, equipment: bool, context: Dictionary) -> bool:
 	if not active(state, key, equipment, trigger == BattleEffectDefinition.Trigger.LAST_WISH): return false
+	var applied_to: BattleSquadState
 	match key:
 		&"formation_commander":
 			var neighbors: Array[BattleSquadState] = controller.get_death_neighbors(state) if trigger == BattleEffectDefinition.Trigger.LAST_WISH else controller._get_adjacent_allies(state)
@@ -119,31 +123,42 @@ func execute_trigger(state: BattleSquadState, key: StringName, trigger: int, equ
 				if ally.current_health > 0.0 and not ally.is_banished and ally.squad_data.get_card_count() > 1:
 					ally.grant_protection(&"formation_commander", 1)
 					controller.record_task_buff(state, ally, String(key))
+					if applied_to == null: applied_to = ally
 		&"logistics_robot":
-			for ally: BattleSquadState in controller._get_adjacent_allies(state): grant_temporary_emblem(ally, state)
-		&"armament_apprentice": improve_equipment(state)
+			for ally: BattleSquadState in controller._get_adjacent_allies(state):
+				if grant_temporary_emblem(ally, state) and applied_to == null: applied_to = ally
+		&"armament_apprentice":
+			if state.squad_data.get_equipped_item() != null: applied_to = state
+			improve_equipment(state)
 		&"scout":
 			for ally: BattleSquadState in controller._get_adjacent_allies(state):
-				if ally.current_health > 0.0 and not ally.is_banished and ally.get_effective_action_type() == CardData.ActionType.RANGED: add(ally, BattleModifier.Stat.REINFORCEMENT, 1, key, state)
-		&"walking_fighter": state.set_runtime_action_type(CardData.ActionType.DEFENSE if state.get_effective_action_type() == CardData.ActionType.MELEE else CardData.ActionType.MELEE)
+				if ally.current_health > 0.0 and not ally.is_banished and ally.get_effective_action_type() == CardData.ActionType.RANGED:
+					add(ally, BattleModifier.Stat.REINFORCEMENT, 1, key, state)
+					if applied_to == null: applied_to = ally
+		&"walking_fighter":
+			applied_to = state
+			state.set_runtime_action_type(CardData.ActionType.DEFENSE if state.get_effective_action_type() == CardData.ActionType.MELEE else CardData.ActionType.MELEE)
 		&"inscription_scholar":
 			for ally: BattleSquadState in controller.get_living_states(state.side):
 				if not ally.is_banished and ally.squad_data.get_equipped_item() != null:
 					add(ally, BattleModifier.Stat.REINFORCEMENT, 1, key, state)
 					ally.apply_armor_exact(1, state)
+					if applied_to == null: applied_to = ally
 		&"field_beer_machine":
 			for ally: BattleSquadState in controller._get_adjacent_allies(state):
 				if ally.has_effective_race(CardData.RaceType.DWARF):
-					controller._charge_state(ally, BEER_CHARGE_SECONDS, state, String(key))
-		&"sentry_pistol": independent_damage(state, random_enemy(state.side), roll(state, 6), CardData.ActionType.RANGED, true, "哨位短铳")
-		&"bomb_apprentice": controller.summon_content_minion(state, load("res://resources/cards/booby_mine.tres"))
-		&"unstable_explosive_robot": independent_damage(state, random_enemy(state.side), roll(state, 10), CardData.ActionType.MAGIC, false, "自爆机械人遗愿")
-		&"booby_mine": independent_damage(state, state.pending_kill_source, roll(state, 10), CardData.ActionType.MAGIC, false, "诡雷遗愿")
+					if controller._charge_state(ally, BEER_CHARGE_SECONDS, state, String(key)) and applied_to == null: applied_to = ally
+		&"sentry_pistol": applied_to = independent_damage(state, random_enemy(state.side), roll(state, 6), CardData.ActionType.RANGED, true, "哨位短铳")
+		&"bomb_apprentice": applied_to = controller.summon_content_minion(state, load("res://resources/cards/booby_mine.tres"))
+		&"unstable_explosive_robot": applied_to = independent_damage(state, random_enemy(state.side), roll(state, 10), CardData.ActionType.MAGIC, false, "自爆机械人遗愿")
+		&"booby_mine": applied_to = independent_damage(state, state.pending_kill_source, roll(state, 10), CardData.ActionType.MAGIC, false, "诡雷遗愿")
 		&"anvilbone_ledger":
 			var killer = state.pending_kill_source
 			if killer != null and killer.alive and not killer.is_banished:
 				if not vengeance.has(killer): vengeance[killer] = []
 				(vengeance[killer] as Array).append({"left": 3, "groups": {}})
+				applied_to = killer
+	context["keyword_target"] = applied_to
 	return true
 
 func roll(state: BattleSquadState, sides: int) -> int:
@@ -153,9 +168,10 @@ func random_enemy(side: int) -> BattleSquadState:
 	var pool: Array[BattleSquadState] = controller.get_primary_target_candidates(1 - side)
 	return pool[controller._random.randi_range(0, pool.size() - 1)] if not pool.is_empty() else null
 
-func independent_damage(source: BattleSquadState, target: BattleSquadState, amount: float, type: CardData.ActionType, typed: bool, label: String) -> void:
-	if target == null or not target.alive or target.current_health <= 0.0 or target.is_banished or target.blocks_primary_target(): return
+func independent_damage(source: BattleSquadState, target: BattleSquadState, amount: float, type: CardData.ActionType, typed: bool, label: String) -> BattleSquadState:
+	if target == null or not target.alive or target.current_health <= 0.0 or target.is_banished or target.blocks_primary_target(): return null
 	controller.launch_content_effect(controller.twisted_vein.make_event(source, target, amount, type, typed, label))
+	return target
 
 func prepare_action(actor: BattleSquadState, mining: bool, type: int) -> Dictionary:
 	if active(actor, &"tower_shield", true) and not mining and roll(actor, 6) < 4:
@@ -387,14 +403,14 @@ func improve_equipment(state: BattleSquadState) -> void:
 		if not temporary_items.any(func(e: Dictionary) -> bool: return e.item == item): controller.record_pending_permanent_growth(owner, &"base_value", 1, &"armament_apprentice", state.runtime_id, roundi(controller.elapsed_seconds * 1000000))
 		item.apply_permanent_growth(&"base_value", 1)
 
-func grant_temporary_emblem(state: BattleSquadState, source: BattleSquadState = null) -> void:
-	_grant_emblem(state, false, source)
+func grant_temporary_emblem(state: BattleSquadState, source: BattleSquadState = null) -> bool:
+	return _grant_emblem(state, false, source)
 
 func grant_permanent_emblem(state: BattleSquadState) -> void:
 	_grant_emblem(state, true)
 
-func _grant_emblem(state: BattleSquadState, permanent: bool, source: BattleSquadState = null) -> void:
-	if state.is_banished or not state.alive or state.current_health <= 0.0: return
+func _grant_emblem(state: BattleSquadState, permanent: bool, source: BattleSquadState = null) -> bool:
+	if state.is_banished or not state.alive or state.current_health <= 0.0: return false
 	var empty: Array[Dictionary] = []
 	var upgrades: Array[Dictionary] = []
 	var definitions = EmblemLibraryData.get_definitions()
@@ -409,7 +425,7 @@ func _grant_emblem(state: BattleSquadState, permanent: bool, source: BattleSquad
 				var next = current.trim_suffix("Ⅰ") + "Ⅱ" if current.ends_with("Ⅰ") else (current.trim_suffix("Ⅱ") + "Ⅲ" if current.ends_with("Ⅱ") else "")
 				if definitions.any(func(d: Dictionary) -> bool: return String(d.id) == next): upgrades.append({"owned": owned, "index": index, "upgrade": StringName(next)})
 	var options = empty if not empty.is_empty() else upgrades
-	if options.is_empty(): return
+	if options.is_empty(): return false
 	var selected: Dictionary = options[controller._random.randi_range(0, options.size() - 1)]
 	var id: StringName
 	if selected.has("upgrade"): id = selected.upgrade
@@ -417,7 +433,7 @@ func _grant_emblem(state: BattleSquadState, permanent: bool, source: BattleSquad
 		var roll_value: int = controller._random.randi_range(1, 100)
 		var rarity = 0 if roll_value <= 85 else (1 if roll_value <= 98 else 2)
 		var pool: Array = definitions.filter(func(d: Dictionary) -> bool: return int(d.get("rarity", -1)) == rarity and d.get("target", "") != "rune" and not d.get("event_only", false))
-		if pool.is_empty(): return
+		if pool.is_empty(): return false
 		id = pool[controller._random.randi_range(0, pool.size() - 1)].id
 	if not permanent: temporary_emblems.append({"owned": selected.owned, "index": selected.index, "before": selected.owned.emblem_slots[selected.index].duplicate(true)})
 	var health_before = state.get_max_health()
@@ -433,6 +449,7 @@ func _grant_emblem(state: BattleSquadState, permanent: bool, source: BattleSquad
 	state.apply_max_health_increase(health_before, maxf(state.get_max_health() - health_before, 0.0))
 	state.apply_armor_exact(maxi(state.squad_data.get_effective_base_armor() - armor_before, 0))
 	controller._register_formation_emblems()
+	return true
 
 func finish(result: int) -> void:
 	for state: BattleSquadState in controller.get_all_states():
@@ -464,6 +481,7 @@ func cleanup() -> void:
 		if state.protection_changed.is_connected(on_protection_changed.bind(state)): state.protection_changed.disconnect(on_protection_changed.bind(state))
 		state.is_repairing = false
 	initial_vitals.clear()
+	_masked_squads.clear()
 	repairs.clear()
 	periods.clear()
 	repeats.clear()

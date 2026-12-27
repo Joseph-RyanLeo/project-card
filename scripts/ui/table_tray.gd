@@ -5,16 +5,19 @@ const EVENT = preload("res://assets/ui/battle_kit/event_tray.glb")
 const SHOP = preload("res://assets/ui/battle_kit/shop_tray.glb")
 const SERVICE = preload("res://assets/ui/battle_kit/service_tray.glb")
 const LAYER = preload("res://scenes/ui/TableLayer.tscn")
+const Inlay = preload("res://scripts/ui/woodland_inlay.gd")
 const FLOOR := 0.17 # 托盘内底相对底部的米数
 const HEIGHT := 0.28 # 木框顶面
 const BASE := 1.94 # 战场牌垫上方
 var lighting: Control
+var _shadow: TextureRect
 var _model: Node3D
 var _asset: PackedScene
 var _root := Node3D.new()
 const DECK_HEIGHT := 0.96 # 双向木牌高 1.811 米，按森林布景中的 53% 缩放
 static var _shop_warmed := false
 var _casters: Array[MeshInstance3D] = []
+var _inlay: Inlay
 var _layer := 2 # 战场为第 1 层，事件与商店分别用第 2、3 层
 @onready var viewport: SubViewport = $Table
 @onready var camera: Camera3D = $Table/Camera
@@ -24,15 +27,11 @@ func setup(light_source: Control, shop: bool) -> void:
 	_asset = SHOP if shop else EVENT
 	lighting = light_source
 	if lighting:
+		lighting.register_atmosphere_view(self)
 		material.set_shader_parameter("tray", not shop)
 		var offset := Vector2(lighting.CENTER.x - size.x * 0.5, 0.0)
 		material.set_shader_parameter("board_offset", offset)
-		# 托盘覆盖了桌面的火星，只续画落在板内的部分，保持在卡牌和文字下方。
-		clip_contents = true
-		var sparks := Node2D.new()
-		add_child(sparks)
-		sparks.draw.connect(lighting.draw_embers.bind(sparks, offset))
-		lighting.light_updated.connect(sparks.queue_redraw)
+		_shadow = lighting.contact_shadow(self)
 		$Table/Window.free()
 		$Table.own_world_3d = false
 		$Table.world_3d = lighting.table.find_world_3d()
@@ -70,7 +69,9 @@ func _sync_visibility() -> void:
 func refresh() -> void:
 	if not _root.visible: return
 	if lighting:
+		_shadow.position = lighting.shadow_offset()
 		material.set_shader_parameter("night", lighting._fire)
+		material.set_shader_parameter("night_bounce", lighting.material.get_shader_parameter("night_bounce"))
 		if _asset == EVENT: material.set_shader_parameter("sun_x", lighting.sun.basis.z.x)
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
@@ -96,13 +97,10 @@ func _mount() -> void:
 			if not paint: continue
 			if paint.resource_name.begins_with("Carved"):
 				if not lighting or _asset != EVENT: continue
-				var lamp: OmniLight3D = lighting.torches[0]
 				var floor_paint := ShaderMaterial.new()
 				floor_paint.shader = preload("res://shaders/tray_shadow.gdshader")
 				floor_paint.set_shader_parameter("wood", paint.albedo_color)
-				floor_paint.set_shader_parameter("torch_height", lamp.global_position.y)
-				floor_paint.set_shader_parameter("torch_range", lamp.omni_range)
-				floor_paint.set_shader_parameter("torch_decay", lamp.omni_attenuation)
+				setup_floor_light(floor_paint)
 				part.set_surface_override_material(index, floor_paint)
 			else:
 				var matte := paint.duplicate() as StandardMaterial3D
@@ -111,7 +109,15 @@ func _mount() -> void:
 				part.set_surface_override_material(index, matte)
 		if part.name == &"Tray":
 			preload("res://scripts/ui/table_piece.gd").outline_part(part, 7.0)
+	if lighting: lighting.style_table_model(_model)
 	refresh()
+
+
+func setup_floor_light(paint: ShaderMaterial) -> void:
+	var lamp: OmniLight3D = lighting.torches[0]
+	paint.set_shader_parameter("torch_height", lamp.global_position.y)
+	paint.set_shader_parameter("torch_range", lamp.omni_range)
+	paint.set_shader_parameter("torch_decay", lamp.omni_attenuation)
 
 
 func _at_height(pos: Vector2, height: float) -> Vector3:
@@ -153,8 +159,20 @@ func mount_deck(face: Rect2) -> Node3D:
 	return stack
 
 
-func project_props(nodes: Array, props: Array) -> void:
-	# 编辑器按相机深度强制排序。投影使用落在真实槽底的同一份网格，不能沿用排序深度。
+func _set_inlay(enabled: bool) -> void:
+	if enabled == is_instance_valid(_inlay): return
+	material.set_shader_parameter("grove_enabled", enabled)
+	if enabled:
+		_inlay = Inlay.new()
+		_root.add_child(_inlay)
+		_inlay.build(self)
+	else:
+		_inlay.free()
+		_inlay = null
+
+
+func project_props(nodes: Array, decor: TextureRect, woodland_props: Array = []) -> void:
+	# 托盘和摆件的正交俯角不同。由同一个模型的实际落点对齐两台相机，投影跟随模型的离地高度。
 	while _casters.size() > nodes.size():
 		_casters.pop_back().free()
 	var origins := PackedVector2Array()
@@ -169,19 +187,22 @@ func project_props(nodes: Array, props: Array) -> void:
 		var shadow := _casters[i]
 		if shadow.mesh != source.mesh:
 			shadow.mesh = source.mesh
-			for surface in source.mesh.get_surface_count():
-				var contact := source.mesh.surface_get_material(surface).resource_name == "Ground contact"
-				shadow.set_surface_override_material(surface, source.get_surface_override_material(surface) if contact else null)
+		# 同一模型切换布景池时风动材质可能改变，投影跟随前景。
+		for surface in source.mesh.get_surface_count():
+			var paint := source.mesh.surface_get_material(surface).resource_name
+			if paint == "Ground contact" or paint == "Dry paint":
+				shadow.set_surface_override_material(surface, source.get_surface_override_material(surface))
+			else:
+				shadow.set_surface_override_material(surface, null)
 		shadow.visible = source.visible
 		shadow.basis = source.basis
-		var pos := Vector2(451, 174)
-		var height := 0.0
-		if not props.is_empty():
-			var item: Dictionary = props[i]
-			pos = Vector2(39, 48) + Vector2(item.x, item.y)
-			height = item.height * 0.01
-		shadow.global_position = _at_height(pos, 0.0) + Vector3.UP * height
+		var foot := source.position
+		foot.y = 0.0
+		var pos: Vector2 = decor.to_board(foot)
+		shadow.global_position = _at_height(pos, 0.0) + Vector3.UP * source.position.y
 		if shadow.visible: origins.append(pos)
+	_set_inlay(not woodland_props.is_empty() and not origins.is_empty())
+	if _inlay: _inlay.fit_banks(_casters, woodland_props)
 	material.set_shader_parameter("origin_count", origins.size())
 	if not origins.is_empty():
 		origins.resize(preload("res://scripts/data/event_decor.gd").MAX_PROPS)

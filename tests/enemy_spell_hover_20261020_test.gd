@@ -14,7 +14,9 @@ func _run() -> void:
 	shell.apply_display_mode(shell.DisplayMode.WINDOW_2K)
 	await create_timer(0.7).timeout
 	maze = main.maze_controller
-	maze.new_run(20261019)
+	maze.new_run(1707)
+	maze.run.skip_first_day_shop = false # 保留此用例的首日商店路线
+	maze.seen_events.append("so_close") # 跳过固定剧情，使用普通随机事件夹具
 	await process_frame
 	var choices := ""
 	for child: Node in maze._body.find_children("*", "Button", true, false):

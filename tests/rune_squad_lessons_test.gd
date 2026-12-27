@@ -66,7 +66,7 @@ func _verify_toolbox() -> void:
 		check(maze.select_path(String(maze.run.paths[0].path_id)), "正式选择第二天剩余事件")
 		if maze.run.get_round_kind() == "shop":
 			if is_instance_valid(main._shop_open_tween) and main._shop_open_tween.is_running(): await main._shop_open_tween.finished
-			await click_control(main._shop_leave_button)
+			await click_control(main.find_child("LeaveShopButton", true, false))
 		else: check(maze.complete_event(false, true), "正式完成第二天事件")
 	check(not maze.can_stack_cards(), "第二天活动期间仍未开放叠卡")
 	check(maze.select_path(String(maze.run.paths[0].path_id)), "进入第二战准备")

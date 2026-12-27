@@ -360,7 +360,7 @@
             "操作结算完成"
           ],
           "end_relation": "任一满足",
-          "end_parameters": "眩晕1秒；疲劳持续到战斗结束；换排重触所在小队全部突击",
+          "end_parameters": "休眠1秒；疲劳持续到战斗结束；换排重触所在小队全部突击",
           "end_operation": "到期或战后清理",
           "trigger_limit": {
             "scope": "event",
@@ -372,7 +372,7 @@
           "parameters": {
             "content_effect": "twilight_knight"
           },
-          "reading": "前排随机3名敌军眩晕1秒；后排随机3名敌军疲劳1层；前后排变化重触本小队全部突击",
+          "reading": "前排随机3名敌军休眠1秒；后排随机3名敌军疲劳1层；前后排变化重触本小队全部突击",
           "questions": []
         }
       ]

@@ -1,0 +1,119 @@
+== ship---fixed-fps3 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+melee dual legal=true frames=33 colors={ "head": (0.898, 0.0784, 0.0784, 1.0), "tail": (0.0, 0.5843, 1.0, 1.0), "sequence": [] }
+Godot 日志 /private/tmp/project-card-cli-scf84s1i.log
+
+== ship---fixed-fps4 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+melee dual legal=true frames=33 colors={ "head": (0.898, 0.0784, 0.0784, 1.0), "tail": (0.0, 0.5843, 1.0, 1.0), "sequence": [] }
+Godot 日志 /private/tmp/project-card-cli-gdhcecem.log
+
+== ship---fixed-fps5 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+ranged straight legal=true frames=38 colors={ "head": (0.0, 0.5843, 1.0, 1.0), "tail": (0.0, 0.5843, 1.0, 1.0), "sequence": [(0.0, 0.5843, 1.0, 1.0), (0.2275, 0.7647, 0.1882, 1.0), (0.898, 0.0784, 0.0784, 1.0), (1.0, 0.8431, 0.0588, 1.0), (0.6902, 0.3647, 1.0, 1.0)] }
+Godot 日志 /private/tmp/project-card-cli-fb5tqei9.log
+
+== ship---fixed-fps6 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+magic reverse legal=true frames=38 colors={ "head": (0.2275, 0.7647, 0.1882, 1.0), "tail": (0.2275, 0.7647, 0.1882, 1.0), "sequence": [(0.2275, 0.7647, 0.1882, 1.0), (0.0, 0.5843, 1.0, 1.0), (0.6902, 0.3647, 1.0, 1.0), (1.0, 0.8431, 0.0588, 1.0), (0.898, 0.0784, 0.0784, 1.0)] }
+Godot 日志 /private/tmp/project-card-cli-g_5h19q3.log
+
+== ship---fixed-fps7 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+heal fire legal=true frames=38 colors={ "head": (0.898, 0.0784, 0.0784, 1.0), "tail": (0.898, 0.0784, 0.0784, 1.0), "sequence": [] }
+Godot 日志 /private/tmp/project-card-cli-sfwrpw6x.log
+
+== ship---fixed-fps8 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+heal reverse legal=true frames=38 colors={ "head": (0.2275, 0.7647, 0.1882, 1.0), "tail": (0.2275, 0.7647, 0.1882, 1.0), "sequence": [(0.2275, 0.7647, 0.1882, 1.0), (0.0, 0.5843, 1.0, 1.0), (0.6902, 0.3647, 1.0, 1.0), (1.0, 0.8431, 0.0588, 1.0), (0.898, 0.0784, 0.0784, 1.0)] }
+Godot 日志 /private/tmp/project-card-cli-cyt1_wxa.log
+
+== ship---fixed-fps9 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+defense dual legal=true frames=38 colors={ "head": (0.898, 0.0784, 0.0784, 1.0), "tail": (0.0, 0.5843, 1.0, 1.0), "sequence": [] }
+Godot 日志 /private/tmp/project-card-cli-8r5c1m96.log
+
+== ship---fixed-fps10 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+ranged natural legal=true frames=38 colors={ "head": (1.0, 1.0, 1.0, 1.0), "tail": (1.0, 1.0, 1.0, 1.0), "sequence": [] }
+Godot 日志 /private/tmp/project-card-cli-_7ibo2d4.log
+
+== ship---fixed-fps11 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+ranged natural legal=true frames=38 colors={ "head": (1.0, 1.0, 1.0, 1.0), "tail": (1.0, 1.0, 1.0, 1.0), "sequence": [] }
+Godot 日志 /private/tmp/project-card-cli-t_soj9p2.log
+
+== ship---fixed-fps12 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+magic natural legal=true frames=38 colors={ "head": (1.0, 1.0, 1.0, 1.0), "tail": (1.0, 1.0, 1.0, 1.0), "sequence": [] }
+Godot 日志 /private/tmp/project-card-cli-00xy2yhg.log
+
+== ship---fixed-fps13 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+magic natural legal=true frames=38 colors={ "head": (1.0, 1.0, 1.0, 1.0), "tail": (1.0, 1.0, 1.0, 1.0), "sequence": [] }
+Godot 日志 /private/tmp/project-card-cli-r4hw1mj6.log
+
+== ship---fixed-fps14 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+heal natural legal=true frames=38 colors={ "head": (1.0, 1.0, 1.0, 1.0), "tail": (1.0, 1.0, 1.0, 1.0), "sequence": [] }
+Godot 日志 /private/tmp/project-card-cli-4fgdduqz.log
+
+== ship---fixed-fps15 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+heal natural legal=true frames=38 colors={ "head": (1.0, 1.0, 1.0, 1.0), "tail": (1.0, 1.0, 1.0, 1.0), "sequence": [] }
+Godot 日志 /private/tmp/project-card-cli-zuyia8e8.log
+
+== ship---fixed-fps16 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+defense natural legal=true frames=38 colors={ "head": (1.0, 1.0, 1.0, 1.0), "tail": (1.0, 1.0, 1.0, 1.0), "sequence": [] }
+Godot 日志 /private/tmp/project-card-cli-xfry8m94.log
+
+== ship---fixed-fps17 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+defense natural legal=true frames=38 colors={ "head": (1.0, 1.0, 1.0, 1.0), "tail": (1.0, 1.0, 1.0, 1.0), "sequence": [] }
+Godot 日志 /private/tmp/project-card-cli-h9yw3pz1.log

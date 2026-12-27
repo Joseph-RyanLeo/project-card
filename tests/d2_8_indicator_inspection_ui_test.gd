@@ -78,7 +78,7 @@ func _test_sentries() -> void:
 		check(main.celestial_indicators._data.is_empty(), "取消后部署保持不变")
 	check(maze.drop_sentry(maze.deployed[1].instance_id, "spells"), "后排哨位正式移动到法术区")
 	await process_frame
-	check(maze._sentry_views.spells.position == Vector2.ZERO and maze._sentry_views.spells.size == Vector2(44, 49), "法术区哨位保持左上角小命中框")
+	check(maze._sentry_views.spells.position.is_equal_approx(Vector2(78, 259)) and maze._sentry_views.spells.size == Vector2(44, 49), "法术区哨位保持底栏小命中框")
 	check(main.load_run_from_path(main.run_save_path), "真实磁盘恢复部署")
 	await process_frame
 	await process_frame

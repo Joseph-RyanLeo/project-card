@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, skip_vertex_transform;
 
 uniform float sway = 0.0; // 火光横向摇曳，其他光源保持居中
+uniform float strength = 1.0; // 与实际发光面共用时段门控，日间矿脉粒子完全熄灭
 varying float fade;
 
 void vertex() {
@@ -20,5 +21,5 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = COLOR.rgb;
-	ALPHA = fade * 0.85 * (1.0 - smoothstep(0.08, 0.5, distance(UV, vec2(0.5))));
+	ALPHA = strength * fade * 0.85 * (1.0 - smoothstep(0.08, 0.5, distance(UV, vec2(0.5))));
 }

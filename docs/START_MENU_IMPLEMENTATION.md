@@ -2,6 +2,28 @@
 
 2026-11-30 起启动界面直接轮选三台存档机。侧机只切到中央，中央机按存档阶段进入书架大厅、本局或局后页面。大厅周围是英雄、商店和收纳架，中央 PLAY 读取拖入的卡带，M1 直接打开教程初始包。珍藏册、规则书、保存恢复及删除仍走原入口。下文保留旧菜单方案及迁移、测试记录。
 
+2026-12-26 游戏更名为《迷宫牌》／Maze Arcana。选档上方以中文主标题和较小英文副标题显示名称，三台主机和大厅主机的默认铭牌显示 MAZE ARCANA；均读取 `project.godot` 的统一名称配置。铭牌贴图入口和原稿尺寸继续沿用。Windows 导出文件及产品名称同步使用 Maze Arcana，工程目录和存档目录继续使用 Project Card，既有卡牌背景编号与素材路径保留兼容。
+
+## 2026-12-26：局外实物精修与换贴图
+
+主机、蓝色横向英雄卡带和棕色任务卡带继续使用原稿与原生尺寸。`arcade_surface_finish.gd`在原图上补充机壳倒角、屏框层次、螺钉、插槽接缝、扬声器孔边、握槽和标签压边；主支线沿各自完整／插入态图集绘制。选档、大厅、拿起、归位和插入统一经过`ArcadeMonitor.cartridge_art()`，不再另画缺少细节或贴图的携带版本。已完成任务继续使用`arcade_task_completed.tres`置灰，绿勾独立保留。
+
+在 Godot 文件系统中打开`resources/ui/arcade_artwork.tres`，可分别设置三处贴图：
+
+| 字段 | 字典键／用途 | 标签内页原生尺寸 |
+| --- | --- | --- |
+| `hero_labels` | 英雄ID，如`ioann_warden`、`lyste`、`six_eyed_raven` | 118×94 |
+| `task_labels` | 任务ID，如`tutorial`、`deep_survey`、`witch_cauldron`；主支线按ID独立设置 | 59×64 |
+| `console_label` | 三台主机共用的前面板中央金属铭牌，位于卡带接口下方 | 196×16 |
+
+字典新增一项后，把对应`Texture2D`拖到值中；主机图直接拖到`console_label`。留空沿用原稿，主机留空时显示蚀刻字。更换后重新运行场景即可。标签使用最近邻、原生大小和整数定位；建议按表中尺寸制作。大图居中裁切，小图居中保留原尺寸，不自动拉伸。透明部分露出独立纸底或铭牌金属底，不会叠出旧图案。卡带标签只占内页，握槽、边壳、触点和编号仍属于原卡带；支线内页比主线上移8像素。贴图设置只属于美术资源，不写入存档，也不改变卡带ID和选档路由。
+
+规则书悬停向上抽出4像素，珍藏册向左抽出6像素，均有随动接触阴影及书脊反光；电源只使圆形键帽亮起。`arcade_prop_feedback.gd`只驱动画面，按钮命中范围固定，点击继续发出原信号。鼠标移出、左右切区、携带卡带、失焦和打开其他页面会归位；键盘／手柄焦点沿用同一反馈。书脊是原货架图的`AtlasTexture`，`arcade_shelf_props.gdshader`在书被抽出后露出同一原稿木板，避免留下第二本书。
+
+不直观的写法：`amount`的属性赋值器同时更新整像素位移、落影和材质参数，`Tween`只推进这一项；贴图与压边的`use_parent_material`让已完成卡带沿用现有置灰材质；共享美术资源用`static var`读取，避免`const`在编译时折叠空标签字典。原有存档、任务与切场景代码没有新增分支。
+
+专项验证、实机静帧和原速预览见[本轮预览与验证说明](previews/arcade_polish_20261226/README.md)。
+
 局外珍藏册使用「局外珍藏册.aseprite」的双页原稿和独立卡包弹层图。点击主机旁的书后，在原大厅上叠加暗幕，书沿中间书脊展开。点击左右纸边或滚动书面上的滚轮各翻一页。两侧书签切换卡牌、纹章、伤势，当前书签压在首层纸上，换分类、行动方式、卡种或任一稀有度筛选时错开卷动三张纸。卡牌页每行是一种基础图鉴与三个固定实例位，资源类型每行展示四种资源。普通纹章翻完后继续到元素贴纸，元素贴纸排在左页。贴纸用途在图标右侧，右键可读原有完整说明。
 
 `gallery_book.gd` 管理原稿控件、筛选状态和当前双页，`gallery_catalog.gd` 继续查询本档开放、发现和收藏记录，完整检视及衍生卡预览沿用只读逻辑。书的 Godot `pivot_offset` 在中央书脊，因此缩放从中间展开。原稿图集的局部矩形通过 `AtlasTexture` 取样。局内外同用 `CollectionPageCurl` 绘制纸的正反面并推进卷页，行动签共用局内底板，行动和种类签共用回弹。稀有度筛选在鼠标松开时提交，原尺寸亮暗图共用中心并渐变切换。
@@ -14,7 +36,7 @@
 
 更新：2026-11-02，D3-1收尾及后续可读性、命名调整。沿用现有像素背景、1280×720逻辑画布与既有跨界面加载动画；菜单文字已统一使用项目内精细黑体，没有安装依赖或新建美术素材。
 
-主菜单上方显示中文名「余烬秘渊」，下方以较小字号显示英文名「Embersea Arcana」。名称统一读取`project.godot`中的`application/config/name`与`name_localized`，不在菜单重复维护另一份名字。固定原有`user://`目录，使应用改名后仍能找到原来的存档和设置；macOS改名前后实测路径均为`~/Library/Application Support/Godot/app_userdata/Project Card`，Linux沿用原小写`godot`目录。
+主菜单上方显示中文名「迷宫牌」，下方以较小字号显示英文名「Maze Arcana」。名称统一读取`project.godot`中的`application/config/name`与`name_localized`，不在菜单重复维护另一份名字。固定原有`user://`目录，使应用改名后仍能找到原来的存档和设置；macOS改名前后实测路径均为`~/Library/Application Support/Godot/app_userdata/Project Card`，Linux沿用原小写`godot`目录。
 
 ## 1. 玩家操作流程
 
@@ -39,7 +61,7 @@
 - `scripts/ui/slot_hub.gd`负责档内大厅及原收藏阶段摘要，发出新局、返回、设置和收藏确认信号。布局不承担存档写入；`GameDisplay`收到信号后统一保存，失败恢复原局外快照。
 - `scripts/ui/escape_pause_menu.gd`负责暂停首页、设置和工具子页，继续沿用Main的暂停归属逻辑。`close_subpage`返回是否只需关闭子页，让Esc不穿透成继续游戏。
 - `scripts/ui/menu_style.gd`共用原背景、字体、暖金色边框及按钮样式；`scripts/ui/game_settings_panel.gd`共用设置控件，避免主菜单和对局设置各维护一份不同的选项。
-- `scripts/data/game_preferences.gd`保存主音量、窗口模式与像素边缘抗锯齿。边缘抗锯齿默认关闭，开启后在 1080p 等非整数倍率下生效。卡名字体复用`card_text_display_settings.gd`，保留字体调试参数。偏好保存于本机`game_preferences.cfg`、`card_text_display.cfg`，独立于三档；删档不清除设置。设置保存失败会明确提示当前已生效、偏好未能写入。
+- `scripts/data/game_preferences.gd`保存主音量、窗口模式与桌面抗锯齿。沿用原偏好键 `pixel_edge_aa`，默认关闭。开启后在 1080p 等非整数倍率下对三维桌面启用 2× 多重采样，像素画与文字维持原采样方式。卡名字体复用`card_text_display_settings.gd`，保留字体调试参数。偏好保存于本机`game_preferences.cfg`、`card_text_display.cfg`，独立于三档；删档不清除设置。设置保存失败会明确提示当前已生效、偏好未能写入。
 - `scripts/main.gd`增加`initialize_maze_run_on_ready`，正常新局沿用原初始化，读档则跳过预开局；`BattleAudioService`的主音量操作复用为静态方法，菜单没有另建一套音频逻辑。
 
 ## 3. 保存与恢复边界

@@ -1,0 +1,18 @@
+最终功能区避让专项
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+BONE_TRIBE_VERIFY checks=1515 failures=0 average_update_us=304.6 nodes=65 materials=34
+
+真实 WoodWorld 截图、两秒原速短预览与切图释放
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+BONE_TRIBE_FINAL_FRAMES /private/tmp/bone-tribe-final-frames-95304
+BONE_TRIBE_RELEASED true
+
+素材导出：H.264，1280×720，30 fps，2.000 秒，598901 字节，只有视频轨。
+范围内 lint：PASS。
+高摆件以 GLB 投影包围盒避开 map_function_layout.reserved_regions("bone_tribe")；两侧功能框内的天气实例被屏蔽；八处火盆实体保留。
+性能基线见 performance_baseline.txt（避让前的正常帧率基线，最终布局减少摆件和动态可见实例）。

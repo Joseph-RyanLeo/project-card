@@ -67,17 +67,18 @@ def export_glb(name):
     bpy.ops.object.select_all(action='DESELECT')
 
 def finish(name):
-    export_glb(name)
-    bpy.context.preferences.filepaths.save_version = 0
-    bpy.ops.wm.save_as_mainfile(filepath=str(src/(name+'.blend')))
+    if name != 'spell_right':
+        export_glb(name)
+        bpy.context.preferences.filepaths.save_version = 0
+        bpy.ops.wm.save_as_mainfile(filepath=str(src/(name+'.blend')))
     # Bake handedness before export. Negative scale reverses lighting in Compatibility.
-    if name in ('resource','spell'):
+    if name in ('resource','spell_right'):
         for ob in bpy.context.scene.objects:
             for v in ob.data.vertices:
                 v.co.x *= -1
             ob.data.flip_normals()
             ob.data.update()
-        export_glb(name+'_right')
+        export_glb(name if name == 'spell_right' else 'resource_right')
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 def start(w,h):
@@ -120,6 +121,46 @@ def dress(body,width,levels=(),skip_flat=False):
     body.modifiers.new('Broad faces','WEIGHTED_NORMAL')
 
 # Separate trays follow the native 902 x 351 overlays. Height includes the
+# 高度从箱底起算，抽屉位置与 Godot 中两种 Drawer 的 elevation、surface 对应。
+height=168  # 箱体厚度，正交俯视下侧壁约 29 像素
+bed=height-16
+drawer_bottom=20  # 抽屉底部距箱底
+drawer_height=height-48-drawer_bottom
+well=drawer_height-8  # 保持浅槽深度
+
+def build_drawer(drawer):
+    spell = drawer != 'resource'
+    start(195 if spell else 199,324 if spell else 208)
+    timber()
+    body=band('Drawer',13,1,W-14,H-11,0,drawer_height,wood,cut=5)
+
+    if spell:
+        # 固定分类牌紧贴切角槽口。补偿从槽底到木板表面的投影差，槽口对准屏幕 y=7。
+        header = 46  # 分类牌木座的边长，不含底影
+        lip_y = 7 + (drawer_height - well) * sin(tilt)
+        well_length = 194 if drawer == 'spell' else 242  # 我方槽底止于 y=254，留出哨位平面
+        for j in range(3):
+            center_x = 42 + 58 * j
+            carve(body,band('Header seat',center_x-header/2,lip_y,header,header,well,12,wood,cut=6))
+            carve(body,band('Spell well',17+58*j,60,51,well_length,well,12,wood,cut=4))
+    else:
+        for q in range(5):
+            for row in range(5-abs(q-2)):
+                x=47.5+27*q
+                y=68+32*(row+max(q-2,0))-16*q
+                carve(body,prism('Socket',[(x+16.6*cos(k*pi/3),y+16.6*sin(k*pi/3)) for k in range(6)],well,12,wood))
+    # 法术栏沿用旧模型约 0.35 像素的实际倒角，避免改动分类槽后连带改变下方长槽。
+    dress(body,0.35 if spell else 1.2,(well,))
+    y=H*.5-5
+    pull=prism('Short bridge pull',[(0,y-26),(14,y-26),(14,y-19),(6,y-19),
+                                   (6,y+19),(14,y+19),(14,y+26),(0,y+26)],(drawer_height-13)/2,13,wood)
+    dress(pull,1.6)
+    finish(drawer)
+
+if '--spell-only' in __import__('sys').argv:
+    build_drawer('spell')
+    raise SystemExit(0)
+
 # 5px projected front edge. All recesses are cut into the same solid.
 for kind in ('event', 'shop', 'service'):
     start(902,351)
@@ -229,12 +270,6 @@ finish('runner')
 
 start(902,739)
 timber()
-# 高度从箱底起算，抽屉位置与 Godot 中两种 Drawer 的 elevation、surface 对应。
-height=168  # 箱体厚度，正交俯视下侧壁约 29 像素
-bed=height-16
-drawer_bottom=20  # 抽屉底部距箱底
-drawer_height=height-48-drawer_bottom
-well=drawer_height-8  # 保持浅槽深度
 # One cavity per side spans the fold so the inner ends of both trays can slide.
 rim=30  # 上下两条外框等宽
 front=364+314+rim
@@ -254,27 +289,8 @@ band('Socket lining',403,front-4,96,4,5,height-14,recess,1.4)
 band('Panel rocker',406,front-1,90,4,15,height-34,key,1.4)
 finish('case')
 
-for spell in (True,False):
-    start(195 if spell else 199,324 if spell else 208)
-    timber()
-    body=band('Drawer',13,1,W-14,H-11,0,drawer_height,wood,cut=5)
-
-    if spell:
-        for j in range(3):
-            for y,h in [(9,46),(60,242)]:
-                carve(body,band('Spell well',17+58*j,y,51,h,well,12,wood,cut=4))
-    else:
-        for q in range(5):
-            for row in range(5-abs(q-2)):
-                x=47.5+27*q
-                y=68+32*(row+max(q-2,0))-16*q
-                carve(body,prism('Socket',[(x+16.6*cos(k*pi/3),y+16.6*sin(k*pi/3)) for k in range(6)],well,12,wood))
-    dress(body,1.2,(well,))
-    y=H*.5-5
-    pull=prism('Short bridge pull',[(0,y-26),(14,y-26),(14,y-19),(6,y-19),
-                                   (6,y+19),(14,y+19),(14,y+26),(0,y+26)],(drawer_height-13)/2,13,wood)
-    dress(pull,1.6)
-    finish('spell' if spell else 'resource')
+for drawer in ('spell', 'spell_right', 'resource'):
+    build_drawer(drawer)
 
 start(836,155)
 pad=paint('Felt','ffffff',.94)

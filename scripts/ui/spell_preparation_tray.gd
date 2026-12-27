@@ -13,7 +13,7 @@ const CARD_VIEW_SCENE: PackedScene = preload("res://scenes/ui/CardView.tscn")
 const HEADER_LIGHT: Shader = preload("res://shaders/spell_header_light.gdshader")
 const COLUMN_NAMES: Array[String] = ["即时", "条件", "准备"]
 const DRAWER := preload("res://scenes/ui/SpellDrawer.tscn")
-const HEADER_SIZE := Vector2(42, 43) # 顶部分类牌沿用原位与一行底影留白
+const HEADER_SIZE := Vector2(42, 43) * (46.0 / 42.0) # 方座等比放大至 46，底影留白跟随源图
 const HEADERS: Array[Texture2D] = [
 	preload("res://assets/props/indicators/spell/header_instant.png"),
 	preload("res://assets/props/indicators/spell/header_conditional.png"),
@@ -27,10 +27,12 @@ const COLUMN_WIDTH: float = 52.0 # 三类法术各自的滚动列宽
 const COLUMN_STEP: float = 58.0 # 三列图标之间的水平间距
 const ICON_STEP: float = 21.0 # 同类图标步长为图标高度的一半
 const ICON_POSITION := Vector2(5.0, 0.0) # 图标在各滚动列内的左侧留白
-const ENEMY_ICON_LEFT: float = 1.0 # 右侧镜像底板的图标与分类标题共用左边距，比我方少4像素
+const ENEMY_ICON_LEFT: float = 1.0 # 右侧镜像底板的令牌比我方少 4 像素左边距
 const PANEL_INSET: float = 15.0 # 图标栏相对外框的内边距
 const LIST_TOP: float = 65.0 # 三列图标滚动区在面板中的顶部位置
-const LIST_HEIGHT: float = 237.0 # 三列图标的可见高度
+const WELL_BOTTOM := 254.0 # 我方长槽下沿，与 battle_kit/build.py 的槽底一致
+const ENEMY_WELL_BOTTOM := 302.0 # 敌方镜像抽屉保留原长槽
+const SENTRY_ORIGIN := Vector2(78, 259) # 44×49 哨位居中于中列下方木面，抽屉局部坐标
 const INSERTION_MARKER_COLOR := Color("f7d882") # 拖动排序时插入线颜色
 const INSERTION_GHOST_ALPHA: float = 0.42 # 目标位置法术图标虚影的透明度
 const DROP_TRANSITION_DURATION: float = 0.16 # 卡牌落入准备栏并转为图标的动画时长
@@ -71,6 +73,11 @@ func set_service_ghosts(instance_ids: Array[StringName]) -> void:
 	_service_ghost_ids.assign(instance_ids)
 	if is_inside_tree(): _refresh_cards()
 var _hover_card_popup: CardView
+
+
+var _list_height: float:
+	get:
+		return (ENEMY_WELL_BOTTOM if enemy_display else WELL_BOTTOM) - LIST_TOP
 
 
 func _ready() -> void:
@@ -208,7 +215,9 @@ func _build_columns() -> void:
 		add_child(column)
 		var header := TextureRect.new()
 		SPELL_ICON_STYLE.bind_visual(header, HEADERS[column_index], HEADER_SIZE)
-		header.position = Vector2(ENEMY_ICON_LEFT if enemy_display else 6, 9) # 对齐原稿分类图标；右侧仍使用左侧完整图
+		# 切角槽中心随抽屉镜像，图案保持正向。按方座中心定位，忽略下沿的透明留白。
+		var seat_center := Vector2(22 if enemy_display else 27, 30)
+		header.position = seat_center - Vector2.ONE * (HEADER_SIZE.x * 0.5)
 		header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		# 充能及释放只叠加光效，底下的分类牌与令牌共用背光网点材质。
 		var light := TextureRect.new()
@@ -228,14 +237,14 @@ func _build_columns() -> void:
 		column.add_child(header)
 		var scroll := ScrollContainer.new()
 		scroll.position = Vector2(0.0, LIST_TOP)
-		scroll.size = Vector2(COLUMN_WIDTH, LIST_HEIGHT)
+		scroll.size = Vector2(COLUMN_WIDTH, _list_height)
 		scroll.custom_minimum_size = scroll.size
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 		scroll.mouse_filter = Control.MOUSE_FILTER_PASS
 		column.add_child(scroll)
 		var icon_list := Control.new()
-		icon_list.custom_minimum_size = Vector2(COLUMN_WIDTH, LIST_HEIGHT)
+		icon_list.custom_minimum_size = Vector2(COLUMN_WIDTH, _list_height)
 		icon_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		scroll.add_child(icon_list)
 		_columns.append(column)
@@ -338,6 +347,7 @@ func drop_global_position(pointer: Vector2, data: Dictionary) -> Vector2:
 
 
 func is_drop_position_global(global_point: Vector2, data: Dictionary = {}) -> bool:
+	if not is_visible_in_tree() or not bool(get_meta("expanded", not enemy_display)): return false
 	var local_point := get_global_transform_with_canvas().affine_inverse() * drop_global_position(global_point, data)
 	return _is_inside_drop_area(local_point)
 
@@ -351,7 +361,7 @@ func animate_drop_transition(data: Dictionary, instance_id: StringName) -> bool:
 	if not is_instance_valid(source_visual):
 		return false
 	_stop_drop_transition(instance_id)
-	var transition_layer := get_parent() as Control
+	var transition_layer := get_parent() as CanvasItem
 	var transition := TextureRect.new()
 	transition.name = "SpellDropTransition"
 	SPELL_ICON_STYLE.bind_visual(transition, source_visual.texture)
@@ -435,7 +445,7 @@ func _is_inside_drop_area(at_position: Vector2) -> bool:
 		at_position.x >= PANEL_INSET
 		and at_position.x <= size.x - PANEL_INSET
 		and at_position.y >= LIST_TOP
-		and at_position.y <= size.y
+		and at_position.y < LIST_TOP + _list_height
 	)
 
 
@@ -479,7 +489,7 @@ func _refresh_cards() -> void:
 	for column_index: int in cards_by_column.size():
 		var icon_list := _lists[column_index]
 		var cards: Array = cards_by_column[column_index]
-		var content_height := maxf(LIST_HEIGHT, (cards.size() - 1) * ICON_STEP + SPELL_ICON_SCRIPT.ICON_SIZE.y)
+		var content_height := maxf(_list_height, (cards.size() - 1) * ICON_STEP + SPELL_ICON_SCRIPT.ICON_SIZE.y)
 		if column_index == _hovered_column_index() and _hovered_row_index(column_index) < cards.size() - 1:
 			content_height += HOVER_REVEAL_OFFSET
 		icon_list.custom_minimum_size = Vector2(COLUMN_WIDTH, content_height)
@@ -526,7 +536,7 @@ func _refresh_cards() -> void:
 func _process(_delta: float) -> void:
 	if not _hovered_instance_id.is_empty() and is_instance_valid(_hover_card_popup) and not _hover_card_popup.visible:
 		return
-	if not is_visible_in_tree() or (enemy_display and not bool(get_meta("expanded", false))):
+	if not is_visible_in_tree() or not bool(get_meta("expanded", not enemy_display)):
 		clear_hover_card()
 		return
 	if _carried_instance_id.is_empty() and _preview_instance_id.is_empty():
@@ -653,7 +663,7 @@ func inspect_at(pointer: Vector2) -> bool:
 
 
 func _spell_at_pointer(pointer: Vector2, use_rendered_position: bool) -> StringName:
-	if not is_visible_in_tree() or (enemy_display and not bool(get_meta("expanded", false))): return &""
+	if not is_visible_in_tree() or not bool(get_meta("expanded", not enemy_display)): return &""
 	for column_index: int in _lists.size():
 		if not _scrolls[column_index].get_global_rect().has_point(pointer): continue
 		var list_transform := _lists[column_index].get_global_transform_with_canvas()
@@ -710,7 +720,7 @@ func _on_icon_inspection_requested(card_data: CardData, owned_card: OwnedCard) -
 func finish_hover_inspection(source: CardView, pointer_position: Vector2) -> void:
 	if source != _hover_card_popup or not is_instance_valid(source) or not source.visible:
 		return
-	if not is_visible_in_tree() or (enemy_display and not bool(get_meta("expanded", false))):
+	if not is_visible_in_tree() or not bool(get_meta("expanded", not enemy_display)):
 		clear_hover_card()
 	else:
 		_update_hover_from_pointer(pointer_position)
@@ -728,21 +738,21 @@ func _update_insertion_preview(owned: OwnedCard, insertion_index: int) -> void:
 	var column_index := owned.card_data.get_spell_preparation_column()
 	var row_index := insertion_index - _count_before_column(column_index)
 	var list_position := Vector2(ICON_POSITION.x, row_index * ICON_STEP)
-	var list_transform := _lists[column_index].get_global_transform_with_canvas()
-	var ghost_global := list_transform * list_position
-	var tray_transform := get_global_transform_with_canvas()
+	# 跟随真实列表滚动，由同一个 ScrollContainer 裁切落位虚影。
+	if _insertion_ghost.get_parent() != _lists[column_index]:
+		_insertion_ghost.reparent(_lists[column_index], false)
 	var texture := SPELL_ICON_STYLE.get_texture(owned.card_data)
 	if _insertion_ghost.texture != texture:
 		SPELL_ICON_STYLE.bind_visual(_insertion_ghost, texture)
-	_insertion_ghost.position = tray_transform.affine_inverse() * ghost_global
+	_insertion_ghost.position = list_position
 	_insertion_ghost.visible = true
-	var marker_global := list_transform * Vector2(0.0, row_index * ICON_STEP - 1.0)
+	var marker_y := LIST_TOP + list_position.y - _scrolls[column_index].scroll_vertical - 1.0
 	_insertion_marker.position = Vector2(
 		PANEL_INSET + column_index * COLUMN_STEP + 4.0,
-		(tray_transform.affine_inverse() * marker_global).y
+		marker_y
 	)
 	_insertion_marker.size = Vector2(COLUMN_WIDTH - 8.0, 2.0)
-	_insertion_marker.visible = true
+	_insertion_marker.visible = marker_y < LIST_TOP + _list_height - 1.0
 	_insertion_marker.queue_redraw()
 
 
@@ -761,7 +771,7 @@ func _update_insertion_preview_layout() -> void:
 		if card.instance_id == _preview_instance_id:
 			next_y_by_column[column_index] += HOVER_REVEAL_OFFSET
 	for column_index: int in bottom_by_column.size():
-		var content_height := maxf(LIST_HEIGHT, bottom_by_column[column_index])
+		var content_height := maxf(_list_height, bottom_by_column[column_index])
 		_lists[column_index].custom_minimum_size = Vector2(COLUMN_WIDTH, content_height)
 		_lists[column_index].size = _lists[column_index].custom_minimum_size
 	for card: OwnedCard in _preview_order:

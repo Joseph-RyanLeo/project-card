@@ -1,0 +1,8 @@
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+FOREST_UPDATE_MEAN_MS=0.00544583333333
+FOREST_RENDER_PERFORMANCE {"draw_calls":291.0,"frame_median_ms":9.069,"frame_p95_ms":12.566,"note":"正式显示壳、PNG 截帧关闭，VSync 开启；含完整 UI 与事件托盘","samples":107,"triangles":270514.0}
+FOREST_TABLE_PERFORMANCE {"capture_fps":30,"draw_calls":498.0,"frames":360,"process_median_ms":169.427,"process_p95_ms":175.837,"rendered_objects":633.0}
+FOREST_TABLE_RESULT checks=16 failures=0

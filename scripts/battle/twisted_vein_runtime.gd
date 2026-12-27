@@ -34,14 +34,12 @@ func add_fatigue(state: BattleSquadState, amount: int) -> void:
 	if not fatigue_next.has(state): fatigue_next[state] = {"next_time": controller.elapsed_seconds + 1.0, "paused_at": -1.0}
 
 func active(state: BattleSquadState, key: StringName, equipment: bool = false, allow_dead: bool = false) -> bool:
-	if state == null or state.squad_data == null or state.is_banished or state.has_effective_shadow() or state.has_runtime_keyword(&"silenced"):
-		return false
+	if state == null or state.squad_data == null: return false
 	if not allow_dead and (not state.alive or state.current_health <= 0.0): return false
 	if not equipment:
-		var source := state.get_effect_source()
-		return source != null and source.is_available and source.content_effect == key and not state.card_effects_suppressed()
+		return state.has_active_content_effect(key)
 	var item := state.squad_data.get_equipped_item()
-	return item != null and item.card_data.is_available and item.card_data.content_effect == key
+	return item != null and item.card_data.is_available and item.card_data.content_effect == key and not state.is_banished and not state.has_effective_shadow() and not state.has_runtime_keyword(&"silenced")
 
 func try_ember_empty_bottle(state: BattleSquadState) -> bool:
 	const EFFECT := &"ember_empty_bottle"
@@ -73,16 +71,19 @@ func has_infinite_mining(state: BattleSquadState) -> bool:
 func mining_target_count(state: BattleSquadState) -> int:
 	return 2 if active(state, &"gold_sprite") else 1
 
-func execute_trigger(state: BattleSquadState, key: StringName, trigger: int, equipment: bool) -> bool:
+func execute_trigger(state: BattleSquadState, key: StringName, trigger: int, equipment: bool, context: Dictionary = {}) -> bool:
 	var dead := trigger == BattleEffectDefinition.Trigger.LAST_WISH
 	if not active(state, key, equipment, dead): return false
+	var applied_to: BattleSquadState
 	match key:
 		&"miserly_mine_owner":
 			var amount := mining_totals[0] + mining_totals[1]
 			add_modifier(state, BattleModifier.Stat.REINFORCEMENT, amount, key)
 			gain_health(state, amount, key)
-		&"golden_golem": remove_emblem_for_reinforcement(state)
-		&"rallying_mine_bell": summon_from_bell(state)
+			if amount > 0: applied_to = state
+		&"golden_golem":
+			if remove_emblem_for_reinforcement(state): applied_to = state
+		&"rallying_mine_bell": applied_to = summon_from_bell(state)
 		&"mining_disaster_wraith":
 			var events: Array[BattleEffectEvent] = []
 			for target: BattleSquadState in controller.get_all_states():
@@ -90,34 +91,51 @@ func execute_trigger(state: BattleSquadState, key: StringName, trigger: int, equ
 					events.append(make_event(state, target, 2, CardData.ActionType.RANGED, true, "矿难怨灵回响"))
 			controller.resolve_content_batch(events)
 			spawn_random_resource(false)
-		&"miser": steal_gold(state)
+			applied_to = state
+		&"miser":
+			if steal_gold(state): applied_to = state
 		&"frenzied_gold_panner":
 			for neighbor: BattleSquadState in controller.get_death_neighbors(state):
+				if applied_to == null: applied_to = neighbor
 				controller.launch_content_effect(make_event(state, neighbor, state.death_action_value, CardData.ActionType.MELEE, false, "淘金者遗愿"), false)
-		&"ember_spirit": convert_element_to_fire(state)
-		&"minecart_soul": controller.execute_content_action(state, dead)
-		&"clearing_machine": controller.execute_effect_mining(state, 2, 2.0)
+		&"ember_spirit":
+			if convert_element_to_fire(state): applied_to = state
+		&"minecart_soul":
+			if controller.execute_content_action(state, dead): applied_to = state
+		&"clearing_machine":
+			if controller.execute_effect_mining(state, 2, 2.0): applied_to = state
 		&"ghostface_beetle":
-			for neighbor: BattleSquadState in controller.get_death_neighbors(state): gain_health(neighbor, 2, key)
+			for neighbor: BattleSquadState in controller.get_death_neighbors(state):
+				gain_health(neighbor, 2, key)
+				if applied_to == null: applied_to = neighbor
 		&"mine_wailer":
 			var killer := state.pending_kill_source
 			if killer != null and killer.alive and killer.current_health > 0.0:
 				add_fatigue(killer, 2)
+				applied_to = killer
 		&"ember_residue":
-			if dead: spawn_random_resource(true)
+			if dead:
+				if spawn_random_resource(true): applied_to = state
 			else:
+				applied_to = state
 				state.current_health = 0.0
 				state.pending_kill_source = state
 				controller.preserve_source_projectiles_for_death_chain(state)
 				controller._finalize_batch()
-		&"crystal_shell_beetle": spawn_random_resource(true)
+		&"crystal_shell_beetle":
+			if spawn_random_resource(true): applied_to = state
 		&"mine_lamp_wisp":
 			var killer := state.pending_kill_source
 			if killer != null: killer.runtime_base_target_multiplier *= 2.0
-		&"ghost_pick": controller.execute_effect_mining(state, 1)
+			applied_to = killer
+		&"ghost_pick":
+			if controller.execute_effect_mining(state, 1): applied_to = state
 		&"crystal_shard_pouch":
 			var shard: CardData = controller._random_shard_definition()
-			if shard != null: controller.resolve_direct_shard_harvest(state, shard)
+			if shard != null:
+				controller.resolve_direct_shard_harvest(state, shard)
+				applied_to = state
+	context["keyword_target"] = applied_to
 	return true
 
 func add_modifier(state: BattleSquadState, stat: int, amount: float, effect: StringName) -> void:
@@ -207,9 +225,9 @@ func apply_gold_loss(side: int, requested: int) -> int:
 	wallets[side] -= amount
 	return amount
 
-func steal_gold(actor: BattleSquadState) -> void:
+func steal_gold(actor: BattleSquadState) -> bool:
 	var opposing := 1 - actor.side
-	if wallets[opposing] < 2: return
+	if wallets[opposing] < 2: return false
 	wallets[opposing] -= 2
 	if opposing == BattleSquadState.Side.PLAYER:
 		stolen_from_player += 2
@@ -217,6 +235,7 @@ func steal_gold(actor: BattleSquadState) -> void:
 		# 扣款归玩家而非盗贼：用参数保留受损方，战后胜利退款也进入同一账本。
 		controller.record_pending_run_reward(loss_owner, BattleRunRewardLedger.KIND_PLAYER_THEFT, 2, &"miser_theft", actor.runtime_id, roundi(controller.elapsed_seconds * 1000000.0))
 	controller.record_pending_run_reward(BattleEffectOwnerRef.for_state(actor, BattleEffectDefinition.OwnerKind.OWNING_PLAYER), BattleRunRewardLedger.KIND_GOLD, 2, &"miser_theft", actor.runtime_id, roundi(controller.elapsed_seconds * 1000000.0))
+	return true
 
 func finish(result: int) -> void:
 	if stolen_from_player > 0 and result in [1, 3]:
@@ -227,46 +246,51 @@ func finish(result: int) -> void:
 		if item != null and item.card_data.equipment_durability > 0 and state.battle_participated:
 			controller.owned_card_change_ledger.record_content_change(BattleEffectOwnerRef.for_state(state, BattleEffectDefinition.OwnerKind.EQUIPMENT_INSTANCE), BattleOwnedCardChangeLedger.KIND_EQUIPMENT_DURABILITY, {"amount": 1}, controller.battle_instance_id)
 
-func remove_emblem_for_reinforcement(state: BattleSquadState) -> void:
+func remove_emblem_for_reinforcement(state: BattleSquadState) -> bool:
 	var owned := state.squad_data.get_effect_source_instance()
-	if owned == null: return
+	if owned == null: return false
 	var slots: Array[int] = []
 	for index: int in owned.emblem_slots.size():
 		if not owned.emblem_slots[index].is_empty(): slots.append(index)
-	if slots.is_empty(): return
+	if slots.is_empty(): return false
 	var index: int = slots[controller._random.randi_range(0, slots.size() - 1)]
 	controller.record_pending_owned_card_slot_change(BattleEffectOwnerRef.for_owned_card_in_state(state, owned), BattleOwnedCardChangeLedger.KIND_SET_EMBLEM_SLOT, index, {}, &"golden_golem", state.runtime_id, roundi(controller.elapsed_seconds * 1000000.0))
 	owned.set_emblem_slot(index, {})
 	controller._sync_emblem_registration_visibility()
 	add_modifier(state, BattleModifier.Stat.REINFORCEMENT, 10, &"golden_golem")
+	return true
 
-func convert_element_to_fire(state: BattleSquadState) -> void:
+func convert_element_to_fire(state: BattleSquadState) -> bool:
 	var candidates: Array[Dictionary] = []
 	for slot: Dictionary in state.get_active_rune_slots():
 		if int(slot.get("element", -1)) < 0 or int(slot.element) == CardData.ElementType.FIRE: continue
 		candidates.append(slot)
+	if candidates.is_empty(): return false
 	# 随机取出后移除候选，保证不重复选同一槽；覆盖只存战斗状态，不改拥有卡或贴纸。
 	for _index: int in mini(FIRE_CONVERSION_COUNT, candidates.size()):
 		var index: int = controller._random.randi_range(0, candidates.size() - 1)
 		var selected: Dictionary = candidates[index]
 		candidates.remove_at(index)
 		state.set_runtime_rune_override(selected.card, int(selected.rune_index), CardData.ElementType.FIRE)
+	return true
 
-func summon_from_bell(source: BattleSquadState) -> void:
+func summon_from_bell(source: BattleSquadState) -> BattleSquadState:
 	var rarity := CardData.Rarity.I if controller._random.randi_range(1, 100) <= 60 else CardData.Rarity.II
 	var pool: Array[CardData] = []
 	for card: CardData in controller._reward_card_catalog:
 		if card.card_type == CardData.CardType.MINION and card.pack_id == &"twisted_vein" and card.rarity == rarity and card.is_available and not card.is_derived and card.content_effect != &"rallying_mine_bell": pool.append(card)
-	if not pool.is_empty(): controller.summon_content_minion(source, pool[controller._random.randi_range(0, pool.size() - 1)])
+	if pool.is_empty(): return null
+	return controller.summon_content_minion(source, pool[controller._random.randi_range(0, pool.size() - 1)])
 
-func spawn_random_resource(shard_only: bool, side: int = -1) -> void:
+func spawn_random_resource(shard_only: bool, side: int = -1) -> bool:
 	var pool: Array[CardData] = []
 	for card: CardData in controller._reward_card_catalog:
 		if card.card_type != CardData.CardType.RESOURCE or not card.is_available or card.pack_id == &"styx_tomb": continue
 		if shard_only:
 			if card.id in [&"fire_element_shard", &"water_element_shard", &"wood_element_shard", &"light_element_shard", &"dark_element_shard"]: pool.append(card)
 		elif card.resource_type == CardData.ResourceType.MINERAL: pool.append(card)
-	if not pool.is_empty(): controller.spawn_content_resource(pool[controller._random.randi_range(0, pool.size() - 1)], controller._random.randi_range(0, 1) if side < 0 else side)
+	if pool.is_empty(): return false
+	return controller.spawn_content_resource(pool[controller._random.randi_range(0, pool.size() - 1)], controller._random.randi_range(0, 1) if side < 0 else side) != null
 
 func on_hit(event: BattleEffectEvent) -> void:
 	if not event.is_base_action or event.missed or not event.is_damage() or event.target == null or event.source == null: return

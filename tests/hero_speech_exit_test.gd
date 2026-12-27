@@ -13,7 +13,7 @@ func _check_speech_animation() -> void:
 	var speech = main._hero_speech
 	main.hero_say("好。")
 	var one_line_height: float = speech.size.y
-	main.hero_say("临时区域仍有纹章，是否真的要离开")
+	main.hero_say("所有贴纸都已经收好，我们继续前往迷宫深处")
 	var full_size: Vector2 = speech.size
 	check(full_size.x == 178 and full_size.y > one_line_height and full_size.y < 142, "固定178px宽，长台词按完整换行数加高，短台词收紧")
 	check(speech._background is NinePatchRect and speech._background.size == full_size and speech._background.patch_margin_bottom == 16, "九宫格只伸缩纯色中段，保留底边与尾尖")
@@ -66,7 +66,8 @@ func _check_event_exit() -> void:
 	for event: Dictionary in maze.content.free_events:
 		if event.reward == "emblem": maze.run.selected_path = event.duplicate(true); break
 	bag.restore_inventory_state(_layout(false))
-	check(maze.complete_event() and maze.run.selected_path.get("reward_claimed", false) and bag.has_dropped_stickers(), "事件满箱发奖先停留，奖励只提交一次")
+	var count := bag.get_inventory_state().size()
+	check(maze.complete_event() and maze.run.selected_path.get("reward_claimed", false) and bag.get_inventory_state().size() == count + 1, "事件先展示已领取的真实奖励，大量库存仍完整入库")
 	main._close_toolbox_inspection(false)
 	main.set_world_view(main.WorldView.BATTLEFIELDS, false)
 	await _finish_event_text()
@@ -75,17 +76,10 @@ func _check_event_exit() -> void:
 	if not is_instance_valid(button): return
 	var inventory := bag.get_inventory_state()
 	await click(button.get_global_rect().get_center())
-	check(maze.run.step == ShortMazeRunState.Step.EVENT and main._hero_speech.is_confirming(button) and bag.get_inventory_state() == inventory, "事件首次真实点击继续仅让英雄提示，不重复发奖或销毁")
-	check(main._hero_speech.text_label.text == "临时区域仍有纹章，是否确认丢弃" and main.find_child("TemporaryStickerDiscardConfirmation", true, false) == null, "事件退出由英雄说话，旧原生确认框已删除")
-	await create_timer(1.2).timeout
-	await capture("hero-speech-event-exit")
-	await click(Vector2(480, 360))
-	check(not main._hero_speech.is_confirming(button) and bag.get_inventory_state() == inventory, "点别处取消事件退出确认，保留临时纹章")
-	await click(button.get_global_rect().get_center())
-	check(maze.run.step == ShortMazeRunState.Step.EVENT and main._hero_speech.is_confirming(button), "取消后第一次继续重新提示")
-	await click(button.get_global_rect().get_center())
-	check(maze.run.step == ShortMazeRunState.Step.CHOOSING and not bag.has_dropped_stickers() and bag.get_inventory_state().size() == 28, "事件原按钮第二次点击才丢弃并继续，不重领奖励")
-	# 强化选项与放弃按钮分别确认，不能借用另一按钮的提示。
+	while is_instance_valid(maze._event_reward_flight): await process_frame
+	check(maze.run.step == ShortMazeRunState.Step.CHOOSING and bag.get_inventory_state() == inventory, "事件奖励页一次点击继续旅程，所有贴纸保留且不重复发奖")
+	check(main._hero_speech.confirmation_button == null and main.find_child("TemporaryStickerDiscardConfirmation", true, false) == null, "事件离场不显示旧贴纸丢弃确认")
+	# 放弃未支付的强化事件仍沿原入口退出，不因大量纸面库存扣费或清空。
 	maze.run.round_index = 1
 	maze.run.paths.clear()
 	maze.run.step = ShortMazeRunState.Step.EVENT
@@ -96,20 +90,16 @@ func _check_event_exit() -> void:
 	maze.refresh()
 	check(maze.select_enhancement_card({"kind": &"card", "owned_card": owned}), "真实随从进入强化卡槽")
 	await _finish_event_text()
-	var take: BaseButton = maze._find_exit_button(maze.apply_card_enhancement.bind(0))
 	var decline: BaseButton = maze._find_exit_button(maze.complete_event.bind(false))
-	await click(take.get_global_rect().get_center())
-	check(main._hero_speech.is_confirming(take) and not maze.run.selected_path.has("enhancement_result"), "首次点击强化仅提示，不提前支付或强化")
+	inventory = bag.get_inventory_state()
 	await click(decline.get_global_rect().get_center())
-	check(maze.run.step == ShortMazeRunState.Step.EVENT and main._hero_speech.is_confirming(decline) and not main._hero_speech.is_confirming(take) and bag.has_dropped_stickers(), "换点放弃按钮仅重新提示，不借用强化按钮确认")
-	await click(decline.get_global_rect().get_center())
-	check(maze.run.step == ShortMazeRunState.Step.CHOOSING and main.run_reward_state.gold == 100 and not bag.has_dropped_stickers(), "再次点同一放弃按钮才退出，不扣强化费用")
+	check(maze.run.step == ShortMazeRunState.Step.CHOOSING and main.run_reward_state.gold == 100 and bag.get_inventory_state() == inventory, "放弃按钮一次退出且不扣强化费用或丢弃纸面贴纸")
 
 
 func _check_result_exit() -> void:
 	var maze: ShortMazeController = main.maze_controller
 	var bag := main.emblem_library as EmblemLibraryView
-	bag.receive_stickers([{"instance_id": "result_speech_drop", "emblem_id": "火把"}])
+	bag.receive_stickers([{"instance_id": "result_speech_retained", "emblem_id": "火把"}])
 	main._last_battle_settlement_result = {"success": true}
 	main.current_phase = main.GamePhase.RESULT
 	maze.run.round_index = 3
@@ -123,19 +113,10 @@ func _check_result_exit() -> void:
 	maze.refresh()
 	await create_timer(0.5).timeout
 	var button: Button = main.continue_next_level_button
-	await click(button.get_global_rect().get_center())
-	check(main.current_phase == main.GamePhase.RESULT and maze.run.day == 1 and main._hero_speech.is_confirming(button) and bag.has_dropped_stickers(), "结算首次真实点击进入下一天只显示英雄气泡")
-	await create_timer(1.2).timeout
-	await capture("hero-speech-result-exit")
-	await click(Vector2(480, 360))
-	check(main.current_phase == main.GamePhase.RESULT and not main._hero_speech.is_confirming(button) and bag.has_dropped_stickers(), "点别处取消结算确认，不推进日期")
-	await click(button.get_global_rect().get_center())
 	var inventory := bag.get_inventory_state()
 	main.run_save_path = "/private/tmp/project-card-hero-result-no-directory/run.json"
 	await click(button.get_global_rect().get_center())
-	check(main.current_phase == main.GamePhase.RESULT and maze.run.day == 1 and bag.get_inventory_state() == inventory and not main._hero_speech.is_confirming(button), "结算二次点击保存失败回滚日期与临时纹章，确认失效；phase=%s day=%s step=%s same_inventory=%s confirming=%s" % [main.current_phase, maze.run.day, maze.run.step, bag.get_inventory_state() == inventory, main._hero_speech.is_confirming(button)])
+	check(main.current_phase == main.GamePhase.RESULT and maze.run.day == 1 and bag.get_inventory_state() == inventory and not main._hero_speech.is_confirming(button), "结算一次点击保存失败时回滚日期并保留全部贴纸，无丢弃确认")
 	main.run_save_path = "/private/tmp/project-card-hero-speech-run.json"
 	await click(button.get_global_rect().get_center())
-	check(main.current_phase == main.GamePhase.RESULT and main._hero_speech.is_confirming(button), "结算保存失败后再次操作重新提示")
-	await click(button.get_global_rect().get_center())
-	check(main.current_phase == main.GamePhase.PREPARE and maze.run.day == 2 and not bag.has_dropped_stickers(), "结算原按钮第二次点击才丢弃临时纹章并进入下一天")
+	check(main.current_phase == main.GamePhase.PREPARE and maze.run.day == 2 and bag.get_inventory_state() == inventory and not main._hero_speech.is_confirming(button), "结算一次重试进入下一天，全部贴纸与叠放状态保留")

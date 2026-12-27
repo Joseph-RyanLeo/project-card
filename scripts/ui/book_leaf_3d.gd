@@ -14,6 +14,19 @@ var _last_turn := -1.0
 var shadow: Vector2
 
 
+func prewarm(stage: SubViewport) -> void:
+	# 空纸只触发着色程序编译，透明像素由正式纸页材质丢弃，首帧后一起回收。
+	stage.add_child(self)
+	var curl := CollectionPageCurl.new()
+	add_child(curl)
+	var paper := Control.new()
+	paper.size = Vector2.ONE
+	curl.setup(paper, Control.new(), true, 1, null, null)
+	bind(curl, 0)
+	pose()
+	RenderingServer.frame_post_draw.connect(queue_free, CONNECT_ONE_SHOT)
+
+
 func bind(curl: CollectionPageCurl, number: int) -> void:
 	_curl = curl
 	_number = number

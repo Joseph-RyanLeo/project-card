@@ -44,7 +44,7 @@ const PURCHASE_OFFSET := Vector2(-13, 15) # 付费金币从余额图标附近跳
 const PURCHASE_SPREAD := Vector2(12, 10) # 付费金币在图标周围的散开范围
 const PURCHASE_HOVER_HEIGHT := 6.0 # 余额在画面上沿，跳出时只做小幅上抬
 const PURCHASE_FLIGHT_DIP := 64.0 # 商店金币的弧线向下偏离直线的控制点距离
-const PURCHASE_EMISSION_WINDOW := 1.4 # 付款时首尾两枚金币出发的最长间隔
+const PURCHASE_EMISSION_WINDOW := 1.5 - HOVER_END - FLIGHT_TIME - 0.05 # 总预算扣掉展开、飞行和末帧余量
 const RETURN_PAUSE := 0.16 # 取消后在空中浮动再起飞的最短等待时间
 const RETURN_POP_SECONDS := 0.15 # 已入包的金币重新跃出包装的时长
 const RETURN_STAGGER := 0.075 # 退回的金币逐枚起飞的间隔
@@ -60,6 +60,7 @@ var _landed := 0
 var _emitted := 0
 var _spending := false
 var _elapsed := 0.0
+var _burst_at := -1.0 # 快收或售卡时，未出场金币共用的爆发时刻
 var _completed := false
 var _audio: AudioStreamPlayer
 var _awaiting_payment := false
@@ -74,7 +75,7 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
-func play(amount: int, origin: Vector2, target: Callable, spending: bool = false) -> void:
+func play(amount: int, origin: Vector2, target: Callable, spending: bool = false, reward_offset: Vector2 = REST_OFFSET) -> void:
 	_origin = origin
 	_target = target
 	_spending = spending
@@ -91,7 +92,7 @@ func play(amount: int, origin: Vector2, target: Callable, spending: bool = false
 		# 等角递进避免金币只落成一条线；表现不消耗迷宫随机数。
 		var angle := index * 2.399963
 		var spread := sqrt((index + 0.5) / amount)
-		_positions.append(origin + (PURCHASE_OFFSET if spending else REST_OFFSET) + Vector2(cos(angle), sin(angle)) * (PURCHASE_SPREAD if spending else SPREAD) * spread)
+		_positions.append(origin + (PURCHASE_OFFSET if spending else reward_offset) + Vector2(cos(angle), sin(angle)) * (PURCHASE_SPREAD if spending else SPREAD) * spread)
 		var fraction := float(index) / maxi(1, amount - 1)
 		_launches.append(HOVER_END + emission_window * (1.0 - pow(1.0 - fraction, 1.85)))
 	_audio = AudioStreamPlayer.new()
@@ -102,6 +103,16 @@ func play(amount: int, origin: Vector2, target: Callable, spending: bool = false
 	_audio.play()
 	set_process(true)
 	queue_redraw()
+
+
+func burst_remaining() -> void:
+	if _spending or _completed or _burst_at >= 0.0: return
+	_elapsed = maxf(0.0, _elapsed)
+	for index: int in range(_landed, _launches.size()):
+		# 只提前尚未出现的金币，悬浮及在途金币保留自己的起飞时间。
+		if _emission_time(index) > _elapsed:
+			_launches[index] = _elapsed + HOVER_END
+			_burst_at = _elapsed
 
 
 func _process(delta: float) -> void:
@@ -121,7 +132,9 @@ func _process(delta: float) -> void:
 			coin_emitted.emit(_positions.size() - _emitted)
 			if _return_elapsed >= 0.0: return
 	while _landed < _positions.size() and _elapsed >= _launches[_landed] + FLIGHT_TIME:
-		_play_clink(_landed)
+		# 同时抵达的金币共用一次落袋声，避免相同音轨叠加削波。
+		if _landed == 0 or _launches[_landed] != _launches[_landed - 1]:
+			_play_clink(_landed)
 		_landed += 1
 		coin_landed.emit(_positions.size() - _landed)
 	queue_redraw()
@@ -178,7 +191,8 @@ func _draw() -> void:
 		return
 	if _elapsed < 0.0 or not _target.is_valid(): return
 	var destination: Vector2 = _target.call()
-	if not _spending and _elapsed < BURST_TIME: _draw_reward_burst(_elapsed / BURST_TIME)
+	var burst_age := _elapsed - maxf(0.0, _burst_at)
+	if not _spending and burst_age < BURST_TIME: _draw_reward_burst(burst_age / BURST_TIME)
 	for index: int in _launches.size():
 		var age := _elapsed - _launches[index]
 		if age > 0.0 and age < FLIGHT_TIME + SPARK_LIFETIME:

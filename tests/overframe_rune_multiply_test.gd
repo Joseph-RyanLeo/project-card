@@ -77,6 +77,13 @@ func _run() -> void:
 		var at := _sample_at(light, Vector2i(11, 11), surface)
 		_check(partial.get_pixelv(at) != without_light.get_pixelv(at) and partial.get_pixelv(at + Vector2i.RIGHT) == without_light.get_pixelv(at + Vector2i.RIGHT), "超框遮罩能单独刮开一个检视像素")
 
+	var sealed: Array[int] = [0,2]
+	card.set_battle_masked_runes(sealed)
+	_check(card.masked_rune_imprint(0) == _icon(card,0) and not _icon(card,0).visible, "遮蔽仅借用已揭晓槽的静态纹理")
+	_check(card.masked_rune_imprint(1) == null and card.masked_rune_imprint(2) == null, "半透明封印不读取未遮蔽或未揭晓符文")
+	_check(card.masked_rune_imprint(-1) == null and card.masked_rune_imprint(3) == null, "越界槽无底纹")
+	card.clear_battle_masked_runes()
+	_check(card.masked_rune_imprint(0) == null, "解除遮蔽时立即停止绘制底纹")
 	owned.surface_finish = CardAppearance.Surface.EMBOSSED
 	owned.rune_revealed[2] = true
 	card.set_owned_card(owned)

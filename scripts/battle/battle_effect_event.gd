@@ -39,6 +39,7 @@ var is_link_copy: bool = false # 完整行动复制不重复消耗链接
 var is_equipment_repeat: bool = false # 本装备产生的追加行动不能递归触发自身
 var reflected := false # 盾牌反弹不会再被盾牌反弹
 var is_attack_action_damage: bool = false # 主行动与非持续元素伤害属于完整攻击行动
+var action_palette: Dictionary = {} # 基础行动发射快照的视觉色；独立于来源后续变化
 var is_base_action: bool = false
 var is_continuous: bool = false
 var is_finisher: bool = false

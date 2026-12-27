@@ -8,6 +8,41 @@ const RESUME_COLORS := ["221c2e", "201533", "2a2b40", "1d5d75", "335e6a", "6ab1a
 
 var failures := 0
 var animation_frames := 0
+var book_directions: Array[int] = []
+var previous_openness := -1.0
+var last_direction := 0
+var captured := {}
+
+
+func _track_book(shell: Control) -> void:
+	var book: Control
+	if is_instance_valid(shell.main_screen) and shell.main_screen.startup_complete:
+		book = shell.main_screen._collection_book
+	if not book or not book.animating:
+		last_direction = 0
+		previous_openness = -1.0
+		return
+	var previous := previous_openness
+	previous_openness = book.openness
+	if previous >= 0.0 and book.openness != previous:
+		var direction := 1 if book.openness > previous else -1
+		if last_direction != direction:
+			last_direction = direction
+			book_directions.append(direction)
+		var index := book_directions.size()
+		if book.openness > 0.31 and book.openness < 0.56 and not captured.has(index):
+			captured[index] = true
+			var main: Control = shell.main_screen
+			check(main.world_content.position.is_equal_approx(-main.COLLECTION_VIEW_ORIGIN)
+				and book._screen.position == Vector2.ZERO and book._model.rotation.is_zero_approx()
+				and is_equal_approx(book._panel.global_position.y - main.world_content.position.y, main.COLLECTION_WORLD_TOP),
+				"开合时镜头已到下方，实体书固定在世界收藏区 %d" % index)
+			check(book._screen.is_visible_in_tree() and not shell.screen_transition._veil.visible
+				and absf(book._buckle.rotation.z) > 1.0 and book._lid.rotation.z > 0.1
+				and book._lid.rotation.z < PI, "开合中途封皮抬起、搭扣解开且未遮黑 %d" % index)
+			if DisplayServer.get_name() != "headless" and "--capture" in OS.get_cmdline_user_args():
+				var image := await _frame_image()
+				image.save_png(DIRECTORY.path_join("slot-book-%d.png" % index))
 
 
 func _initialize() -> void:
@@ -25,7 +60,9 @@ func _run() -> void:
 	root.add_child(shell)
 	await process_frame
 	var transition = shell.screen_transition
-	create_timer(30.0).timeout.connect(func():
+	var track := _track_book.bind(shell)
+	process_frame.connect(track)
+	create_timer(60.0).timeout.connect(func():
 		push_error("转场测试超时：busy=%s alpha=%s paused=%s tweens=%s" % [transition.busy, transition._veil.modulate.a, paused, get_processed_tweens().size()])
 		quit(1)
 	)
@@ -38,7 +75,13 @@ func _run() -> void:
 	check(transition.busy and shell.main_screen == null, "点击中央主机开始进大厅，完成前不建本局")
 	shell._request_start_slot(1)
 	await _verify_hub_arrival(shell, machine)
+	check(book_directions.is_empty() and not shell.design_canvas.has_node("SlotBook"), "从空档进大厅不生成悬浮书")
 	check(shell.slot_progress.run.stage == "hub" and shell.main_screen == null, "空档转场进入局外书架")
+	shell._slot_progress_panel.return_requested.emit()
+	await transition.finished
+	check(book_directions.is_empty() and shell.start_menu.visible, "大厅电源不播放局内书封")
+	await shell._request_start_slot(0)
+	check(book_directions.is_empty(), "再次进入大厅不播放局内书封")
 	shell.slot_progress.profile.tutorial.skip_eligible_at_creation = true
 	shell._skip_tutorial()
 	shell._slot_progress_panel.next_run_seed = 1708
@@ -58,9 +101,11 @@ func _run() -> void:
 	check(not transition._veil.visible and not transition._loading.visible and not paused, "转场结束释放遮罩与输入，不改变暂停状态")
 	check(not main._startup_runtime_snapshot.short_maze.is_empty(), "启动快照在迷宫初始化后捕获")
 	print("Startup milliseconds: ", shell.last_startup_timings)
+	check(book_directions.is_empty() and main._collection_book.openness == 0.0, "新局进入战场时书留在下方合上")
 	main.set_world_view(main.WorldView.COLLECTION)
 	check(not transition.busy, "战场与收藏保留上下移动，不触发黑场")
-	await create_timer(main.VIEW_TWEEN_DURATION + main.VIEW_SETTLE_DURATION + 0.05).timeout
+	await main._view_tween.finished
+	check(book_directions == [1] and captured.has(1) and main._collection_book.openness == 1.0, "首次下移到收藏区才原位开书")
 	main._on_escape_pause_menu_requested()
 	check(paused and not transition.busy, "暂停弹窗保留原行为，不触发黑场")
 	while main._escape_pause_menu.is_transitioning(): await process_frame
@@ -94,12 +139,17 @@ func _run() -> void:
 	await _test_battle_flow(shell)
 	main._on_escape_pause_menu_requested()
 	while main._escape_pause_menu.is_transitioning(): await process_frame
+	check(book_directions == [1], "PLAY、视角、工具、事件与战斗均不重复开合")
+	main._escape_pause_menu.main_menu_requested.emit()
 	main._escape_pause_menu.main_menu_requested.emit()
 	await process_frame
 	check(transition.busy and paused, "暂停中返回菜单仍能启动淡出")
 	await transition.finished
-	check(shell.main_screen == null and shell.start_menu.visible and not paused, "黑场中保存释放游戏，菜单淡入后恢复输入")
+	check(shell.main_screen == null and shell.start_menu.visible and not paused, "保存后在黑场中释放游戏，菜单淡入后恢复输入")
+	check(book_directions == [1, -1] and captured.has(2), "连续返回只播放一次关书")
 	await _verify_run_resume(shell, preview)
+	check(book_directions == [1, -1, 1, -1] and captured.size() == 4, "旧档首次 Esc 下移后开书，退出关书 %s，实拍阶段 %s" % [book_directions, captured.keys()])
+	process_frame.disconnect(track)
 	var invalid_path: String = shell.run_slots.get_slot_path(1)
 	var invalid_file := FileAccess.open(invalid_path, FileAccess.WRITE)
 	invalid_file.store_string("{\"schema_version\":999}")
@@ -186,7 +236,18 @@ func _verify_run_resume(shell: GameDisplay, preview: Texture2D) -> void:
 		var restored := await _frame_image()
 		check(_sampled_colors(restored).size() > RESUME_COLORS.size(), "实际原色帧已恢复完整色阶")
 		if capture: restored.save_png(DIRECTORY.path_join("resume-original.png"))
-	shell.return_to_start_menu()
+	var resumed := shell.main_screen
+	var book: Control = resumed._collection_book
+	check(book_directions == [1, -1] and book.openness == 0 and resumed.current_world_view == resumed.WorldView.BATTLEFIELDS,
+		"旧档恢复在战场时不播放开书动画")
+	check(book._panel.global_position.y == resumed.COLLECTION_WORLD_TOP and book._screen.position == Vector2.ZERO,
+		"旧档的书留在世界下方原位")
+	resumed._on_escape_pause_menu_requested()
+	while resumed._escape_pause_menu.is_transitioning(): await process_frame
+	check(book_directions == [1, -1, 1] and book.openness == 1.0 and resumed._escape_pause_menu.is_menu_open(),
+		"旧档首次 Esc 到达收藏区后先打开书，再翻到菜单")
+	resumed._escape_pause_menu.main_menu_requested.emit()
+	await transition.finished
 
 
 func _frame_image() -> Image:

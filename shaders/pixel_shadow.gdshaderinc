@@ -1,9 +1,15 @@
 #include "res://shaders/battle_sample_dither.gdshaderinc"
 
+const float SHADOW_DOT_SIZE = 2.0; // 事件、卡牌投影和光带共用的网点边长，单位为游戏像素
+
+// 只换算视口像素密度。物品移动、旋转或悬停放大时，屏幕上的点距保持不变。
+vec2 shadow_canvas_density(mat4 canvas) {
+	return max(vec2(length(canvas[0].xy), length(canvas[1].xy)), vec2(0.001));
+}
+
 // 一个网点占 2×2 个游戏像素，4×4 个网点覆盖一个完整的明暗周期。
 float pixel_coverage(float amount, vec2 pixel) {
-	const float DOT_SIZE = 2.0; // 每个网点的边长，单位为游戏像素
-	float threshold = battle_sample_threshold(ivec2(floor(pixel / DOT_SIZE)));
+	float threshold = battle_sample_threshold(ivec2(floor(pixel / SHADOW_DOT_SIZE)));
 	// 16 个点依次显现，临界点连续淡入，避免动画中成片闪烁。
 	return clamp((amount - threshold) * 16.0 + 0.5, 0.0, 1.0);
 }

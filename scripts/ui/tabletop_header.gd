@@ -68,13 +68,25 @@ var _gold_bump: Tween
 var _gold_impacts: Array[Vector2] = [] # 每圈脉冲的经过时间与碎光起始角度
 var _gold_spark_phase := 0.0
 
+static func hud_texture(key: String) -> Texture2D:
+	var original: Texture2D = load(HUD_DIR + key + ".png")
+	if not key.ends_with("_label"): return original
+	# 两层顶栏共用原生像素字的轮廓，深色岩面和夜晚用浅金保持对比。
+	var mask := original.get_image()
+	mask.convert(Image.FORMAT_RGBA8)
+	for y in mask.get_height():
+		for x in mask.get_width():
+			mask.set_pixel(x, y, Color(Color("ffda8a"), mask.get_pixel(x,y).a))
+	return ImageTexture.create_from_image(mask)
+
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if _gold_pulse_frames.is_empty(): _gold_pulse_frames = _make_gold_pulse_frames()
 	size = Vector2(902, 39) # 顶栏只占用棋盘顶部，不遮挡内容输入
 	for key: String in ["floor_label", "floor_track", "day_label", "day_track", "life_track", "life_heart"]:
-		_tracks[key] = load(HUD_DIR + key + ".png")
+		_tracks[key] = hud_texture(key)
 	_marker = load(HUD_DIR + "floor_marker.png")
 	_shield = load(HUD_DIR + "life_shield.png")
 	_gold = RuneNumber.new()
@@ -273,9 +285,9 @@ func _set_gold_icon_impact(elapsed: float) -> void:
 func _draw() -> void:
 	if _tracks.is_empty(): return
 	# 只画透明图标，让木框本身接收昼夜光照。
-	draw_texture(_tracks.floor_label, Vector2(49, 19))
+	draw_texture(_tracks.floor_label, Vector2(49, 16))
 	draw_texture(_tracks.floor_track, Vector2(98, 17))
-	draw_texture(_tracks.day_label, Vector2(174, 19))
+	draw_texture(_tracks.day_label, Vector2(174, 16))
 	draw_texture(_tracks.day_track, Vector2(206, 17))
 	draw_texture(_tracks.life_track, Vector2(651, 8))
 	draw_texture(GOLD_TRACK, GOLD_TRACK_POSITION)

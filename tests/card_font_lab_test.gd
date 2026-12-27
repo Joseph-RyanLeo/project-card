@@ -55,7 +55,7 @@ func _run() -> void:
 	var original_aa: int = original_font.base_font.antialiasing
 	var original_sampling: float = original_font.base_font.oversampling
 	var original_canvas: Transform2D = shell.internal_viewport.canvas_transform
-	var original_filter: int = shell.render_container.texture_filter
+	var original_filter: int = shell.get_node("RenderContainer").texture_filter
 	await open_font_lab_from_pause()
 	check(Rect2(Vector2.ZERO, Vector2(1280, 720)).encloses(main._escape_pause_menu.find_child("PauseMenuPanel", true, false).get_global_rect()), "新增按钮后暂停菜单没有超出画布")
 	var lab: Control = shell._card_font_lab
@@ -132,9 +132,9 @@ func _run() -> void:
 	for mode: int in [shell.DisplayMode.WINDOW_1080P, shell.DisplayMode.WINDOW_2K, shell.DisplayMode.WINDOW_720P]:
 		shell.apply_display_mode(mode)
 		await create_timer(0.6).timeout
-		check(lab.selected.viewport.size == Vector2i(61, 9) and shell.internal_viewport.size == Vector2i(1280, 720), "切换窗口仍保持9px字形和原游戏画布：" + str(mode))
+		check(lab.selected.viewport.size == Vector2i(61, 9) and shell.internal_viewport.size == Vector2i(1280, 720), "切换窗口时调试器保留9px字形和独立的720p预览：" + str(mode))
 	check(original_font.base_font.antialiasing == original_aa and original_font.base_font.oversampling == original_sampling, "所有实验字体独立复制，不污染正式黑体资源")
-	check(shell.internal_viewport.size == Vector2i(1280, 720) and shell.internal_viewport.canvas_transform == original_canvas and shell.render_container.texture_filter == original_filter, "原游戏画布和窗口采样方案没有改变")
+	check(shell.internal_viewport.size == Vector2i(1280, 720) and shell.internal_viewport.canvas_transform == original_canvas and shell.get_node("RenderContainer").texture_filter == original_filter, "原游戏画布和窗口采样方案没有改变")
 	await key_escape()
 	await create_timer(0.6).timeout
 	check(not shell.is_card_font_lab_open() and main.visible and main._escape_pause_menu.is_processing_input(), "真实Esc返回原游戏并恢复输入")

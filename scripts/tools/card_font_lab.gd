@@ -130,7 +130,7 @@ func _build_controls() -> void:
 	names.position = Vector2(218, 86)
 	names.size = Vector2(108, 29)
 	names.fit_to_longest_item = false
-	for text: String in ["重返战场", "阵型步兵", "月之歌者", "碎甲啤酒机", "影步刺客", "余烬秘渊"]: names.add_item(text)
+	for text: String in ["重返战场", "阵型步兵", "月之歌者", "碎甲啤酒机", "影步刺客", "迷宫牌"]: names.add_item(text)
 	names.item_selected.connect(func(index: int): edit.text = names.get_item_text(index); _queue_refresh())
 	add_child(names)
 	_option("font", "字体", 0, FONTS.map(func(font: Dictionary): return font.name)).item_selected.connect(_on_font_selected)

@@ -112,7 +112,7 @@ func _toggle_score_details() -> void:
 		var info := "%s%s · %d分\n品级%d / 卡面%d / 卡图%d\n贴纸%d / 符文%d / 牌型%d" % [card.name, "（耗尽）" if card.exhausted else "", int(card.total), int(parts.grade), int(parts.surface), int(parts.art), int(parts.stickers), int(parts.runes), int(parts.pattern)]
 		_score_tile(rows, info).set_meta("score_card", card)
 	for item: Dictionary in summary.get("toolbox", []):
-		var picture := _score_tile(rows, "工具箱 · %s\n基础声望 %d" % [item.name, int(item.total)])
+		var picture := _score_tile(rows, "贴纸页 · %s\n基础声望 %d" % [item.name, int(item.total)])
 		var state: Dictionary = item.get("sticker", {})
 		var id := StringName(state.get("emblem_id", state.get("wound_id", item.name)))
 		var texture := RuneStickerStyle.get_texture_by_id(id)

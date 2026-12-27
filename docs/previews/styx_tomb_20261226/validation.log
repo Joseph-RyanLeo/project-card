@@ -1,0 +1,7 @@
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+STYX_UPDATE_MS=0.083275
+STYX_RENDER_FRAME_MS=15.8359166666667 draw_calls=1424.0 triangles=1543312.0
+STYX_VISUAL 55 checks, 0 failures; children=75

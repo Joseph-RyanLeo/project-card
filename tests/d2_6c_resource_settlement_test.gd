@@ -42,12 +42,12 @@ func _run() -> void:
 	main.recently_returned_owned_cards.push_front(deployed_resource)
 	var seeded := 0
 	for index: int in 80:
-		if main.emblem_library._sticker_inventory.get_items().size() >= 27: break
+		if main.emblem_library._sticker_inventory.get_items().size() >= 60: break
 		var state := {"instance_id": StringName("e2e_toolbox_fill_%02d" % index), "emblem_id": &"火把", "temporary": false}
 		if not main.emblem_library.can_add_sticker(state): break
 		if not main.emblem_library.return_sticker(state): break
 		seeded += 1
-	_expect(seeded > 0 and main.emblem_library._sticker_inventory.get_items().size() == 27, "预留一个实际工具箱格以制造可重现的地面纹章奖励")
+	_expect(seeded > 0 and main.emblem_library._sticker_inventory.get_items().size() == 60, "建立60枚贴纸库存以验证结算奖励不受旧容量限制")
 	_expect(main.start_battle(20260930, false), "主场景在双方真实随从和资源部署下启动战斗")
 	var battle_id: StringName = main.battle_controller.battle_instance_id
 	var player_state: BattleSquadState = main.battle_controller.player_states[0]
@@ -104,39 +104,37 @@ func _run() -> void:
 		"资源消耗后最近使用书签按权威收藏同步剔除已失效实例"
 	)
 	_expect(
-		main.run_reward_state.pending_ground_items.size() == 1
-		and main.continue_next_level_button.disabled
-		and main.start_battle_button.disabled,
-		"工具箱溢出纹章落入持久地面背包并同时阻止开战和继续"
+		main.run_reward_state.pending_ground_items.is_empty()
+		and main.emblem_library.get_inventory_state().size() == 62
+		and not main.continue_next_level_button.disabled,
+		"两枚结算纹章完整进入无限纸面，无地面溢出且不阻止继续"
 	)
 	var committed_gold: int = main.run_reward_state.gold
 	var duplicate: Dictionary = main.settle_current_battle()
 	_expect(
 		duplicate.get("status") == "already_committed"
 		and main.run_reward_state.gold == committed_gold
-		and main.run_reward_state.pending_ground_items.size() == 1,
-		"重复结算不重复奖励也不删除新地面物品"
+		and main.run_reward_state.pending_ground_items.is_empty()
+		and main.emblem_library.get_inventory_state().size() == 62,
+		"重复结算不重复奖励或创建地面溢出"
 	)
-	_expect(main.save_run_to_path(SAVE_PATH) == OK, "带地面奖励和待继续关卡的主场景写入JSON")
+	_expect(main.save_run_to_path(SAVE_PATH) == OK, "带完整纸面奖励和待继续关卡的主场景写入JSON")
 	main.queue_free()
 	await process_frame
 	var resumed = await _new_main()
 	var load_success: bool = resumed.load_run_from_path(SAVE_PATH)
 	if not load_success:
 		print("LOAD DEBUG: %s / %s / %s" % [resumed.play_area_label.text, str(resumed._last_run_persistence_result), str(resumed.run_reward_state.pending_ground_items)])
-	_expect(load_success, "真实主场景从JSON恢复地面奖励、资源和关卡状态")
+	_expect(load_success, "真实主场景从JSON恢复纸面奖励、资源和关卡状态")
 	var restored_level: StringName = resumed.resource_board_state.level_id
 	_expect(
-		resumed.run_reward_state.pending_ground_items.size() == 1
+		resumed.run_reward_state.pending_ground_items.is_empty()
+		and resumed.emblem_library.get_inventory_state().size() == 62
 		and resumed.run_reward_state.pending_next_level_from_id == restored_level
 		and resumed.continue_next_level_button.visible
-		and resumed.continue_next_level_button.disabled,
-		"读档后地面奖励仍阻塞关卡推进且继续入口保持可见"
+		and not resumed.continue_next_level_button.disabled,
+		"读档后62枚贴纸完整保留，继续入口正常开放"
 	)
-	if not resumed.run_reward_state.pending_ground_items.is_empty():
-		var ground_id := StringName(String(resumed.run_reward_state.pending_ground_items[0].get("ground_id", "")))
-		resumed._discard_ground_item(ground_id)
-		_expect(resumed.run_reward_state.pending_ground_items.is_empty() and not resumed.continue_next_level_button.disabled, "处理地面奖励后恢复继续权限")
 	for row in [resumed.enemy_back_row, resumed.enemy_front_row, resumed.front_row, resumed.back_row]:
 		for slot in row.get_squads():
 			slot.show_battle_result_statistics({"actions": 1}, true, CardData.ActionType.MELEE)

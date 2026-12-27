@@ -13,6 +13,11 @@ func right_click_at(logical_position: Vector2) -> void:
 		await process_frame
 
 
+func _wait_for_drawers() -> void:
+	# 计时器先于同帧的 Tween 回调触发，按真实滑动结束判断。
+	while not main._side_tray_tweens.is_empty(): await process_frame
+
+
 func _run() -> void:
 	create_timer(60.0).timeout.connect(func(): push_error("法术检视往返测试超时"); quit(1))
 	shell = DISPLAY.instantiate()
@@ -24,6 +29,8 @@ func _run() -> void:
 	maze = main.maze_controller
 	maze.new_run(20261019)
 	maze.choose_talent("sentry_guard")
+	var world: Control = main.world_content.get_node("WoodWorld")
+	check(world._drawer_openness == Vector4.ZERO, "选路时四处布景均未压下")
 	# 直接从第二天战斗选路起测，仍由正式遭遇生成器和存档事务创建敌方法术。
 	maze.run.day = 2
 	maze.run.round_index = ShortMazeRunState.ROUND_KINDS.find("battle")
@@ -39,14 +46,17 @@ func _run() -> void:
 	var entered: bool = not path_id.is_empty() and maze.select_path(path_id)
 	check(entered, "进入包含真实敌方法术的遭遇")
 	if not entered: quit(1); return
-	check(not main.enemy_spell_preparation_tray.visible and not main.enemy_resource_tray.visible,
-		"已选择真实敌方遭遇，开战前仍完全隐藏敌方双托盘")
+	check(not main.enemy_spell_preparation_tray.visible and main.enemy_resource_tray.visible,
+		"已选遭遇，开战前展开敌方资源，仍隐藏敌方法术")
+	await _wait_for_drawers()
+	check(world._drawer_openness == Vector4(1, 1, 0, 1), "正式备战只保留右上方布景活动")
 	var spell: OwnedCard = main.owned_card_collection.create_card(load("res://resources/cards/damage_fireball.tres"))
 	main.prepared_spell_instance_ids.append(spell.instance_id)
 	main._refresh_spell_preparation_tray()
 	main.set_world_view(main.WorldView.BATTLEFIELDS, false)
 	check(main.start_battle(20261024, false), "双方真实法术队列进入战斗")
-	await create_timer(0.6).timeout
+	await _wait_for_drawers()
+	check(world._drawer_openness == Vector4.ONE, "开战后四个抽屉完整展开")
 	main._update_battle_timer()
 	for tray: Control in [main.enemy_spell_preparation_tray, main.spell_preparation_tray]:
 		check(not tray._icons_by_instance_id.is_empty(), "真实法术托盘具有可检视令牌")
@@ -110,7 +120,8 @@ func _run() -> void:
 			"关闭敌方法术检视后保留手动暂停、战斗时间与悬停来源")
 		main._on_battle_pause_button_pressed()
 	main._present_battle_result(BattleController.Result.PLAYER_VICTORY)
-	await create_timer(main.ENEMY_TRAY_SLIDE_SECONDS + 0.05).timeout
+	await _wait_for_drawers()
+	check(world._drawer_openness == Vector4.ZERO, "战后四处布景恢复")
 	check(is_instance_valid(main.battle_reward_chest) and not main.enemy_spell_preparation_tray.visible and not main.enemy_resource_tray.visible,
 		"领奖宝箱出现后，敌方双托盘连把手一起收起")
 	shell.queue_free()

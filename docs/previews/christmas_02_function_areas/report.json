@@ -1,0 +1,32 @@
+{
+	"assertions": 169,
+	"failures": 0,
+	"frame_times": {
+		"bone_tribe": {
+			"max_ms": 7.674,
+			"median_ms": 6.902,
+			"p95_ms": 7.361,
+			"samples": 60
+		},
+		"spirit_stained_forest": {
+			"max_ms": 28.163,
+			"median_ms": 9.787,
+			"p95_ms": 16.243,
+			"samples": 60
+		},
+		"styx_tomb": {
+			"max_ms": 7.418,
+			"median_ms": 6.878,
+			"p95_ms": 7.305,
+			"samples": 60
+		},
+		"twisted_vein": {
+			"max_ms": 20.406,
+			"median_ms": 9.801,
+			"p95_ms": 17.619,
+			"samples": 60
+		}
+	},
+	"temporary_storage": "/private/tmp/project-card-function-areas-48480",
+	"window": "1280x720"
+}

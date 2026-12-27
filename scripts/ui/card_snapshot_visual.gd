@@ -32,8 +32,10 @@ func configure(
 	_viewport.name = "CardSnapshotViewport"
 	_viewport.size = Vector2i(_capture_size * render_factor)
 	_viewport.transparent_bg = true
-	if output_texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST:
-		_viewport.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	# 内层画布与局内使用相同的逻辑像素网格。旋转拖影的平滑采样只用于最外层。
+	_viewport.size_2d_override = Vector2i(_capture_size)
+	_viewport.size_2d_override_stretch = true
+	_viewport.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
 	_viewport.gui_disable_input = true
 	_viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
 	# 拖拽期间只有这一张活动卡使用独立渲染目标。保持实时更新，
@@ -45,14 +47,9 @@ func configure(
 		_source_card_view.configure_drag_source(false)
 	if _source_card_view.has_method("set_snapshot_mode"):
 		_source_card_view.set_snapshot_mode(true)
-	# 悬停轻晃使用卡牌中心作为旋转支点；快照的整数放大则必须以
-	# 捕获区域左上角为支点，否则 2 倍缩放会把卡面推出 SubViewport 并裁切。
 	_source_card_view.pivot_offset = Vector2.ZERO
-	# set_snapshot_mode() 会先清理交互状态，因此整数放大必须在它之后设置。
-	_source_card_view.position = (
-		_card_origin_in_texture * render_factor
-	)
-	_source_card_view.scale = Vector2.ONE * render_factor
+	_source_card_view.position = _card_origin_in_texture
+	_source_card_view.scale = Vector2.ONE
 	_source_card_view.rotation = 0.0
 	_viewport.add_child(_source_card_view)
 

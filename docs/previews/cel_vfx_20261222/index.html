@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>余烬秘渊 · 战斗特效与布景</title>
+<style>
+:root{color-scheme:dark;--ink:#111722;--panel:#171f2c;--edge:#31394a;--gold:#f6cd86;--dim:#9aa8bf;--txt:#f5efe6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ink);color:var(--txt);font:15px/1.6 system-ui,"PingFang SC",sans-serif}
+button,select,a{font:inherit;cursor:pointer;color:inherit;background:transparent;border:none;text-decoration:none}
+button,select{padding:6px 11px;border-radius:6px}
+button:hover,select:hover,a:hover{color:var(--gold);background:#232f40}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+main{max-width:1440px;margin:auto;padding:0 4vw 32px}
+header,.control,.series,nav,.label{display:flex;align-items:center;gap:10px}
+header{padding:26px 0 18px;flex-wrap:wrap;gap:16px}
+h1,h2,p{margin:0}
+h1{font:700 24px "Songti SC",serif;letter-spacing:4px;color:var(--gold)}
+h2{font-size:21px;letter-spacing:.6px}
+small,p{color:var(--dim)}
+nav{margin-left:auto;flex-wrap:wrap;gap:4px}
+nav button[aria-current]{color:var(--gold);background:#302c2b}
+.line{height:1px;background:var(--edge);margin-bottom:24px}
+section{display:grid;grid-template-columns:214px 1fr;gap:32px}
+aside{min-width:0;display:flex;flex-direction:column}
+#list{max-height:calc(100vh - 170px);overflow:auto;padding:0 8px 12px 0;scrollbar-width:thin}
+#list button{width:100%;text-align:left;display:flex;gap:13px;padding:9px 14px;align-items:center;margin-bottom:2px}
+#list button[aria-current]{color:var(--gold);background:#2d2c31;box-shadow:inset 2px 0 var(--gold)}
+#list small,.num{font:12px monospace;color:var(--dim)}
+#list button[aria-current] small{color:var(--gold)}
+#list h3{font-size:12px;letter-spacing:2px;color:var(--dim);margin:14px 10px 8px}
+#list h3:first-child{margin-top:6px}
+article{min-width:0}
+.label{justify-content:space-between;padding-bottom:14px}
+.screen{border-radius:9px;display:grid;place-items:center;background:#131a26;border:1px solid var(--edge);min-height:340px;overflow:hidden}
+video,img{width:100%;display:block;max-height:calc(100vh - 304px);object-fit:contain;min-height:257px}
+img{max-width:1100px}
+.control{flex-wrap:wrap;padding:16px 0 10px;gap:6px}
+.control button,.control select,.control a{border:1px solid var(--edge);background:var(--panel);border-radius:5px;padding:6px 12px;font-size:14px}
+.control a{margin-left:auto;color:var(--gold)}
+.control button:hover{border-color:var(--gold)}
+p{font-size:14px}
+@media(max-width:820px){main{padding:0 16px 20px}header{gap:10px;padding:16px 0}nav{margin:0;width:100%;gap:0}nav button{font-size:14px}section{display:flex;flex-direction:column;gap:10px}#list{display:flex;overflow-x:auto;align-items:center;padding-bottom:8px}#list button{flex-shrink:0;white-space:nowrap;width:auto}#list h3{display:none}.screen{min-height:150px}video,img{min-height:140px}.line{margin-bottom:12px}.label{padding-bottom:10px}h2{font-size:17px}}
+</style>
+<main>
+<header><h1>余烬秘渊</h1><small>战斗特效与布景 · 12 月 22 日存档</small><a href="../hero_table_20261223/index.html#board-1-1">新版布景对照 ↗</a><nav id="tabs" aria-label="分类"></nav></header><div class="line"></div>
+<section>
+<aside><div id="list" aria-label="演示列表"></div></aside>
+<article>
+<div class="label"><h2 id="title"></h2><span id="count" class="num"></span></div>
+<div class="screen"><video id="film" autoplay loop muted playsinline controls></video><img id="shot" alt="" hidden></div>
+<div class="control">
+<button id="prev">上一项</button><button id="next">下一项</button>
+<button id="restart">重播</button>
+<select id="speed" aria-label="播放速度"><option value="1">原速</option><option value=".5">半速</option><option value=".25">四分之一速</option></select>
+<a id="file" target="_blank" rel="noopener">单独打开 ↗</a>
+</div>
+<p id="note"></p>
+</article>
+</section></main>
+<script>
+const groups=[{"name":"行动与派生","items":[{"name":"近战攻击","sub":"基础行动","title":"近战攻击 · 潮刃 3D　/　双环 · 火／水","src":"melee_attack.mp4","note":"潮刃出手后，窄光带从缺口冲出。火色留在弧身，水色落在侧锋和碎片。"},{"name":"远程攻击","sub":"基础行动","title":"远程攻击 · 弦羽 3D　/　火 · 红","src":"ranged_attack.mp4","note":"弓弦先回弹，箭从弓腹抽出。命中时羽闪折向来路。"},{"name":"法术攻击","sub":"基础行动","title":"法术攻击 · 卷咒 3D　/　三相双鸣 · 暗／光","src":"magic_attack.mp4","note":"咒页向内卷起，命中时星裂错开。三相暗占主体，双鸣光走翻边。"},{"name":"治疗行动","sub":"基础行动","title":"治疗行动 · 生芽 3D　/　木 · 绿","src":"heal_action.mp4","note":"芽尖舒展，三瓣光芽在目标处向上收拢。治疗也跟随当次牌型。"},{"name":"防御行动","sub":"基础行动","title":"防御行动 · 扣盾 3D　/　连星 · 顺行","src":"defense_action.mp4","note":"两半盾面合拢，受力后向两侧卸开。沿五枚符文的顺序变色，最后一种颜色留在命中处。"},{"name":"水·扩散","sub":"元素派生","title":"水·扩散 · 卷礁","src":"water_spread.mp4","note":"从同一中心向两侧卷起浪冠，两边各在相邻卡的落点甩开。"},{"name":"火·灼烧","sub":"元素派生","title":"火·灼烧 · 窑心","src":"fire_burn.mp4","note":"前后层火舌包住卡身，依照每跳灼烧抬高，末跳收火。"},{"name":"木·穿刺","sub":"元素派生","title":"木·穿刺 · 逆棘","src":"wood_pierce.mp4","note":"刺尖向后排推进。枝刺有独立的厚度和扭转，穿透时从侧面迸裂。"},{"name":"光·折射","sub":"元素派生","title":"光·折射 · 折曜","src":"light_reflect.mp4","note":"棱面翻转，金色光锋沿折射弹道前进，到达目标后裂开。"},{"name":"暗·连击","sub":"元素派生","title":"暗·连击 · 晦镰","src":"dark_repeat.mp4","note":"三次演示连续斩击。实战次数由暗元素结算决定。"}]},{"name":"关键词","items":[{"name":"突击","sub":"","title":"突击 · 锻金回响·3D","src":"rush.mp4","note":"突击触发时，锻金号角转向并吹出声浪。"},{"name":"启咒","sub":"","title":"启咒 · 带扣飞页·3D","src":"incantation.mp4","note":"启咒触发时，带扣书从卡心展开，书页翻动，三枚符文依次升起。"},{"name":"遗愿","sub":"","title":"遗愿 · 风蚀颅骨·3D","src":"last_wish.mp4","note":"在退场时记录的卡位出现颅骨，再从边缘碎散。"},{"name":"乡邻","sub":"","title":"乡邻 · 同炉息","src":"neighbor.mp4","note":"同族相邻且乡邻生效时，火光围住种族图标。"},{"name":"回响","sub":"","title":"回响 · 灵相脱壳","src":"echo.mp4","note":"灵体顺着当前行动图标的轮廓脱出。"},{"name":"均衡","sub":"","title":"均衡 · 日月流冕","src":"balance.mp4","note":"前排日相、后排月相。首次生效和实际换排时按所在排播放。"},{"name":"荣耀","sub":"","title":"荣耀 · 绯幕映身","src":"glory.mp4","note":"荣耀触发时，卡图浮出红光，原有明暗和角标保留。"},{"name":"放逐","sub":"","title":"放逐 · 薄界","src":"banish.mp4","note":"青色光膜随放逐状态持续。状态解除后还原卡面。"},{"name":"遮蔽","sub":"","title":"遮蔽 · 漆流","src":"cover.mp4","note":"紫色流光留在被遮蔽的符文槽上。这里演示中间槽。"},{"name":"休眠","sub":"","title":"休眠 · 梦呓","src":"sleep.mp4","note":"休眠时，大小不同的 Z 依次浮起。"},{"name":"疲劳","sub":"","title":"疲劳 · 瞑沥","src":"fatigue.mp4","note":"液滴从生命角标下缘坠落，跟随随从的疲劳减益。"},{"name":"任务","sub":"","title":"任务 · 赤蜡凹印","src":"quest.mp4","note":"奖励确认到账后压下火漆。回滚时不盖章。"},{"name":"交易","sub":"","title":"交易 · 旋铸孤金","src":"trade.mp4","note":"明确交易成功后，金币从付款方飞往收款方。此段为调试器演示，普通收支不会触发。"},{"name":"耀眼","sub":"","title":"耀眼 · 曦幕轮息","src":"dazzling.mp4","note":"金光从卡背向外透出，随耀眼状态持续。"},{"name":"影蔽","sub":"","title":"影蔽 · 折风烟幕","src":"shadow.mp4","note":"灰雾贴着卡面翻卷，同时拥有耀眼时优先显示影蔽。"}]},{"name":"牌型染色","items":[{"name":"双环 · 火／水","sub":"组合牌型","title":"近战攻击 · 潮刃 3D　/　双环 · 火／水","src":"melee_attack.mp4","note":"双环取成组顺序。火为主体，水为侧锋和碎片。"},{"name":"三相双鸣 · 暗／光","sub":"组合牌型","title":"近战攻击 · 潮刃 3D　/　三相双鸣 · 暗／光","src":"color_07.mp4","note":"三相双鸣按三相优先。暗是主体，光是副色。"},{"name":"同源双环 · 火","sub":"组合牌型","title":"近战攻击 · 潮刃 3D　/　同源双环 · 火","src":"color_08.mp4","note":"两组都为火，保留单色。"},{"name":"连星 · 顺行","sub":"组合牌型","title":"近战攻击 · 潮刃 3D　/　连星 · 顺行","src":"color_09.mp4","note":"水 → 木 → 火 → 光 → 暗。出手读第一枚，命中停留在最后一枚。"},{"name":"连星 · 逆行","sub":"组合牌型","title":"近战攻击 · 潮刃 3D　/　连星 · 逆行","src":"color_10.mp4","note":"木 → 水 → 暗 → 光 → 火。拖动进度条可以逐段查看。"},{"name":"混沌 · 白","sub":"混沌与单色","title":"近战攻击 · 潮刃 3D　/　混沌 · 白","src":"color_00.mp4","note":"没有成组元素，使用带冷灰阴影的白色。"},{"name":"火 · 红","sub":"混沌与单色","title":"近战攻击 · 潮刃 3D　/　火 · 红","src":"color_01.mp4","note":"用同一款潮刃对照五种单元素。发出、光带、命中取自同一次行动。"},{"name":"水 · 蓝","sub":"混沌与单色","title":"近战攻击 · 潮刃 3D　/　水 · 蓝","src":"color_02.mp4","note":"用同一款潮刃对照五种单元素。发出、光带、命中取自同一次行动。"},{"name":"木 · 绿","sub":"混沌与单色","title":"近战攻击 · 潮刃 3D　/　木 · 绿","src":"color_03.mp4","note":"用同一款潮刃对照五种单元素。发出、光带、命中取自同一次行动。"},{"name":"光 · 金","sub":"混沌与单色","title":"近战攻击 · 潮刃 3D　/　光 · 金","src":"color_04.mp4","note":"用同一款潮刃对照五种单元素。发出、光带、命中取自同一次行动。"},{"name":"暗 · 紫","sub":"混沌与单色","title":"近战攻击 · 潮刃 3D　/　暗 · 紫","src":"color_05.mp4","note":"用同一款潮刃对照五种单元素。发出、光带、命中取自同一次行动。"}]},{"name":"一层布景","items":[{"name":"灵森通用1","title":"灵染之森 · 灵森通用1","sub":"灵染之森 / 事件与战斗抽牌","src":"scene00.png","note":"原手搭场景的 22 件摆件原位保留，与三套新景各占 25%。"},{"name":"守林人的歇脚处","title":"灵染之森 · 守林人的歇脚处","sub":"灵染之森 / 事件与战斗抽牌","src":"scene01.png","note":"本页每套抽取概率 25%。同一局同一轮重新打开时，布景保持不变。"},{"name":"遗祠与蓝菇环","title":"灵染之森 · 遗祠与蓝菇环","sub":"灵染之森 / 事件与战斗抽牌","src":"scene02.png","note":"本页每套抽取概率 25%。同一局同一轮重新打开时，布景保持不变。"},{"name":"风倒木边的岔路","title":"灵染之森 · 风倒木边的岔路","sub":"灵染之森 / 事件与战斗抽牌","src":"scene03.png","note":"本页每套抽取概率 25%。同一局同一轮重新打开时，布景保持不变。"},{"name":"月辉矿脉","title":"扭曲矿脉 · 月辉矿脉","sub":"扭曲矿脉 / 事件与战斗抽牌","src":"scene04.png","note":"保留原有月辉矿脉，与三套新景各占 25%。"},{"name":"断轨抢修营地","title":"扭曲矿脉 · 断轨抢修营地","sub":"扭曲矿脉 / 事件与战斗抽牌","src":"scene05.png","note":"本页每套抽取概率 25%。同一局同一轮重新打开时，布景保持不变。"},{"name":"金砂溢出的转运点","title":"扭曲矿脉 · 金砂溢出的转运点","sub":"扭曲矿脉 / 事件与战斗抽牌","src":"scene06.png","note":"本页每套抽取概率 25%。同一局同一轮重新打开时，布景保持不变。"},{"name":"遗骨守望的菌谷","title":"扭曲矿脉 · 遗骨守望的菌谷","sub":"扭曲矿脉 / 事件与战斗抽牌","src":"scene07.png","note":"本页每套抽取概率 25%。同一局同一轮重新打开时，布景保持不变。"},{"name":"老树下的寄物","title":"灵染之森 · 老树下的寄物","sub":"灵染之森 / 事件详情与备战","src":"scene08.png","note":"本页每套抽取概率 25%。同一局同一轮重新打开时，布景保持不变。"},{"name":"沿碑拾菇","title":"灵染之森 · 沿碑拾菇","sub":"灵染之森 / 事件详情与备战","src":"scene09.png","note":"本页每套抽取概率 25%。同一局同一轮重新打开时，布景保持不变。"},{"name":"藤门外的花径","title":"灵染之森 · 藤门外的花径","sub":"灵染之森 / 事件详情与备战","src":"scene10.png","note":"本页每套抽取概率 25%。同一局同一轮重新打开时，布景保持不变。"},{"name":"雨后伐木记","title":"灵染之森 · 雨后伐木记","sub":"灵染之森 / 事件详情与备战","src":"scene11.png","note":"本页每套抽取概率 25%。同一局同一轮重新打开时，布景保持不变。"},{"name":"矿灯照勘探札记","title":"扭曲矿脉 · 矿灯照勘探札记","sub":"扭曲矿脉 / 事件详情与备战","src":"scene12.png","note":"本页每套抽取概率 25%。同一局同一轮重新打开时，布景保持不变。"},{"name":"旧轨终点","title":"扭曲矿脉 · 旧轨终点","sub":"扭曲矿脉 / 事件详情与备战","src":"scene13.png","note":"本页每套抽取概率 25%。同一局同一轮重新打开时，布景保持不变。"},{"name":"小小运金站","title":"扭曲矿脉 · 小小运金站","sub":"扭曲矿脉 / 事件详情与备战","src":"scene14.png","note":"本页每套抽取概率 25%。同一局同一轮重新打开时，布景保持不变。"},{"name":"菌岩旁的失物","title":"扭曲矿脉 · 菌岩旁的失物","sub":"扭曲矿脉 / 事件详情与备战","src":"scene15.png","note":"本页每套抽取概率 25%。同一局同一轮重新打开时，布景保持不变。"},{"name":"灵森通用1","title":"灵染之森 · 原景","sub":"灵染之森 / 商店抽牌","src":"scene00.png","note":"沿用原先的地图布景，与四套本地货摊各占 20%。"},{"name":"林间草药师","title":"灵染之森 · 林间草药师","sub":"灵染之森 / 商店抽牌","src":"scene16.png","note":"仅用于商店翻牌前。与本地图的原景、其余三套货摊均分，每套 20%。第 1 至 8 天均可抽到。"},{"name":"游猎者皮货铺","title":"灵染之森 · 游猎者皮货铺","sub":"灵染之森 / 商店抽牌","src":"scene17.png","note":"仅用于商店翻牌前。与本地图的原景、其余三套货摊均分，每套 20%。第 1 至 8 天均可抽到。"},{"name":"树荫旧书与路图","title":"灵染之森 · 树荫旧书与路图","sub":"灵染之森 / 商店抽牌","src":"scene18.png","note":"仅用于商店翻牌前。与本地图的原景、其余三套货摊均分，每套 20%。第 1 至 8 天均可抽到。"},{"name":"藤篱里的旅行商","title":"灵染之森 · 藤篱里的旅行商","sub":"灵染之森 / 商店抽牌","src":"scene19.png","note":"仅用于商店翻牌前。与本地图的原景、其余三套货摊均分，每套 20%。第 1 至 8 天均可抽到。"},{"name":"月辉矿脉","title":"扭曲矿脉 · 原景","sub":"扭曲矿脉 / 商店抽牌","src":"scene04.png","note":"沿用原先的地图布景，与四套本地货摊各占 20%。"},{"name":"矿镐与修械摊","title":"扭曲矿脉 · 矿镐与修械摊","sub":"扭曲矿脉 / 商店抽牌","src":"scene20.png","note":"仅用于商店翻牌前。与本地图的原景、其余三套货摊均分，每套 20%。第 1 至 8 天均可抽到。"},{"name":"蓝晶鉴价行","title":"扭曲矿脉 · 蓝晶鉴价行","sub":"扭曲矿脉 / 商店抽牌","src":"scene21.png","note":"仅用于商店翻牌前。与本地图的原景、其余三套货摊均分，每套 20%。第 1 至 8 天均可抽到。"},{"name":"深井补给酒馆","title":"扭曲矿脉 · 深井补给酒馆","sub":"扭曲矿脉 / 商店抽牌","src":"scene22.png","note":"仅用于商店翻牌前。与本地图的原景、其余三套货摊均分，每套 20%。第 1 至 8 天均可抽到。"},{"name":"断轨边的秘卷商","title":"扭曲矿脉 · 断轨边的秘卷商","sub":"扭曲矿脉 / 商店抽牌","src":"scene23.png","note":"仅用于商店翻牌前。与本地图的原景、其余三套货摊均分，每套 20%。第 1 至 8 天均可抽到。"},{"name":"矿灯夜景","title":"扭曲矿脉 · 夜间战斗备战","sub":"实际布局示例","src":"battle-night.png","note":"与事件详情共用本地图的详情池。此处切换为夜间照明，展示同一套布景在备战页面的效果。"}]},{"name":"实战","items":[{"name":"近战 · 直击","title":"近战 · 直击","src":"../action_palette_20261222/battle-straight.mp4","note":"同列后排对后排，火色主体与水色刀锋共用一次主命中。","sub":"牌型与命中"},{"name":"近战 · 斜击","title":"近战 · 斜击","src":"../action_palette_20261222/battle-diagonal.mp4","note":"双方前排都有遮挡，跨排后命中敌方后排。可切到四分之一速观察断尾。","sub":"牌型与命中"},{"name":"远程 · 顺行连星","title":"远程 · 顺行连星","src":"../action_palette_20261222/straight.mp4","note":"水、木、火、光、暗。弦羽从后排斜射，暗色保留到余辉结束。","sub":"牌型与命中"},{"name":"法术 · 逆行连星","title":"法术 · 逆行连星","src":"../action_palette_20261222/reverse.mp4","note":"木、水、暗、光、火。卷咒从木色过渡到火色。","sub":"牌型与命中"},{"name":"治疗 · 友军","title":"治疗 · 友军","src":"../action_palette_20261222/fire-heal.mp4","note":"设置受伤初态。战斗选中己方前排，治疗与牌型同为火色。","sub":"牌型与命中"},{"name":"治疗 · 自疗","title":"治疗 · 自疗","src":"../action_palette_20261222/self-heal.mp4","note":"原位短弧也沿五枚符文的实际顺序换色。","sub":"牌型与命中"},{"name":"防御 · 自防","title":"防御 · 自防","src":"../action_palette_20261222/self-defense.mp4","note":"同卡起落，盾面和侧边分别显示火、水。","sub":"牌型与命中"},{"name":"远程 · 直击","title":"远程 · 直击","src":"../basic_actions_20261222/ranged-straight-1x.mp4","note":"保留正常选敌与结算。此段从我方后排出手，命中敌方后排。","sub":"原始布阵"},{"name":"远程 · 斜击","title":"远程 · 斜击","src":"../basic_actions_20261222/ranged-diagonal-1x.mp4","note":"保留正常选敌与结算。此段从我方后排出手，命中敌方后排。","sub":"原始布阵"},{"name":"法术 · 直击","title":"法术 · 直击","src":"../basic_actions_20261222/magic-straight-1x.mp4","note":"保留正常选敌与结算。此段从我方后排出手，命中敌方后排。","sub":"原始布阵"},{"name":"法术 · 斜击","title":"法术 · 斜击","src":"../basic_actions_20261222/magic-diagonal-1x.mp4","note":"保留正常选敌与结算。此段从我方后排出手，命中敌方后排。","sub":"原始布阵"},{"name":"治疗 · 友军","title":"治疗 · 友军","src":"../basic_actions_20261222/heal-straight-1x.mp4","note":"仅设置受伤初态，由正式战斗流程决定治疗对象。","sub":"原始布阵"},{"name":"治疗 · 自疗","title":"治疗 · 自疗","src":"../basic_actions_20261222/heal-self-1x.mp4","note":"仅设置受伤初态，由正式战斗流程决定治疗对象。","sub":"原始布阵"},{"name":"防御 · 多人阵容","title":"防御 · 多人阵容","src":"../basic_actions_20261222/defense-straight-1x.mp4","note":"目标由正式战斗选择。此阵容中防御者选中了自己。","sub":"原始布阵"},{"name":"防御 · 单人阵容","title":"防御 · 单人阵容","src":"../basic_actions_20261222/defense-self-1x.mp4","note":"目标由正式战斗选择。此阵容中防御者选中了自己。","sub":"原始布阵"}]}];
+const $=id=>document.getElementById(id);
+const film=$('film'),shot=$('shot'),list=$('list'),tabs=$('tabs');
+let group=-1,chosen=0;
+function button(where,txt,go){
+ const b=document.createElement('button');b.textContent=txt;b.onclick=go;where.appendChild(b);return b;
+}
+function mark(where,i){where.querySelectorAll('button').forEach((b,j)=>{if(i===j)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')})}
+function show(g,i=0){
+ const batch=groups[g],entries=batch.items;
+ i=(i+entries.length)%entries.length;
+ if(group!==g){
+  group=g;list.replaceChildren();mark(tabs,g);
+  let last='';
+  entries.forEach((item,n)=>{
+   if(item.sub&&item.sub!==last){const h=document.createElement('h3');h.textContent=last=item.sub;list.appendChild(h)}
+   const b=button(list,item.name,()=>show(g,n)),num=document.createElement('small');
+   num.textContent=String(n+1).padStart(2,'0');b.prepend(num)
+  })
+ }
+ chosen=i;mark(list,i);list.querySelector('[aria-current]').scrollIntoView({block:'nearest',inline:'nearest'});
+ const item=entries[i],image=item.src.endsWith('.png');
+ $('title').textContent=item.title;$('note').textContent=item.note;$('file').href=item.src;
+ $('count').textContent=String(i+1).padStart(2,'0')+' / '+entries.length;
+ film.hidden=$('restart').hidden=$('speed').hidden=image;shot.hidden=!image;film.pause();
+ if(image){shot.src=item.src;shot.alt=item.title}
+ else{film.src=item.src;film.playbackRate=+$('speed').value;film.play().catch(()=>{})}
+ try{history.replaceState(null,'','#'+g+'-'+i)}catch(e){}
+}
+groups.forEach((g,i)=>button(tabs,g.name,()=>show(i)));
+$('prev').onclick=()=>show(group,chosen-1);$('next').onclick=()=>show(group,chosen+1);
+$('restart').onclick=()=>{film.currentTime=0;film.play().catch(()=>{})};
+$('speed').onchange=()=>film.playbackRate=+$('speed').value;
+window.addEventListener('keydown',e=>{
+ if(e.target.matches('video,select,input'))return;
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();show(group,chosen+(e.key==='ArrowLeft'?-1:1))}
+});
+const start=location.hash.slice(1).split('-').map(Number);
+show(Number.isInteger(start[0]) && groups[start[0]] ? start[0] : 0,Number.isInteger(start[1]) ? Math.max(0,start[1]) : 0);
+</script></html>

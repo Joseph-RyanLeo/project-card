@@ -5,7 +5,7 @@ signal click_carry_requested(data: Dictionary, pointer_global_position: Vector2)
 signal front_requested(instance_id: StringName)
 signal native_drag_finished(committed: bool, release_center: Vector2)
 
-## 同一贴纸实例在格内／临时区域中的表现，身份保存在returned_state。
+## 同一贴纸实例在纸面和交付区的表现，身份保存在returned_state。
 
 const StatusIndicatorStyle = preload("res://scripts/ui/status_indicator_style.gd")
 const CardSlotLayout = preload("res://scripts/data/card_slot_layout.gd")
@@ -15,11 +15,11 @@ const EMBLEM_ICON_SIZE := Vector2(14.0, 14.0) # 普通纹章按一个可见格�
 const ELEMENT_STICKER_ICON_SIZE := Vector2(27.0, 27.0) # 元素贴纸原图居中显示，四边各留2像素
 const WOUND_ICON_SIZE := Vector2(14.0, 14.0) # 伤势目录保持卡面原始状态图标尺寸
 const DROP_HOVER_LIFT := 1.0 # 临时贴纸指向时仅抬升一个原生像素，检视4倍时为4个逻辑像素
-const DROP_LIFTED_SHADOW_OFFSET := Vector2(1.5, 2.5) # 临时贴纸轻微离开工具箱时的阴影偏移
+const DROP_LIFTED_SHADOW_OFFSET := Vector2(1.5, 2.5) # 临时贴纸轻微离开贴纸页时的阴影偏移
 
 var definition: Dictionary = {}
 var drag_enabled: bool = false
-var keep_carry_ghost: bool = true # 工具箱拖起后立即留原位虚影；出售槽关闭此项以保持槽内空白
+var keep_carry_ghost: bool = true # 贴纸页拖起后立即留原位虚影；出售槽关闭此项以保持槽内空白
 var free_placement := false
 var drop_target: Control
 var _icon: TextureRect
@@ -41,8 +41,6 @@ func configure(value: Dictionary, enabled: bool) -> void:
 	drag_enabled = enabled
 	var is_wound: bool = String(definition.get("status_kind", "emblem")) == "wound"
 	_effect_help_text = EmblemLibraryData.get_wound_tooltip(StringName(definition.get("id", ""))) if is_wound else EmblemLibraryData.get_tooltip(StringName(definition.get("id", "")))
-	if not free_placement and EmblemStickerInventory.is_dropped(definition.get("returned_state", {})):
-		_effect_help_text = "临时掉落 · " + _effect_help_text
 	if not is_node_ready():
 		return
 	_refresh_visual()
@@ -221,7 +219,7 @@ func _build_drag_data(grab_position: Vector2, install_preview: bool) -> Dictiona
 		self,
 		preview,
 		grab_position,
-		_icon.position,
+		(size - _icon.size) * 0.5, # 排除悬停抬起的瞬时偏移，落纸只按实际抓取点定位
 		data,
 		install_preview,
 		placement_inset
@@ -232,7 +230,7 @@ func _build_drag_data(grab_position: Vector2, install_preview: bool) -> Dictiona
 
 
 func _uses_drop_feedback() -> bool:
-	return free_placement or EmblemStickerInventory.is_dropped(definition.get("returned_state", {}))
+	return free_placement
 
 
 static func _add_shadow(host: Control, visual: TextureRect, offset: Vector2) -> TextureRect:
@@ -253,7 +251,7 @@ static func _add_shadow(host: Control, visual: TextureRect, offset: Vector2) -> 
 
 
 func _request_front() -> void:
-	if EmblemStickerInventory.is_dropped(definition.get("returned_state", {})):
+	if free_placement and definition.has("returned_state"):
 		front_requested.emit(StringName(String(definition.returned_state.instance_id)))
 
 
@@ -277,7 +275,7 @@ func play_return_feedback(global_center: Vector2 = Vector2.INF) -> void:
 	update_layout_visuals()
 	if not global_center.is_finite() or _icon.texture == null or not is_visible_in_tree(): return
 	# 与卡牌粘贴相同：插值四边形顶点，避开4倍父节点下Control位置的像素步进。
-	# 动画直接挂到当前Viewport，既不继承工具箱缩放，也不会被库存裁切或兄弟贴纸遮挡。
+	# 动画直接挂到当前Viewport，既不继承贴纸页缩放，也不会被库存裁切或兄弟贴纸遮挡。
 	var canvas_inverse := get_viewport().get_canvas_transform().affine_inverse()
 	var icon_transform := canvas_inverse * _icon.get_global_transform_with_canvas()
 	var target := PackedVector2Array([
@@ -296,7 +294,7 @@ func play_return_feedback(global_center: Vector2 = Vector2.INF) -> void:
 	_return_visual.polygon = start
 	var texture_size := _icon.texture.get_size()
 	_return_visual.uv = PackedVector2Array([Vector2.ZERO, Vector2(texture_size.x, 0), texture_size, Vector2(0, texture_size.y)])
-	_return_visual.z_index = RenderingServer.CANVAS_ITEM_Z_MAX # 飞行期间置于出售框、工具箱和其他贴纸之上
+	_return_visual.z_index = RenderingServer.CANVAS_ITEM_Z_MAX # 飞行期间置于出售框、贴纸页和其他贴纸之上
 	_return_visual.z_as_relative = false
 	_return_visual.color = modulate * _icon.modulate
 	get_viewport().add_child(_return_visual)

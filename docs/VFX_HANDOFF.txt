@@ -2,6 +2,12 @@
 核对日期 2026-12-09｜工作区 HEAD a7597d6｜除特别标明，路径均相对项目根目录
 范围为正式战斗的木穿刺、暗斩击、共用弹道、五种元素派生、命中反馈和对应预览。配置数值为代码默认值，调试器已保存的本地配置可覆盖默认值。
 
+2026-12-21 手绘特效更新
+正式战斗和战斗实验室可用手绘选款。25 类 106 款的目录、预览、切换及回退流程见 docs/ATTACK_EFFECT_LAB_GUIDE.md。原有 105 款的逐组对照在 docs/previews/hand_drawn_vfx_20261221/index.html。
+近战第四款「潮刃 3D」只在发出时渲染 assets/effects/hand_drawn/tide.glb。三维灵魂光带的短圆头接上窄中段，后段先拉细，再从中间断开。命中时在卡心短闪，余线沿原弧继续前移、减速收短。详见 docs/ATTACK_SOUL_RIBBON_20261012.md。明暗过渡、方粒和末端余辉沿用事件网点，刀锋、星芒与运动保留连续采样。未单独选过近战的配置默认使用此款。
+跨阵营攻击默认展示后排打后排，先同列直击，再斜穿有牌的前排。完整保留出手与目标卡，前排互打只作补充。看 art_sources/cel_vfx_3d/soul-ribbon-rear.mp4 的原速和慢放。用 tools/preview_hand_drawn_battle.gd 的 tide 和 tide diagonal 两组参数复现这两种站位。
+scripts/battle/hand_drawn/catalog.gd 管理选款，flight.gd 连接共用弹道，presenter.gd 管理关键词。原有调试器继续管理弹道数值和原特效。下面的图集、材质与默认样式描述对应原外观。
+
 像素行动的后续修改可直接用这段要求
 沿用 docs/ATTACK_EFFECT_LAB_GUIDE.md 的发出、路径、命中三段。仅改指定样式，保持像素硬边和命中时刻，保留已保存的搭配。用同一战斗种子核对暂停、变速和伤害，再交付调试器预览和实战截图。
 
@@ -30,11 +36,11 @@ docs/refs/dark_slash_frames.png   assets/effects/hand_drawn/source/dark_slash.gi
       → scenes/ui/BoardSlot.tscn / scripts/ui/board_slot.gd（继承 SquadView）
       → scripts/ui/squad_view.gd → scenes/ui/CardView.tscn / scripts/ui/card_view.gd
 
-- project.godot 使用 GL Compatibility。两个显示壳的内部 SubViewport 和 DesignCanvas 均为 1280×720，DesignCanvas 1×，SubViewport 的 CanvasItem 默认过滤为最近邻。画布原点在左上，X 向右，Y 向下。WorldContent 为 1280×1240，战场原稿底图为 1280×720。敌、我逻辑半区各高 360。战场视角的世界原点为 (0,0)，收藏视角只让 WorldContent 向上平移 364 px。板、卡、弹道层和命中反馈因此共用世界位移，不在 VFX 中再补一次相机偏移。
+- project.godot 使用 GL Compatibility。两个显示壳的 DesignCanvas 均为 1280×720，节点倍率为 1。局内 SubViewport 的 size 跟随实际内容区，size_2d_override 保持逻辑尺寸，size_2d_override_stretch 开启。CanvasItem 默认最近邻。画布原点在左上，X 向右，Y 向下。WorldContent 为 1280×1240，战场原稿底图为 1280×720。敌、我逻辑半区各高 360。战场视角的世界原点为 (0,0)，收藏视角只让 WorldContent 向上平移 364 px。板、卡、弹道层和命中反馈因此共用世界位移，不在 VFX 中再补一次相机偏移。
 - 四排原生卡片顶边的世界 Y 依次为 43（敌后）、198（敌前）、377（我前）、532（我后），同阵营两排顶边相距 155 px。每排 UI 容器以世界 X=224 为基线，容器与逻辑行均宽 832 px。裸 CardView 为 99×136 px，单卡宽 99，邻队留 18 px，同排上限 21 单元，单卡占 3 单元，7 张单卡总显示宽 801 px。单卡、紧密双卡、展开双卡、三卡小队的宽度分别为 99、129、159、159 px。堆叠时以整个 BoardSlot/SquadView 的实际宽度和逻辑实体范围计算。
-- 窗口 1280×720／1920×1080（默认）／2560×1440，分别是 1×／1.5×／2×。局内自适应全屏按客户区除以 1280×720 算 X/Y 倍率。GameDisplay._layout_render_container() 默认用最近邻，局内非整数倍率且开启边缘抗锯齿时才用线性采样配合 shaders/pixel_edge_aa.gdshader。CRT 若开启，在外层 CanvasLayer 1025 合成 shaders/crt_display.gdshader。输入逆映射见 scripts/ui/crt_projection.gd。比对原像素用 720p/2K，关闭 CRT 和可选像素边缘抗锯齿。曲面分别读取屏幕的整数像素，扫描线、辉光仍由显示设置控制。
+- 窗口 1280×720／1920×1080（默认）／2560×1440，分别是 1×／1.5×／2×。局内自适应全屏等比居中。GameDisplay._layout_render_container() 将渲染纹理与内容区逐像素对齐。坐标换算用 render_container 的窗口变换，避免额外乘一次倍率。非整数倍率可开启桌面三维轮廓的 2× 多重采样，资源斜边混色同时停用。CRT 若开启，在外层 CanvasLayer 1025 合成 shaders/crt_display.gdshader。输入逆映射见 scripts/ui/crt_projection.gd。比对原像素用 720p/2K，关闭 CRT 和可选桌面抗锯齿。曲面分别读取屏幕的整数像素，扫描线、辉光仍由显示设置控制。
 - BattleEffectLayer 是 WorldContent 下位置 (0,0)、尺寸 1280×720、忽略鼠标的 Control，z=1200。普通弹道、木、暗、水和撞击菱形样板都挂这里。伤害跳数字在同一层下设子节点 z_index=1210 并沿用相对 Z，绘制在弹道上方。灼烧背焰用绝对 z=-10，前焰及其瞬白用绝对 z=1200。普通受击白闪在 SquadView 的 CardVisualLayer 下，相对 z=520。对应实现见 scripts/main.gd 的 _build_battle_hud()、_flush_battle_damage_numbers()、_play_element_line() 及 scripts/battle/battle_fire_visual.gd 的 _ensure_target()。
-- 素材按原生比例、静态框和像素层尽量整数定位。木、暗和原画水 Sprite2D 明确使用 TEXTURE_FILTER_NEAREST。程序光带在 Shader 中把世界位置量化到像素格中心，灼烧量化局部 effect_size。不要把所有战斗坐标取整：99 px 卡宽的几何中心可能落在半像素上，弹道路径、旋转木/暗、Tween 抬起和震动按连续坐标工作。保持逻辑边界与渲染采样各自的精度。
+- 素材按原生比例、静态框和像素层尽量整数定位。木、暗和原画水 Sprite2D 明确使用 TEXTURE_FILTER_NEAREST。像素水流在 Shader 中把世界位置量化到像素格中心，灼烧量化局部 effect_size。不要把所有战斗坐标取整：99 px 卡宽的几何中心可能落在半像素上，弹道路径、旋转木/暗、Tween 抬起和震动按连续坐标工作。保持逻辑边界与渲染采样各自的精度。
 - 节点锚点用当前画布变换换算，位置乘逆变换，尺寸只用 basis_xform，避免把平移重复加到卡高。代码见 scripts/main.gd 的 _on_battle_projectile_launched() 转发的 _handle_battle_projectile_launched()。
 
     var inverse := battle_effect_layer.get_global_transform_with_canvas().affine_inverse()
@@ -89,17 +95,17 @@ docs/refs/dark_slash_frames.png   assets/effects/hand_drawn/source/dark_slash.gi
 
 3.4 倍速、暂停和命中同步
 - scripts/main.gd 的 set_battle_speed()、_apply_battle_speed() 与 _sync_battle_pause_owners() 配合 scripts/ui/battle_speed_bar.gd。用户档位 1×/2×/3×，暂停为独立状态。控制器 _process(delta) 调 advance_time(delta × battle_speed_multiplier)，内部按待发射/命中、计时等事件边界分段推进。有 0.0001 秒容差，不靠渲染帧数。Main 把倍率同步给已有 flight_tween，新飞行节点继承生成时倍率。手动、卡牌检视、特殊法术、Esc 菜单与教学提示共同决定 SceneTree.paused。暂停停止逻辑与可暂停的飞行节点。调试器也可单独 set_flight_paused(node, bool) 及 Tween.custom_step(seconds)。
-- 共用渲染器始终从 0→1 Tween 进度取 elapsed = time_progress × visual_duration。已知逻辑 delay 时，用 terminal_progress = impact_progress / remapped_at_impact 校准弹头到实际目标所处路径比例。手绘木、暗、水推进同一个飞行 Tween，火灼烧从控制器 elapsed_seconds 取样。需区分普通光带 Shader 的内部噪声使用 Godot TIME，飞行暂停时噪声仍可流动。程序水用 effect_time。受击闪白、基础动作抬起以生成时倍率计算自身 Tween 时长，普通撞击菱形和伤害数字使用独立 Tween，在途倍速更新只处理带 flight_tween 元数据的节点。
+- 共用渲染器始终从 0→1 Tween 进度取 elapsed = time_progress × visual_duration。已知逻辑 delay 时，用 terminal_progress = 1.0 / remapped_at_impact 校准弹头到实际目标所处路径比例。手绘木、暗、水推进同一个飞行 Tween，火灼烧从控制器 elapsed_seconds 取样。三维光带和程序水都用 effect_time，暂停同时冻结。受击闪白、基础动作抬起以生成时倍率计算自身 Tween 时长，普通撞击菱形和伤害数字使用独立 Tween，在途倍速更新只处理带 flight_tween 元数据的节点。
 
 四、渲染实现与默认参数
 
 4.1 共用程序尾迹
-- scripts/battle/battle_attack_effect_profiles.gd 维护样式 ID、数值钳制和读写。正式读取 get_profile(kind)，返回配置副本。配置 user://battle_attack_effects.cfg，JSON 传输格式 project_card_attack_effects v3。样式允许 soul_ribbon、water_flow、wood_thorns、dark_slash、water_shockwave。应用朋友原画样板只恢复对应默认 mask_kind 与 beam_height。手绘木的命中节奏直接读取原画帧间隔。调试器的「保存并应用」会影响正式战斗的后续新弹道。
-- scripts/battle/battle_attack_trail_renderer.gd 的 play() 建 ElementEnergyBeam。手绘调用 scripts/battle/battle_element_sample_visual.gd 的 configure(kind, points, profile, sequence_index, card_height) 和 update_visual(progress, terminal_progress, elapsed, impact_delay)。生效位置/旋转、图集索引与寿命在此处按时间更新。程序样式用 sample_curve()、build_ribbon()、MeshInstance2D 和 shaders/battle_energy_beam.gdshader。常用灵魂光带默认 20 段二次 Bézier、累积弧长作带状网格 UV，无首尾延伸，弧度受直距的 0.65 倍限制。水流用一张随波心移动的局部网格。程序头尾色按有效元素组决定，默认色为无元素 #FFFFFF、光 #FFD70F、暗 #B05DFF、火 #E51414、水 #0095FF、木 #3AC330。手绘原画不乘这些颜色。
+- scripts/battle/battle_attack_effect_profiles.gd 维护样式 ID、数值钳制和读写。正式读取 get_profile(kind)，返回配置副本。配置 user://battle_attack_effects.cfg，JSON 传输格式 project_card_attack_effects v4。样式允许 soul_ribbon、water_flow、wood_thorns、dark_slash、water_shockwave、pixel_action。应用朋友原画样板只恢复对应默认 mask_kind 与 beam_height。手绘木的命中节奏直接读取原画帧间隔。调试器的「保存并应用」会影响正式战斗的后续新弹道。
+- scripts/battle/battle_attack_trail_renderer.gd 的 play() 建 ElementEnergyBeam。手绘调用 scripts/battle/battle_element_sample_visual.gd 的 configure(kind, points, profile, sequence_index, card_height) 和 update_visual(progress, terminal_progress, elapsed, impact_delay)。生效位置/旋转、图集索引与寿命在此处按时间更新。灵魂光带用 sample_curve() 和 Action.track() 等弧长采样，soul_ribbon_3d.gd 和同名空间着色器绘制扭转的立体截面。四处接缝先收细再分开，所有余线沿同一弹道前移并缩短，弯向取自实际路径。无首尾延伸，弧度受直距的 0.65 倍限制。像素水流用 build_ribbon()、MeshInstance2D 和 shaders/battle_energy_beam.gdshader 绘制随波心移动的局部网格。程序头尾色按有效元素组决定，默认色为无元素 #FFFFFF、光 #FFD70F、暗 #B05DFF、火 #E51414、水 #0095FF、木 #3AC330。手绘原画不乘这些颜色。
 
     // battle_energy_beam.gdshader 中的坐标量化与时间源
     vec2 snapped_world = floor(world_position / pixel_size) * pixel_size + vec2(pixel_size * 0.5);
-    float motion_time = water_flow ? effect_time : TIME;
+    effect_time 读取飞行时钟。
 
 代码共用 profile 字段（具体范围及步长在 NUMERIC_FIELDS）
     duration=0.58 s                 speed_variation_strength=0.78
@@ -114,14 +120,14 @@ docs/refs/dark_slash_frames.png   assets/effects/hand_drawn/source/dark_slash.gi
     water_wall_x=68                 water_impact_frame=4     water_playback_speed=1.0
 
 常用 profile 覆盖值（未列字段沿用共用值）
-    melee_attack / soul_ribbon      arc_height=60, warp_frequency=4, twirl_frequency=3, warp_strength=0.12
-    ranged_attack / soul_ribbon     arc_height=-30, flow_speed=3.36, flow_frequency=7.2, flow_strength=0.36,
+    melee_attack / pixel_action      arc_height=60, warp_frequency=4, twirl_frequency=3, warp_strength=0.12
+    ranged_attack / pixel_action     arc_height=-30, flow_speed=3.36, flow_frequency=7.2, flow_strength=0.36,
                                    warp_speed=-1.40, warp_frequency=6, twirl_frequency=5, warp_strength=0.05
-    magic_attack / soul_ribbon      arc_height=78, flow_speed=2.16, flow_frequency=6.9, flow_strength=0.528,
+    magic_attack / pixel_action      arc_height=78, flow_speed=2.16, flow_frequency=6.9, flow_strength=0.528,
                                    warp_speed=-0.80, warp_frequency=5, twirl_frequency=4, warp_strength=0.18
-    heal_action / soul_ribbon       arc_height=44, flow_speed=1.80, flow_frequency=5.2, flow_strength=0.36,
+    heal_action / pixel_action       arc_height=44, flow_speed=1.80, flow_frequency=5.2, flow_strength=0.36,
                                    warp_speed=-0.55, warp_frequency=4, twirl_frequency=3, warp_strength=0.08
-    defense_action / soul_ribbon    arc_height=-38, flow_speed=1.65, flow_frequency=4.8, flow_strength=0.32,
+    defense_action / pixel_action    arc_height=-38, flow_speed=1.65, flow_frequency=4.8, flow_strength=0.32,
                                    warp_speed=-0.45, warp_frequency=3.5, twirl_frequency=2.5, warp_strength=0.07
     light_reflect / soul_ribbon     arc_height=-60, flow_speed=3.24, flow_frequency=9.6, flow_strength=0.36,
                                    warp_speed=-1.50, warp_frequency=8, twirl_frequency=8, warp_strength=0.06

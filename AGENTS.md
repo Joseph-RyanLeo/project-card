@@ -1,4 +1,4 @@
-# 余烬秘渊
+# 迷宫牌 / Maze Arcana
 
 - 用中文协作。默认在主项目 `main` 顺序修改。用户要求另开工作区时按其指示。由 Codex 创建新对话时默认使用 gpt-6.1-sol 和 high。
 - 玩法先查 [通用设计](GAMEPLAY_DESIGN.md)。涉及具体卡牌或精确时序时，按需查 [卡牌设计](docs/CARD_CHARACTER_DESIGN.md) 和 [规则详则](docs/GAMEPLAY_RULE_DETAILS.md)。核心规则不明、引擎升级、引入第三方依赖或改变用户素材显示尺寸时先确认。像素素材优先保持原生比例、整数定位和最近邻采样。

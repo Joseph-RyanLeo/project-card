@@ -1,0 +1,38 @@
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+PASS: 日初产生库存哨位
+PASS: 裁切边界与左右槽底一致
+PASS: 裁切边界与左右槽底一致
+PASS: 裁切边界与左右槽底一致
+PASS: 法术仅可落入槽内
+PASS: 裁切边界与左右槽底一致
+PASS: 裁切边界与左右槽底一致
+PASS: 裁切边界与左右槽底一致
+PASS: 法术仅可落入槽内
+PASS: 点按共用携带状态中的哨位实例
+PASS: 点按放置后完整结束携带
+PASS: 库存点按部署到法术区
+PASS: 默认居中落在实心底栏 78.000000000, 259.000000000
+PASS: 命中框保持原尺寸 (44.0, 49.0)
+PASS: 切换战场跟随抽屉
+PASS: 长按进入真实原生拖动
+PASS: 长按共用携带状态中的哨位实例
+PASS: 长按放置后完整结束携带
+PASS: 长按在法术区内手动移动
+PASS: 刷新保留局部坐标
+PASS: 点按共用携带状态中的哨位实例
+PASS: 点按放置后完整结束携带
+PASS: 点按在法术区内手动移动
+PASS: 刷新保留局部坐标
+PASS: 自动保存后读档保留手动位置
+PASS: 回收再部署保留手动位置
+PASS: 拒绝超出抽屉的手动坐标
+PASS: 点按共用携带状态中的哨位实例
+PASS: 点按放置后完整结束携带
+PASS: 手动回收保留库存坐标
+PASS: 库存摆位不会覆盖法术区坐标
+PASS: 战斗禁止调整
+哨位双输入专项：32条断言，0失败
+Godot 日志 /private/tmp/project-card-cli-cdj9r4d5.log

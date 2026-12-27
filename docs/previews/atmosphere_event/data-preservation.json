@@ -1,0 +1,14 @@
+{
+  "old_group_count": 21,
+  "added_groups": [
+    "map/styx_tomb",
+    "detail/map/styx_tomb",
+    "map/bone_tribe",
+    "detail/map/bone_tribe"
+  ],
+  "original_bytes": 280838,
+  "original_sha256": "f696753eae66935f8ed0a60a639568c959fbe9bc83177414644c5d8d9ff6dad8",
+  "insert_character": 279726,
+  "insert_length": 2347,
+  "original_bytes_unchanged": true
+}

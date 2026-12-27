@@ -275,6 +275,7 @@ func check_coffins() -> void:
 func open_coffin(s: BattleSquadState) -> void:
 	var lord: BattleSquadState = c.summon_content_minion(s, ASHMAR)
 	if lord == null: return
+	c.present_keyword(&"last_wish", s, lord)
 	var owner := lord.squad_data.get_effect_source_instance()
 	for i: int in MARKS.size():
 		if not completed.has(MARKS[i]): continue
@@ -284,22 +285,31 @@ func open_coffin(s: BattleSquadState) -> void:
 
 func rush(s: BattleSquadState) -> void:
 	if not living(s) or s.battle_summoned: return
-	if active(s, &"styx_bone_collector"): collectors[s.side] += 1
-	if active(s, &"styx_frost_shaper"): shape_frost(s)
+	if active(s, &"styx_bone_collector"):
+		collectors[s.side] += 1
+		c.present_keyword(&"rush", s)
+	if active(s, &"styx_frost_shaper"): shape_frost(s, &"rush")
 	if active(s, &"styx_skull"):
 		var candidates := enemies(s.side).filter(func(t: BattleSquadState) -> bool: return not boss(t))
 		var target: BattleSquadState = pick(candidates)
-		if target != null: target.apply_sleep(&"styx_skull", c.elapsed_seconds + 5.0)
+		if target != null:
+			target.apply_sleep(&"styx_skull", c.elapsed_seconds + 5.0)
+			c.present_keyword(&"rush", s, target)
 	if s.has_unmasked_wound(&"禁制烙印"):
 		c.twisted_vein.gain_health(s, s.get_max_health(), &"禁制烙印")
+		c.present_keyword(&"rush", s, s)
 	if s.has_unmasked_wound(&"放逐烙印"):
 		for neighbor: BattleSquadState in c._get_adjacent_allies(s): banish(neighbor, 30.0, s.side)
 		add(s, Stat.ACTION_VALUE, s.get_action_value_without_reinforcement(), &"放逐烙印")
+		c.present_keyword(&"rush", s, s)
 	if active(s, &"styx_phantom_pendant", true): duplicate_team(s)
 	if active(s, &"styx_scalpel", true):
+		var first: BattleSquadState
 		for neighbor: BattleSquadState in c._get_adjacent_allies(s):
 			if not living(neighbor): continue
 			c.trigger_living_last_wishes(neighbor)
+			if first == null: first = neighbor
+		if first != null: c.present_keyword(&"rush", s, first, s.squad_data.get_equipped_item().instance_id)
 
 
 func duplicate_team(s: BattleSquadState) -> void:
@@ -321,7 +331,8 @@ func duplicate_team(s: BattleSquadState) -> void:
 	pendant.initialize(s.squad_data.get_equipped_item().card_data, StringName(prefix + "pendant"), 0, c._random)
 	team.equip_item(pendant)
 	if not c.has_summon_space(s, team.get_unit_count()): return
-	c.summon_content_squad(s, team, -1, true)
+	var clone: BattleSquadState = c.summon_content_squad(s, team, -1, true)
+	if clone != null: c.present_keyword(&"rush", s, clone, s.squad_data.get_equipped_item().instance_id)
 
 
 func halve_phantom(clone: BattleSquadState) -> void:
@@ -377,35 +388,52 @@ func bones_removed() -> void:
 		if c.spawn_content_resource(BONES, s.side) != null: s.destroy_armor_exact(1)
 
 
-func shape_frost(s: BattleSquadState) -> void:
-	if consume_bones(): c.summon_content_minion(s, WARRIOR)
+func shape_frost(s: BattleSquadState, keyword: StringName) -> void:
+	if consume_bones():
+		var summoned: BattleSquadState = c.summon_content_minion(s, WARRIOR)
+		if summoned != null: c.present_keyword(keyword, s, summoned)
 
 
 func echo(s: BattleSquadState) -> void:
 	confused.erase(s)
-	if active(s, &"styx_lich"): add(s, Stat.ZEAL, 1, &"styx_lich")
-	if active(s, &"styx_digger"): c.spawn_content_resource(BONES, s.side)
-	if active(s, &"styx_bone_fiend") and consume_bones(): c.summon_content_minion(s, pick(SOULS))
-	if active(s, &"styx_summoner") and consume_bones(): c.summon_content_minion(s, draw_undead())
+	var target: BattleSquadState
+	if active(s, &"styx_lich"):
+		add(s, Stat.ZEAL, 1, &"styx_lich")
+		target = s
+	if active(s, &"styx_digger") and c.spawn_content_resource(BONES, s.side) != null: target = s
+	if active(s, &"styx_bone_fiend") and consume_bones(): target = c.summon_content_minion(s, pick(SOULS))
+	if active(s, &"styx_summoner") and consume_bones(): target = c.summon_content_minion(s, draw_undead())
 	if active(s, &"styx_ferry_soul"):
-		banish(pick(enemies(s.side).filter(func(t: BattleSquadState) -> bool: return not boss(t))), 4.0, s.side)
+		target = pick(enemies(s.side).filter(func(t: BattleSquadState) -> bool: return not boss(t)))
+		banish(target, 4.0, s.side)
 	if active(s, &"styx_red_bone"):
 		var hp := s.current_health
 		s.apply_armor_exact(hp, s)
 		s.lose_health_without_damage(maxf(0.0, hp - maxf(1.0, hp * 0.5)))
+		target = s
+	if target != null: c.present_keyword(&"echo", s, target)
 	if s.has_unmasked_wound(&"凋零烙印"):
 		add(s, Stat.ZEAL, 10, &"凋零烙印")
 		damage(s, s, 5, "凋零烙印", true)
-	if active(s, &"styx_bell", true): c.summon_content_minion(s, draw_undead())
+		c.present_keyword(&"echo", s, s)
+	var item_target: BattleSquadState
+	if active(s, &"styx_bell", true): item_target = c.summon_content_minion(s, draw_undead())
 	if active(s, &"styx_bone_wand", true):
-		var summoned: BattleSquadState = c.summon_content_minion(s, draw_undead())
-		if summoned != null: inflict(summoned, &"识咒")
+		item_target = c.summon_content_minion(s, draw_undead())
+		if item_target != null: inflict(item_target, &"识咒")
 	if active(s, &"styx_flute", true):
 		for ally: BattleSquadState in c.get_living_states(s.side):
-			if undead(ally): add(ally, Stat.REINFORCEMENT, 2, &"styx_flute")
+			if undead(ally):
+				add(ally, Stat.REINFORCEMENT, 2, &"styx_flute")
+				if item_target == null: item_target = ally
+	if item_target != null: c.present_keyword(&"echo", s, item_target, s.squad_data.get_equipped_item().instance_id)
 	if undead(s) and collectors[s.side] > 0:
+		var first: BattleSquadState
 		for neighbor: BattleSquadState in c._get_adjacent_allies(s):
-			if living(neighbor) and undead(neighbor): add(neighbor, Stat.REINFORCEMENT, collectors[s.side], &"styx_bone_collector")
+			if living(neighbor) and undead(neighbor):
+				add(neighbor, Stat.REINFORCEMENT, collectors[s.side], &"styx_bone_collector")
+				if first == null: first = neighbor
+		if first != null: c.present_keyword(&"echo", s, first)
 
 
 func melee(e: BattleEffectEvent) -> bool:
@@ -442,7 +470,8 @@ func on_hit(e: BattleEffectEvent) -> void:
 	if active(s, &"styx_frozen_sword", true):
 		add(t, Stat.ZEAL, -3, &"styx_frozen_sword")
 		add(s, Stat.ZEAL, -1, &"styx_frozen_sword")
-	if active(s, &"styx_plague_source") and e.is_damage(): inflict(t)
+		c.present_keyword(&"echo", s, t, s.squad_data.get_equipped_item().instance_id)
+	if active(s, &"styx_plague_source") and e.is_damage() and inflict(t): c.present_keyword(&"echo", s, t)
 	if not active(s, ASHMAR.id): return
 	var origins := emblems(s)
 	if &"凋零之源" in origins and not (e.is_link_copy or e.is_equipment_repeat or e.is_silvermoon_repeat):
@@ -455,9 +484,14 @@ func on_hit(e: BattleEffectEvent) -> void:
 	if &"禁制之源" in origins:
 		silence_until[t] = c.elapsed_seconds + 4.0
 		t.grant_runtime_keyword(&"styx_suppressed", -51002)
-	if &"混乱之源" in origins: confused[t] = true
+		c.present_keyword(&"echo", s, t)
+	if &"混乱之源" in origins:
+		confused[t] = true
+		c.present_keyword(&"echo", s, t)
 	if &"放逐之源" in origins:
-		banish(pick(enemies(s.side).filter(func(other: BattleSquadState) -> bool: return not boss(other))), 5.0, s.side)
+		var target: BattleSquadState = pick(enemies(s.side).filter(func(other: BattleSquadState) -> bool: return not boss(other)))
+		banish(target, 5.0, s.side)
+		if target != null: c.present_keyword(&"echo", s, target)
 
 
 func action_finished(e: BattleEffectEvent) -> void:
@@ -485,8 +519,11 @@ func trigger(spell: OwnedCard, repeat := false) -> bool:
 func on_spell() -> void:
 	for noble: BattleSquadState in c.get_all_states():
 		if not active(noble, &"styx_noble_soul"): continue
+		var first: BattleSquadState
 		for t: BattleSquadState in c.get_all_states():
-			if living(t) and soul(t) and not t.is_sleeping(c.elapsed_seconds): c._charge_state(t, 2, noble)
+			if living(t) and soul(t) and not t.is_sleeping(c.elapsed_seconds) and c._charge_state(t, 2, noble):
+				if first == null: first = t
+		if first != null: c.present_keyword(&"incantation", noble, first)
 
 
 func summoned(s: BattleSquadState) -> void:
@@ -622,30 +659,41 @@ func defeated(s: BattleSquadState) -> void:
 
 
 func last_wish(s: BattleSquadState, real: bool) -> void:
+	var first: BattleSquadState
 	if active(s, &"styx_royal_coffin", false, true): open_coffin(s)
 	if active(s, &"styx_servant_coffin", false, true) and sealed.has(s):
 		var original: BattleSquadState = sealed[s]
 		to_restore[original] = true
 		sealed.erase(s)
+		first = original
 	if active(s, &"styx_funeral_soul", false, true):
 		for ally: BattleSquadState in c.get_living_states(s.side):
-			if living(ally): add(ally, Stat.ACTION_VALUE, 2, &"styx_funeral_soul")
-	if active(s, &"styx_sarcophagus", false, true): c.summon_content_minion(s, draw_undead())
-	if active(s, &"styx_frost_shaper", false, true): shape_frost(s)
+			if living(ally):
+				add(ally, Stat.ACTION_VALUE, 2, &"styx_funeral_soul")
+				if first == null: first = ally
+	if active(s, &"styx_sarcophagus", false, true): first = c.summon_content_minion(s, draw_undead())
+	if active(s, &"styx_frost_shaper", false, true): shape_frost(s, &"last_wish")
 	if active(s, &"styx_banshee", false, true):
 		for t: BattleSquadState in c.get_all_states():
-			if living(t) and not undead(t): damage(s, t, 1, "尖啸怨灵")
+			if living(t) and not undead(t):
+				damage(s, t, 1, "尖啸怨灵")
+				if first == null: first = t
 	if active(s, &"styx_figurine", false, true):
 		var pool: Array = c.get_living_states(s.side).filter(func(t: BattleSquadState) -> bool: return living(t) and undead(t) and not t.is_sleeping(c.elapsed_seconds))
 		var t: BattleSquadState = pick(pool)
-		if t != null: c.execute_immediate_action(t, t.get_effective_action_type())
+		if t != null and c.execute_immediate_action(t, t.get_effective_action_type()): first = t
+	if first != null: c.present_keyword(&"last_wish", s, first)
 	if not real: return
-	if active(s, &"styx_bloated", false, true): inflict(s.pending_kill_source)
+	if active(s, &"styx_bloated", false, true) and inflict(s.pending_kill_source): c.present_keyword(&"last_wish", s, s.pending_kill_source)
 	if active(s, &"styx_gravedigger", false, true): award_item(s)
-	if active(s, &"styx_zombie", false, true) and c._roll_probability(s, 10).total > 5: to_restore[s] = true
+	if active(s, &"styx_zombie", false, true) and c._roll_probability(s, 10).total > 5:
+		to_restore[s] = true
+		c.present_keyword(&"last_wish", s)
 	if not active(s, &"styx_orb", true, true):
 		for wound: StringName in c._get_unmasked_wound_ids(s):
-			if wound == &"朽坏疫病" and c._roll_probability(s, 10).total > 5: to_restore[s] = true
+			if wound == &"朽坏疫病" and c._roll_probability(s, 10).total > 5:
+				to_restore[s] = true
+				c.present_keyword(&"last_wish", s)
 	if active(s, &"styx_rest_ring", true, true) and not to_restore.has(s):
 		var ring := s.squad_data.get_equipped_item()
 		if spent_rings.has(ring.instance_id): return
@@ -653,6 +701,7 @@ func last_wish(s: BattleSquadState, real: bool) -> void:
 		var box: BattleSquadState = c.summon_content_minion(s, COFFIN)
 		if box != null:
 			sealed[box] = s
+			c.present_keyword(&"last_wish", s, box, ring.instance_id)
 			to_restore.erase(s)
 
 
@@ -704,4 +753,5 @@ func award_item(s: BattleSquadState) -> void:
 	if item == null: return
 	var owner := BattleEffectOwnerRef.for_state(recipient, BattleEffectDefinition.OwnerKind.OWNING_PLAYER)
 	if not c.record_pending_run_reward(owner, BattleRunRewardLedger.KIND_OWNED_CARD_AWARD, 1, &"styx_gravedigger", s.runtime_id, roundi(c.elapsed_seconds * 1000000.0), {"card_id":item.id, "card_name":item.display_name}): return
+	c.present_keyword(&"last_wish", s, killer)
 	if living(killer) and killer.squad_data.get_equipped_item() == null: c.equip_reward_on(killer, item)

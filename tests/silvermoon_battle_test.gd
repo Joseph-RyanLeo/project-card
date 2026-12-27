@@ -68,6 +68,7 @@ func _run() -> void:
 	test_rush()
 	test_rows_and_movement()
 	test_hits()
+	test_guard_healing_targets()
 	test_spells()
 	test_links_and_seed()
 	test_resources()
@@ -114,6 +115,7 @@ func test_rows_and_movement() -> void:
 	check(knight.get_effective_action_type() == CardData.ActionType.MAGIC, "骑士后排法术")
 	check(c.enemy_states[0].is_sleeping(0) and c.enemy_states[1].is_sleeping(0), "月鹰30秒与石卫10秒入场休眠")
 	check(leopard.get_zeal_layers() == 4, "星月豹前排热诚4")
+	leopard.advance_action_cooldown(0.5)
 	var progress := leopard.cooldown_progress
 	check(c.silvermoon.swap(knight, leopard), "合法跨排换位")
 	check(knight.get_effective_action_type() == CardData.ActionType.MELEE, "骑士换排切近战")
@@ -122,6 +124,13 @@ func test_rows_and_movement() -> void:
 	check(c.choose_base_target(knight, [c.enemy_states[0]], CardData.ActionType.MELEE) == null, "新版骑士仍遵守影蔽目标不可选规则")
 	check(leopard.get_zeal_layers() == 0 and leopard.get_display_action_value() == 3, "豹后排切普通值+1")
 	check(is_equal_approx(leopard.cooldown_progress, progress), "换排速度变化保留冷却进度")
+	check(is_equal_approx(leopard.remaining_cooldown, (1.0 - progress) * leopard.get_action_interval()), "换排后使用新间隔折算剩余冷却")
+	leopard.moon_shadowed = true
+	c.recalculate_logical_layout()
+	check(leopard.modifiers.get_additive(BattleModifier.Stat.ACTION_VALUE) == 0, "影蔽立即移除星月豹后排加成")
+	leopard.moon_shadowed = false
+	c.recalculate_logical_layout()
+	check(leopard.modifiers.get_additive(BattleModifier.Stat.ACTION_VALUE) == 1, "同一时刻解蔽重新获得后排加成")
 	check(dancer.modifiers.get_additive(BattleModifier.Stat.ACTION_VALUE) == 1, "一次换位对舞者计一次")
 	c.silvermoon.swap(knight, leopard)
 	check(dancer.modifiers.get_additive(BattleModifier.Stat.ACTION_VALUE) == 1, "同一时刻内部冷却不重复")
@@ -167,6 +176,24 @@ func test_hits() -> void:
 	hit(c.player_states[0], c.enemy_states[0], 30)
 	c._finalize_batch()
 	check(c.player_states[0].protection_charges_by_source.get(&"shadowstep_assassin", 0) == 1, "刺客荣耀真实击杀给予保护")
+
+func test_guard_healing_targets() -> void:
+	var c := battle([owned("twilight_guard"), owned("moon_hawk"), owned("twilight_elemental")], [owned("moon_hawk")], [], [], [0])
+	var guard := c.player_states[0]
+	var hawk := c.player_states[1]
+	var elemental := c.player_states[2]
+	guard.current_health = guard.get_max_health() * 0.75
+	hawk.current_health = hawk.get_max_health() * 0.5
+	elemental.current_health = elemental.get_max_health() * 0.5
+	for i: int in 12:
+		var start := c._random.state
+		var expected := c.choose_weighted_target([hawk, elemental])
+		var finish := c._random.state
+		c._random.state = start
+		var action := c._build_action(guard, c.get_all_states(), guard.get_effective_action_type())
+		check(action.target == expected and c._random.state == finish, "后排守卫按缺血比例并列的原顺序加权，只抽一次目标")
+	hawk.current_health -= 0.01
+	check(c._build_action(guard, c.get_all_states(), guard.get_effective_action_type()).target == hawk, "下一次治疗重新读取生命比例")
 
 func test_spells() -> void:
 	var star := owned("starfire")
@@ -334,6 +361,16 @@ func test_equipment_and_timing() -> void:
 	bearer.row_key = &"player_back"
 	c.silvermoon.sync_auras()
 	check(bearer.get_display_action_value() == 2 and bearer.get_zeal_layers() == 2, "护符后排切热诚2")
+	bearer.squad_data.unequip_item()
+	c.recalculate_logical_layout()
+	check(bearer.get_zeal_layers() == 0, "卸下日月护符后清除排位修正")
+	c = battle([owned("twilight_elemental")], [owned("moon_hawk")], [], [], [], [], true)
+	var elemental := c.player_states[0]
+	c.elapsed_seconds = 9.9
+	c.advance_time(0.1)
+	check(elemental.get_zeal_layers() == 0 and is_equal_approx(elemental.cooldown_progress, 0.03), "晨昏元素先按原热诚推进至第10秒，再撤销热诚")
+	c.advance_time(0.1)
+	check(is_equal_approx(elemental.cooldown_progress, 0.05) and is_equal_approx(elemental.remaining_cooldown, 4.75), "下一段时间按新间隔继续推进冷却")
 	c = battle([owned("moon_hawk")], [owned("twilight_guard")])
 	var actor := c.player_states[0]
 	var before := actor.current_health
@@ -378,7 +415,9 @@ func test_equipment_and_timing() -> void:
 
 func test_settlement_and_save() -> void:
 	var collection := OwnedCardCollection.new()
-	var apprentice := collection.create_card(load("res://resources/cards/silvermoon_apprentice.tres"))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21010 # 固定普通符文，避免随机怀表把突击延后到本测试结算之后。
+	var apprentice := collection.create_card(load("res://resources/cards/silvermoon_apprentice.tres"), rng)
 	apprentice.rune_revealed.fill(true)
 	apprentice.resolved_runes.assign([CardData.ElementType.LIGHT, CardData.ElementType.LIGHT, CardData.ElementType.DARK])
 	var star := collection.create_card(load("res://resources/cards/starfire.tres"))

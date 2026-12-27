@@ -23,4 +23,4 @@ art_offset = Vector2i(-7, -3)
 art_finish_offsets = Dictionary[StringName, Vector2i]({
 &"overframe": Vector2i(-6, 3)
 })
-effect_text = "行动命中主目标后：目标眩晕2秒，并获得5护甲。"
+effect_text = "行动命中主目标后：目标休眠2秒，并获得5护甲。"

@@ -1,0 +1,11 @@
+[
+ {
+  "object": "Dais",
+  "faces": 26776,
+  "uv": null,
+  "status": "ok",
+  "notes": [
+   "no UV map (no image texture needs one)"
+  ]
+ }
+]

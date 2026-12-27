@@ -8,7 +8,7 @@ func move(point: Vector2) -> void:
 	await super.move(point)
 
 func _run() -> void:
-	create_timer(80.0).timeout.connect(func(): push_error("工具箱掉落验收超时"); quit(1))
+	create_timer(90.0).timeout.connect(func(): push_error("纸面库存交互验收超时"); quit(1))
 	shell = DISPLAY.instantiate()
 	shell.get_node("RenderContainer/InternalViewport/DesignCanvas/Main").short_maze_enabled = false
 	root.add_child(shell)
@@ -24,7 +24,7 @@ func _run() -> void:
 	await process_frame
 	var original_position := bag.position
 	var original_scale := bag.scale
-	await click(bag.get_global_rect().get_center())
+	await click(bag.get_receipt_canvas_rect(&"").get_center())
 	check(is_instance_valid(main._toolbox_overlay), "收藏页可直接点击原工具箱独立展开")
 	var opening := main._toolbox_tween as Tween
 	check(is_instance_valid(opening) and bag.scale != Vector2(4, 4) and not bag._drag_enabled, "点击后从原倍率开始平滑展开，移动期间不启用贴纸拖拽")
@@ -47,7 +47,7 @@ func _run() -> void:
 		closing.custom_step(main.TOOLBOX_OPEN_SECONDS)
 	await process_frame
 	check(bag.position == original_position and bag.scale == original_scale and not is_instance_valid(main._toolbox_tween) and not is_instance_valid(main._toolbox_overlay), "收起动画结束后准确恢复原父节点、位置和倍率")
-	await click(bag.get_global_rect().get_center())
+	await click(bag.get_receipt_canvas_rect(&"").get_center())
 	main._close_toolbox_inspection()
 	main.set_world_view(main.WorldView.BATTLEFIELDS, false)
 	await create_timer(main.TOOLBOX_OPEN_SECONDS + 0.05).timeout
@@ -58,24 +58,24 @@ func _run() -> void:
 	await create_timer(0.5).timeout
 	check(main.find_child("ToolboxLauncher", true, false) == null, "商店不再保留工具箱缩略入口")
 	var scattered := _layout(true)
-	check(bag.restore_inventory_state(scattered), "建立14个零散空位、无2×2空区的真实工具箱")
+	check(bag.restore_inventory_state(scattered), "建立分散的真实纸面贴纸库存")
 	_set_offer()
-	check(_tile(0).get_meta("purchase_enabled"), "购买资格不读取隐藏内容的占格结果")
+	check(_tile(0).get_meta("purchase_enabled"), "购买资格不读取贴纸纸面位置或剩余空间")
 	var before_rng: int = main.ordinary_shop_service.rng.state
+	var old_positions := bag.get_inventory_state()
 	var ids: Array[StringName] = main._buy_shop_sticker_pack(0, main.ordinary_shop_service.offers[0])
-	check(ids.size() == 5 and main.run_reward_state.gold == 985, "零散空位仍可购买并获得完整五枚贴纸")
-	check(not bag.has_dropped_stickers() and bag.get_inventory_item(ids[0]).grid_x == 0 and bag.get_inventory_item(ids[0]).grid_y == 0, "收到元素后自动整理，元素优先，并全部放入格内")
-	check(main.ordinary_shop_service.rng.state == before_rng, "整理不重新抽取商品内容或消耗玩法随机流")
-	check(bag.get_inventory_state().size() == scattered.size() + 5, "自动整理保留全部原有实例")
-	# 满箱购买不得再提前拦截。
-	check(bag.restore_inventory_state(_layout(false)), "建立28格全满的工具箱")
+	check(ids.size() == 5 and main.run_reward_state.gold == 985, "纸面已有贴纸时仍购买并获得完整五枚")
+	check(ids.all(func(id: StringName): return bag.get_inventory_item(id).has("paper_position")), "新贴纸全部拥有永久纸面位置，无临时库存分类")
+	check(main.ordinary_shop_service.rng.state == before_rng, "分散摆放不重新抽取商品内容或消耗玩法随机流")
+	check(bag.get_inventory_state().slice(0, old_positions.size()) == old_positions, "新贴纸接收不移动或重排任何原有实例")
+	check(bag.restore_inventory_state(_layout(false)), "建立超过旧容量的大量纸面库存")
 	_set_offer()
 	var count_before := bag.get_inventory_state().size()
 	await click(_tile(0).get_global_rect().get_center())
 	await create_timer(0.35).timeout
-	check(main.run_reward_state.gold == 970 and bag.get_inventory_state().size() == count_before + 5 and is_instance_valid(main._sticker_pack_opening), "满箱真实点击仍购买成功并启动开包，不丢失五枚奖励")
-	var drops := bag.get_inventory_state().filter(func(item: Dictionary): return Inventory.is_dropped(item))
-	check(drops.size() == 5, "无法加入的五枚全部进入临时区域")
+	check(main.run_reward_state.gold == 970 and bag.get_inventory_state().size() == count_before + 5 and is_instance_valid(main._sticker_pack_opening), "大量库存时真实点击仍购买并启动开包，不丢失五枚奖励")
+	var received := bag.get_inventory_state().slice(count_before)
+	check(received.size() == 5 and received.all(func(item: Dictionary): return item.has("paper_position")), "五枚奖励直接保存为纸面实例")
 	var sequence = main._sticker_pack_opening
 	sequence._auto_advance = true
 	sequence._click_speed.speed = 8.0
@@ -83,59 +83,47 @@ func _run() -> void:
 	for frame: int in 500:
 		if not is_instance_valid(main._sticker_pack_opening): break
 		await process_frame
-	check(not is_instance_valid(main._sticker_pack_opening) and bag.has_dropped_stickers(), "开包演出完整飞向临时区域，结束后仍保留待整理实例")
-	main._toggle_ordinary_shop()
-	check(main._hero_speech.visible and main.find_child("TemporaryStickerDiscardConfirmation", true, false) == null, "没有商店缩略入口时，离店由英雄说话提示")
-	await click(Vector2(480, 340))
+	check(not is_instance_valid(main._sticker_pack_opening) and bag.get_inventory_state().size() == count_before + 5, "开包演出完整飞向纸面，结束后全部奖励继续保留")
 	main._open_toolbox_inspection()
-	check(not main._hero_speech.is_confirming(main._shop_leave_button), "取消离店提示后仍可展开同一工具箱，保留临时贴纸")
-	check(bag.scale.x < 4.0, "返回整理时同一工具箱从原布局平滑展开")
+	check(bag.scale.x < 4.0, "同一贴纸页从书中原布局平滑展开")
 	await create_timer(main.TOOLBOX_OPEN_SECONDS + 0.05).timeout
-	check(is_instance_valid(main._toolbox_overlay) and bag._drag_enabled and bag.scale == Vector2(4, 4), "独立工具箱在左侧4倍展开并启用拖拽")
-	await capture("toolbox-overflow")
+	check(is_instance_valid(main._toolbox_overlay) and bag._drag_enabled and bag.scale == Vector2(4, 4), "独立纸面在左侧4倍展开并启用拖拽")
+	check(not bag._grid.has_node("GridCells"), "展开的纸面不再创建格子底图")
+	await capture("toolbox-paper")
 	await _check_dropped_feedback(bag)
-	# 原生拖拽：格内 -> 临时区，允许与已有掉落重叠。
-	var source := _entry(&"full_0_0")
+	var top_state: Dictionary = bag.get_inventory_state().back()
+	var top_id := StringName(String(top_state.instance_id))
+	var source := _entry(top_id)
 	var start := source.get_global_rect().get_center()
-	var end := bag._grid.get_global_transform_with_canvas() * (Grid.DROP_AREA.position + Vector2(20, 20))
+	var end := bag._grid.get_global_transform_with_canvas() * Vector2(35, 95)
 	await _drag(start, end)
-	check(Inventory.is_dropped(bag.get_inventory_item(&"full_0_0")), "原生拖拽可把格内纹章放入已有贴纸的临时区域")
-	# 点击携带：临时普通贴纸 -> 刚空出的格位。
-	var ordinary: Dictionary = drops[1]
-	var drop_entry := _entry(StringName(String(ordinary.instance_id)))
-	var carry := drop_entry._build_drag_data(drop_entry.size * 0.5, false)
-	main._on_click_carry_requested(carry, drop_entry.get_global_rect().get_center())
-	var cell_center := bag._grid.get_global_transform_with_canvas() * (Grid.GRID_ORIGIN + Grid.CELL_SIZE * 0.5)
-	main._commit_click_carry(cell_center)
-	check(not Inventory.is_dropped(bag.get_inventory_item(StringName(String(ordinary.instance_id)))) and bag.get_inventory_item(StringName(String(ordinary.instance_id))).grid_x == 0, "临时贴纸可通过点击携带放回工具箱，身份不变")
+	check(bag.get_inventory_item(top_id).paper_position == [28.0, 88.0] and bag.get_inventory_state().back().instance_id == top_state.instance_id, "原生拖拽可放到已有贴纸上并把移动实例放到最上层：实际%s" % [bag.get_inventory_item(top_id).paper_position])
+	var ordinary: Dictionary = received[1]
+	var carry_entry := _entry(StringName(String(ordinary.instance_id)))
+	var carry := carry_entry._build_drag_data(carry_entry.size * 0.5, false)
+	main._on_click_carry_requested(carry, carry_entry.get_global_rect().get_center())
+	var paper_pointer := bag._grid.get_global_transform_with_canvas() * Vector2(45, 95)
+	main._commit_click_carry(paper_pointer)
+	check(bag.get_inventory_item(StringName(String(ordinary.instance_id))).paper_position == [38.0, 88.0], "点击携带与原生拖拽共用自由纸面坐标和真实实例")
 	var snapshot := bag.get_inventory_state()
-	check(main.save_run_to_path(main.run_save_path) == OK, "格位、掉落身份和自由位置能共同保存")
+	check(main.save_run_to_path(main.run_save_path) == OK, "纸面位置、叠放顺序与真实身份可共同保存")
 	main._close_toolbox_inspection()
 	await create_timer(main.TOOLBOX_OPEN_SECONDS + 0.05).timeout
-	check(bag.get_parent() == main._emblem_library_parent and not bag._drag_enabled, "收起工具箱恢复原父节点与布局")
-	check(main.load_run_from_path(main.run_save_path), "包含临时区域的存档可恢复")
-	check(JSON.stringify(bag.get_inventory_state()) == JSON.stringify(snapshot), "读档保留手动格位与临时区域位置，不自动重排")
-	# 保存失败还原整理和掉落，不扣款或改变已确定内容。
+	check(bag.get_parent() == main._emblem_library_parent and not bag._drag_enabled, "收起贴纸页恢复书中原父节点与布局")
+	check(main.load_run_from_path(main.run_save_path), "包含大量重叠贴纸的存档可恢复")
+	check(JSON.stringify(bag.get_inventory_state()) == JSON.stringify(snapshot), "读档保留手动位置与叠放顺序，不自动重排")
 	_set_offer()
 	var before := bag.get_inventory_state()
 	var gold: int = main.run_reward_state.gold
 	var instance_sequence: int = main._next_developer_emblem_instance
 	main.run_save_path = "/private/tmp/project-card-missing-toolbox-directory/state.json"
 	var failed: Array[StringName] = main._buy_shop_sticker_pack(0, main.ordinary_shop_service.offers[0])
-	check(failed.is_empty() and bag.get_inventory_state() == before and main.run_reward_state.gold == gold and main._next_developer_emblem_instance == instance_sequence and not main.ordinary_shop_service.offers[0].get("sold", false), "保存失败回滚全部格位、临时贴纸、金币和实例序号")
+	check(failed.is_empty() and bag.get_inventory_state() == before and main.run_reward_state.gold == gold and main._next_developer_emblem_instance == instance_sequence and not main.ordinary_shop_service.offers[0].get("sold", false), "保存失败回滚全部纸面实例、位置、层级、金币和实例序号")
 	main.run_save_path = "/private/tmp/project-card-toolbox-overflow-save.json"
 	main.ordinary_shop_open = true
 	main._toggle_ordinary_shop()
-	check(main.ordinary_shop_open and main._hero_speech.visible and main._hero_speech.text_label.text == "临时区域仍有纹章，是否真的要离开", "离店有掉落时英雄先提示，保持商店与贴纸")
-	main._hero_speech.dismiss()
-	main._open_toolbox_inspection()
-	await process_frame
-	check(main.ordinary_shop_open and bag.has_dropped_stickers() and is_instance_valid(main._toolbox_overlay), "取消丢弃后保留贴纸，并展开工具箱供整理")
-	main._toggle_ordinary_shop()
-	main._toggle_ordinary_shop()
 	await create_timer(0.3).timeout
-	check(not main.ordinary_shop_open and not bag.has_dropped_stickers() and main.run_reward_state.gold == gold, "确认离店只销毁临时区域，金币不返还，格内贴纸保留")
-	# 真实迷宫事件奖励：满箱领取停留，继续时才确认，读档不会重领。
+	check(not main.ordinary_shop_open and not main._hero_speech.is_confirming(main.find_child("LeaveShopButton", true, false)) and bag.get_inventory_state() == before and main.run_reward_state.gold == gold, "一次离店直接保留全部贴纸，无临时丢弃提示或销毁")
 	var maze := ShortMazeController.new()
 	main.add_child(maze)
 	main.maze_controller = maze
@@ -147,14 +135,15 @@ func _run() -> void:
 	for event: Dictionary in maze.content.free_events:
 		if event.reward == "emblem": maze.run.selected_path = event.duplicate(true); break
 	bag.restore_inventory_state(_layout(false))
-	check(maze.complete_event() and maze.run.step == ShortMazeRunState.Step.EVENT and maze.run.selected_path.get("reward_claimed", false) and bag.has_dropped_stickers(), "事件满箱奖励先保留在当前事件，不立即退出销毁")
-	check(main.find_child("ToolboxLauncher", true, false) == null, "事件界面不保留工具箱缩略入口")
-	check(not maze.complete_event() and main._hero_speech.visible, "已领取事件继续时由英雄提示临时贴纸丢弃")
-	maze.complete_event()
+	count_before = bag.get_inventory_state().size()
+	check(maze.complete_event() and maze.run.step == ShortMazeRunState.Step.EVENT and maze.run.selected_path.get("reward_claimed", false) and bag.get_inventory_state().size() == count_before + 1, "事件奖励完整进入纸面并停留领取结果页，不受旧容量限制")
+	check(main.find_child("ToolboxLauncher", true, false) == null, "事件界面不保留旧工具箱缩略入口")
 	await process_frame
-	check(maze.run.step == ShortMazeRunState.Step.CHOOSING and not bag.has_dropped_stickers() and bag.get_inventory_state().size() == 28, "确认结束事件不重复发奖，只丢弃临时贴纸")
-	# 结算退出共用相同确认。
-	bag.receive_stickers([{"instance_id": "result_drop", "emblem_id": "火把"}])
+	if is_instance_valid(maze._event_table._text_reveal): maze._event_table._text_reveal.custom_step(30.0)
+	await process_frame
+	before = bag.get_inventory_state()
+	check(maze.complete_event() and maze.run.step == ShortMazeRunState.Step.CHOOSING and bag.get_inventory_state() == before, "领取后一次继续即离开事件，原有与奖励贴纸全部保留")
+	bag.receive_stickers([{"instance_id": "result_retained", "emblem_id": "火把"}])
 	maze.hero.pending_talent_levels.clear()
 	main._last_battle_settlement_result = {"success": true}
 	main.current_phase = main.GamePhase.RESULT
@@ -164,21 +153,16 @@ func _run() -> void:
 	maze.run.selected_path["battle_seed"] = 123
 	maze.run.step = ShortMazeRunState.Step.BATTLE_ACTIVE
 	maze.run.settle_battle(true)
-	check(main.find_child("ToolboxLauncher", true, false) == null, "战斗结算不保留工具箱缩略入口")
-	check(not maze.continue_after_battle() and main._hero_speech.visible, "退出战斗结算同样先提示临时区域")
-	main._hero_speech.dismiss()
+	before = bag.get_inventory_state()
+	check(maze.continue_after_battle(), "战斗结算一次继续即可推进，无库存丢弃确认")
 	await process_frame
-	check(main.current_phase == main.GamePhase.RESULT and bag.has_dropped_stickers(), "取消结算退出后仍在结算，贴纸可继续整理")
-	check(not maze.continue_after_battle() and main._hero_speech.visible, "再次继续结算仍需确认，不会因取消而放行")
-	maze.continue_after_battle()
-	await process_frame
-	check(main.current_phase == main.GamePhase.PREPARE and not bag.has_dropped_stickers() and maze.run.day == 2, "确认结算退出销毁临时贴纸并正常进入下一天")
+	check(main.current_phase == main.GamePhase.PREPARE and maze.run.day == 2 and bag.get_inventory_state() == before, "下一天完整保留全部纸面贴纸与自由位置")
 	main._close_toolbox_inspection(false)
 	DirAccess.remove_absolute(main.run_save_path)
 	shell.queue_free()
 	await process_frame
-	await RenderingServer.frame_post_draw
-	print("Toolbox overflow failures: ", failures)
+	if DisplayServer.get_name() != "headless": await RenderingServer.frame_post_draw
+	print("Paper toolbox failures: ", failures)
 	quit(1 if failures else 0)
 
 func _set_offer() -> void:
@@ -188,10 +172,9 @@ func _set_offer() -> void:
 
 func _layout(scattered: bool) -> Array[Dictionary]:
 	var items: Array[Dictionary] = []
-	for y: int in 7:
-		for x: int in 4:
-			if scattered and (x + y) % 2 == 0: continue
-			items.append({"instance_id": "full_%d_%d" % [x, y], "emblem_id": "火把", "grid_x": x, "grid_y": y})
+	for index: int in (14 if scattered else 64):
+		var point := Inventory.clamp_position(Vector2(15 + index % 8 * 20, 14 + index / 8 * 14), Vector2(14, 14))
+		items.append({"instance_id": "full_%d" % index, "emblem_id": "火把", "paper_position": [point.x, point.y]})
 	return items
 
 func _entry(id: StringName) -> EmblemLibraryEntry:
@@ -202,11 +185,11 @@ func _entry(id: StringName) -> EmblemLibraryEntry:
 func _check_dropped_feedback(bag: EmblemLibraryView) -> void:
 	var original := bag.get_inventory_state()
 	check(bag.restore_inventory_state([
-		{"instance_id": "overlap_a", "emblem_id": "火把", "storage": "drop", "drop_position": [14, 10]},
-		{"instance_id": "overlap_b", "emblem_id": "长剑", "storage": "drop", "drop_position": [21, 10]},
-	]), "建立两枚部分重叠的真实临时贴纸")
+		{"instance_id": "overlap_a", "emblem_id": "火把", "paper_position": [25, 108]},
+		{"instance_id": "overlap_b", "emblem_id": "长剑", "paper_position": [32, 108]},
+	]), "建立两枚部分重叠的真实纸面贴纸")
 	var grid_transform := bag._grid.get_global_transform_with_canvas()
-	var drop_origin: Vector2 = Grid.DROP_AREA.position
+	var drop_origin := Vector2(11, 98)
 	var first := _entry(&"overlap_a")
 	var second := _entry(&"overlap_b")
 	check(first.get_index() < second.get_index(), "初始重叠显示顺序可供真实鼠标检验")
@@ -214,12 +197,16 @@ func _check_dropped_feedback(bag: EmblemLibraryView) -> void:
 	await move(exposed)
 	await create_timer(EquipmentIndicator.HOVER_LIFT_DURATION + 0.05).timeout
 	var rest := (first.size - first._icon.size) * 0.5
-	check(is_equal_approx(rest.y - first._icon.position.y, first.DROP_HOVER_LIFT) and first.DROP_HOVER_LIFT == 1.0, "临时贴纸悬停只抬升一个原生像素")
+	check(is_equal_approx(rest.y - first._icon.position.y, first.DROP_HOVER_LIFT) and first.DROP_HOVER_LIFT == 1.0, "纸面贴纸悬停只抬升一个原生像素")
 	await click(exposed)
 	check(main._click_carry_data.get("source_entry") == first and first.get_index() > second.get_index(), "点击下层贴纸露出的部分后，它立即移到叠放最上方")
-	check(is_instance_valid(main._click_carry_preview) and main._click_carry_preview.get_parent() == main._click_carry_layer and main._click_carry_layer.z_index > main._toolbox_overlay.z_index, "点击携带的贴纸预览高于工具箱和全部临时贴纸")
+	check(is_instance_valid(main._click_carry_preview) and main._click_carry_preview.get_parent() == main._click_carry_layer and main._click_carry_layer.z_index > main._toolbox_overlay.z_index, "点击携带的贴纸预览高于工具箱和全部纸面贴纸")
 	await key(KEY_ESCAPE)
-	check(first.visible and main._click_carry_data.is_empty(), "取消携带后贴纸恢复显示并保留置顶顺序")
+	check(_entry(&"overlap_a").visible and main._click_carry_data.is_empty(), "取消携带后贴纸恢复显示，实例不消耗")
+	check(bag.move_sticker(&"overlap_a", Vector2(25, 108)), "成功放置同一位置也可保存新的叠放顺序")
+	first = _entry(&"overlap_a")
+	second = _entry(&"overlap_b")
+	await process_frame
 	var overlap := grid_transform * (drop_origin + Vector2(24, 17))
 	await click(overlap)
 	check(main._click_carry_data.get("source_entry") == first, "重叠处再次点击命中最近操作的贴纸")
@@ -228,12 +215,12 @@ func _check_dropped_feedback(bag: EmblemLibraryView) -> void:
 	await _drag(grid_transform * (drop_origin + Vector2(33, 17)), grid_transform * (drop_origin + Vector2(20, 18)), true)
 	first = _entry(&"overlap_a")
 	second = _entry(&"overlap_b")
-	check(Inventory.is_dropped(bag.get_inventory_item(&"overlap_b")) and second.get_index() > first.get_index(), "原生拖拽放下并重建目录后，刚拖动的贴纸仍在最上层")
+	check(bag.get_inventory_state().back().instance_id == "overlap_b" and second.get_index() > first.get_index(), "原生拖拽放下并重建纸面后，刚拖动的贴纸仍在最上层")
 	bag.set_scraper_count(main.scraper_count)
 	bag._refresh_entries()
 	check(_entry(&"overlap_b").get_index() > _entry(&"overlap_a").get_index(), "普通界面刷新不会恢复成旧的获得顺序")
 	await capture("toolbox-overlap-front")
-	check(bag.restore_inventory_state(original), "交互验证结束恢复原库存与格位")
+	check(bag.restore_inventory_state(original), "交互验证结束恢复原库存与纸面位置")
 
 
 func _drag(from: Vector2, to: Vector2, verify_preview: bool = false) -> void:
@@ -242,6 +229,7 @@ func _drag(from: Vector2, to: Vector2, verify_preview: bool = false) -> void:
 	down.position = shell.render_container.get_global_transform_with_canvas() * from
 	down.global_position = down.position
 	down.button_index = MOUSE_BUTTON_LEFT
+	down.button_mask = MOUSE_BUTTON_MASK_LEFT
 	down.pressed = true
 	root.push_input(down, true)
 	for step: int in range(1, 9):
@@ -256,10 +244,12 @@ func _drag(from: Vector2, to: Vector2, verify_preview: bool = false) -> void:
 	if verify_preview:
 		var data: Variant = main.get_viewport().gui_get_drag_data()
 		var preview: Control = data.get("drag_visual") if data is Dictionary else null
-		check(is_instance_valid(preview) and not preview.z_as_relative and preview.z_index == 4096, "原生拖拽时的贴纸预览独立绘制在全部临时贴纸上方")
+		check(is_instance_valid(preview) and not preview.z_as_relative and preview.z_index == 4096, "原生拖拽时的贴纸预览独立绘制在全部纸面贴纸上方")
 	var up := InputEventMouseButton.new()
 	up.position = shell.render_container.get_global_transform_with_canvas() * to
 	up.global_position = up.position
 	up.button_index = MOUSE_BUTTON_LEFT
 	root.push_input(up, true)
+	await process_frame
+	await process_frame
 	await process_frame

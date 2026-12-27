@@ -25,6 +25,7 @@ func _check(ok: bool, label: String) -> void:
 func _run() -> void:
 	create_timer(50).timeout.connect(func(): push_error("像素行动验收超时"); quit(1))
 	Profiles.reload_profiles(false)
+	Renderer.Catalog.set_live(&"melee_attack", -1) # 明确沿用原像素组合，不依赖玩家本机设置
 	var layer := Node2D.new()
 	root.add_child(layer)
 	for key: StringName in [&"pixel_launch", &"pixel_path", &"pixel_impact"]:

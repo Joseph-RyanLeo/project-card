@@ -165,7 +165,7 @@ func _target(item: Dictionary) -> Rect2:
 	var rect := Rect2()
 	match item.kind:
 		"sticker":
-			rect = main.emblem_library.get_item_canvas_rect(id)
+			rect = main.emblem_library.get_receipt_canvas_rect(id)
 		"indicator":
 			rect = main.celestial_indicators.get_item_canvas_rect(id)
 	return rect if rect.has_area() else Rect2(get_viewport_rect().get_center() - TILE_SIZE * 0.5, TILE_SIZE)

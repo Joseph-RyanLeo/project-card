@@ -89,7 +89,7 @@ func _verify_commit(selected: Array) -> void:
 	var rng: int = maze.run.rng.state
 	main.run_save_path = FAILED_SAVE
 	await _click(_option(0))
-	check(maze._story_food_ids == selected and main.emblem_library.get_inventory_state() == inventory and maze.run.rng.state == rng, "写盘失败恢复原纹章、格位、随机状态和放置顺序")
+	check(maze._story_food_ids == selected and main.emblem_library.get_inventory_state() == inventory and maze.run.rng.state == rng, "写盘失败恢复原纹章、纸面位置、随机状态和放置顺序")
 	check(maze._event_food_positions == positions, "写盘失败恢复交付区内的具体摆放位置")
 	check(not _option(0).disabled and not maze.run.selected_path.has("story_result"), "失败后原列表可直接重试")
 	main.run_save_path = DELIVERY_SAVE
@@ -219,7 +219,7 @@ func _verify_resize(delivery: Control, native: bool) -> void:
 		return
 	await _verify_scale_transition(preview, stock_target, 2, 4, native)
 	await _release(stock_target, native)
-	check(maze._story_food_ids.is_empty() and _stock_entry(&"apple").drag_enabled, "放大后按同一抓取点归还工具箱原格")
+	check(maze._story_food_ids.is_empty() and _stock_entry(&"apple").drag_enabled, "放大后按同一抓取点归还纸面原位")
 
 
 func _verify_scale_transition(preview: InspectionItemDrag.StickerPreview, point: Vector2, start_scale: float, end_scale: float, native: bool) -> void:

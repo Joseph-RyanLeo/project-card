@@ -80,7 +80,7 @@ static func teaching_hint(key: String) -> Dictionary:
 		hint["title"] = "符文牌型：" + result.get_pattern_name()
 		return hint
 	if key == "supply_first:emblems":
-		return {"title": "纹章的使用", "dialogue": [], "instruction": "右键检视随从，展开工具箱后，把纹章拖到可用的纹章槽上。", "anchor": "none", "placement": "top_left", "panel_width": 300}
+		return {"title": "纹章的使用", "dialogue": [], "instruction": "右键检视随从，展开贴纸页后，把纹章拖到可用的纹章槽上。", "anchor": "none", "placement": "top_left", "panel_width": 300}
 	if key == "supply_first:opening":
 		var hint := story_hint("后勤机器人：“哔……哔……铁壁关的先行补给已送达，后续的增员已经在路上。”\n伊奥恩：“铁壁关那帮人总算没全忘了这儿。”")
 		hint.lock_dialogue = true
@@ -162,7 +162,7 @@ static func selected(progress: ProfileProgress, category: String) -> String:
 static func progress_text(id: String) -> String:
 	# 来源里的制作备注留在原始字段；玩家页面只展示对白与可执行的提示。
 	var value: String = _catalog().get(id, {}).get("source", {}).get("进程描述", "")
-	value = value.replace("（获得纹章包 ×1。首次打开时可增加一个简短的纹章用途提示）", "获得纹章包 ×1。\n纹章可从工具箱粘贴到随从的纹章槽，在卡牌检视中操作。")
+	value = value.replace("（获得纹章包 ×1。首次打开时可增加一个简短的纹章用途提示）", "获得纹章包 ×1。\n纹章可从贴纸页粘贴到随从的纹章槽，在卡牌检视中操作。")
 	value = value.replace("（教学弹窗：基础战斗\n建议以实际战斗界面配合箭头，依次介绍：\n如何部署随从，组成出战队伍。\n如何开始战斗，以及战斗中的行动如何执行。\n如何判断敌我状态，以及胜利和失败条件。）", "基础战斗：从收藏将随从拖入前排或后排，组成队伍。准备好后点击开始战斗；随从按冷却自动行动。观察生命、护甲与战斗结果，再决定下一步。")
 	value = value.replace("（介绍近战远程攻击的特效）", "观察近战与远程的攻击表现：近战接近目标挥击，远程会发射弹道；命中后结算伤害。")
 	return value

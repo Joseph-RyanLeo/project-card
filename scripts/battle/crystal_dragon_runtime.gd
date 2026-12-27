@@ -140,6 +140,7 @@ func resolve_dragon_deaths() -> bool:
 		owned.resolved_runes.assign(previous.resolved_runes)
 		owned.slot_layout.assign(previous.slot_layout)
 		part.replace_dragon_body(SquadData.from_owned_card(owned), controller.elapsed_seconds)
+		controller.present_keyword(&"last_wish", tail, part)
 		parts.erase(tail)
 		layout.erase(tail)
 		tail = part
@@ -161,6 +162,7 @@ func grant_core_last_wish(wearer: BattleSquadState) -> bool:
 	for ally: BattleSquadState in controller.get_living_states(wearer.side):
 		if ally.current_health > 0.0:
 			core_grants[ally] = core_grants.get(ally, 0) + 1
+	controller.present_keyword(&"rush", wearer, wearer, wearer.squad_data.get_equipped_item().instance_id)
 	return true
 
 
@@ -181,7 +183,7 @@ func resolve_core_last_wish(defeated: BattleSquadState) -> void:
 	if defeated.is_banished or defeated.has_effective_shadow() or defeated.has_runtime_keyword(&"silenced"):
 		return
 	for _grant: int in core_grants.get(defeated, 0):
-		controller.twisted_vein.spawn_random_resource(true)
+		if controller.twisted_vein.spawn_random_resource(true): controller.present_keyword(&"last_wish", defeated)
 
 
 func _occupied_slots() -> Array[BattleSquadState]:

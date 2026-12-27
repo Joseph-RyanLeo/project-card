@@ -1,0 +1,783 @@
+== ship-basic_action_defaults18 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+战斗特效缺省与旧档检查，失败 0
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+Godot 日志 /private/tmp/project-card-cli-a3yn7co5.log
+
+== ship-basic_action_palette19 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+基础行动整链染色 531 项检查，0 项失败
+Godot 日志 /private/tmp/project-card-cli-c1rttom4.log
+
+== ship-hand_drawn_flight21 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+手绘实战弹道及灼烧 395 项检查，0 项失败
+Godot 日志 /private/tmp/project-card-cli-8pgy8kh_.log
+
+== release-attack_effect_lab4 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+PASS: 两种旧尾迹的样式入口和素材已删除
+PASS: 旧本机样式恢复行动默认值并保留时长：melee_attack/energy
+PASS: 旧本机样式恢复行动默认值并保留时长：melee_attack/projectile
+PASS: 旧本机样式恢复行动默认值并保留时长：ranged_attack/energy
+PASS: 旧本机样式恢复行动默认值并保留时长：ranged_attack/projectile
+PASS: 旧本机样式恢复行动默认值并保留时长：magic_attack/energy
+PASS: 旧本机样式恢复行动默认值并保留时长：magic_attack/projectile
+PASS: 旧本机样式恢复行动默认值并保留时长：heal_action/energy
+PASS: 旧本机样式恢复行动默认值并保留时长：heal_action/projectile
+PASS: 旧本机样式恢复行动默认值并保留时长：defense_action/energy
+PASS: 旧本机样式恢复行动默认值并保留时长：defense_action/projectile
+PASS: 旧本机样式恢复行动默认值并保留时长：water_spread/energy
+PASS: 旧本机样式恢复行动默认值并保留时长：water_spread/projectile
+PASS: 旧本机样式恢复行动默认值并保留时长：dark_repeat/energy
+PASS: 旧本机样式恢复行动默认值并保留时长：dark_repeat/projectile
+PASS: 旧本机样式恢复行动默认值并保留时长：wood_pierce/energy
+PASS: 旧本机样式恢复行动默认值并保留时长：wood_pierce/projectile
+PASS: 旧本机样式恢复行动默认值并保留时长：light_reflect/energy
+PASS: 旧本机样式恢复行动默认值并保留时长：light_reflect/projectile
+PASS: 旧本机样式恢复行动默认值并保留时长：fire_burn/energy
+PASS: 旧本机样式恢复行动默认值并保留时长：fire_burn/projectile
+PASS: 页面展示全部攻击类型、特效样式和全部数值参数
+PASS: 打开页面后无需点击即可播放实时预览
+PASS: 打开页面自动播放像素行动组合
+PASS: pixel_launch 可跨类型组合全部十五款
+PASS: 选款修改对应草稿并立即重播
+PASS: pixel_path 可跨类型组合全部十五款
+PASS: 选款修改对应草稿并立即重播
+PASS: pixel_impact 可跨类型组合全部十五款
+PASS: 选款修改对应草稿并立即重播
+PASS: 灵魂光带用真卡与三维材质实时预览，不对主形提供像素化滑杆
+PASS: 切换现存样式立即使用程序水流预览
+PASS: 统一配置可以写入并重新读取 ConfigFile
+PASS: 手绘选款独占预览区
+PASS: 目录与 25 类画稿一一对应
+PASS: melee_attack 选款数与分类匹配
+PASS: melee_attack 使用原生卡面
+PASS: melee_attack 预览使用战斗实际命中延迟
+PASS: melee_attack / 断霞 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 melee_attack
+PASS: melee_attack / 霜爪 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 melee_attack
+PASS: melee_attack / 崩岳 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 melee_attack
+PASS: melee_attack / 潮刃 3D 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 melee_attack
+PASS: 命中帧只保留光带和短闪
+PASS: 命中后光带收回，出手卡不再起刀
+PASS: 尾迹和方粒收尾无残留
+PASS: 倒拖回发射时恢复完整弧面
+PASS: 起刀时没有方粒或多余笔画
+PASS: 再次跳到命中时无出手残影
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: ranged_attack 选款数与分类匹配
+PASS: ranged_attack 使用原生卡面
+PASS: ranged_attack 预览使用战斗实际命中延迟
+PASS: ranged_attack / 穿杨 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 ranged_attack
+PASS: ranged_attack / 掠隼 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 ranged_attack
+PASS: ranged_attack / 燧发 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 ranged_attack
+PASS: ranged_attack / 弦羽 3D 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 ranged_attack
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: magic_attack 选款数与分类匹配
+PASS: magic_attack 使用原生卡面
+PASS: magic_attack 预览使用战斗实际命中延迟
+PASS: magic_attack / 星蚀 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 magic_attack
+PASS: magic_attack / 霆怒 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 magic_attack
+PASS: magic_attack / 狐火 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 magic_attack
+PASS: magic_attack / 卷咒 3D 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 magic_attack
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: heal_action 选款数与分类匹配
+PASS: heal_action 使用原生卡面
+PASS: heal_action 预览使用战斗实际命中延迟
+PASS: heal_action / 回春 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 heal_action
+PASS: heal_action / 绽莲 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 heal_action
+PASS: heal_action / 天恩 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 heal_action
+PASS: heal_action / 生芽 3D 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 heal_action
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: defense_action 选款数与分类匹配
+PASS: defense_action 使用原生卡面
+PASS: defense_action 预览使用战斗实际命中延迟
+PASS: defense_action / 龙鳞 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 defense_action
+PASS: defense_action / 岩垒 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 defense_action
+PASS: defense_action / 冰棱 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 defense_action
+PASS: defense_action / 扣盾 3D 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 defense_action
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: water_spread 选款数与分类匹配
+PASS: water_spread 使用原生卡面
+PASS: 水扩散共用中心锚点并命中左右邻卡
+PASS: water_spread 预览使用战斗实际命中延迟
+PASS: water_spread / 裂潮 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 water_spread
+PASS: water_spread / 坠雨 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 water_spread
+PASS: water_spread / 洄澜 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 water_spread
+PASS: water_spread / 卷礁 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 water_spread
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: dark_repeat 选款数与分类匹配
+PASS: dark_repeat 使用原生卡面
+PASS: dark_repeat 预览使用战斗实际命中延迟
+PASS: dark_repeat / 蚀月 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 dark_repeat
+PASS: dark_repeat / 魇瞳 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 dark_repeat
+PASS: dark_repeat / 鬼咬 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 dark_repeat
+PASS: dark_repeat / 晦镰 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 dark_repeat
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: wood_pierce 选款数与分类匹配
+PASS: wood_pierce 使用原生卡面
+PASS: wood_pierce 预览使用战斗实际命中延迟
+PASS: wood_pierce / 龙荆 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 wood_pierce
+PASS: wood_pierce / 破竹 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 wood_pierce
+PASS: wood_pierce / 绯莲 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 wood_pierce
+PASS: wood_pierce / 逆棘 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 wood_pierce
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: light_reflect 选款数与分类匹配
+PASS: light_reflect 使用原生卡面
+PASS: light_reflect 预览使用战斗实际命中延迟
+PASS: light_reflect / 蜜棱 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 light_reflect
+PASS: light_reflect / 分虹 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 light_reflect
+PASS: light_reflect / 日羽 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 light_reflect
+PASS: light_reflect / 折曜 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 light_reflect
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: fire_burn 选款数与分类匹配
+PASS: fire_burn 使用原生卡面
+PASS: fire_burn / 燎原 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 fire_burn
+PASS: fire_burn / 焚风 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 fire_burn
+PASS: fire_burn / 熔羽 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 fire_burn
+PASS: fire_burn / 窑心 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 fire_burn
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: rush 选款数与分类匹配
+PASS: rush 使用原生卡面
+PASS: 号角展示在拥有突击的随从上
+PASS: rush / 破晓战号 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 rush
+PASS: 只有新款道具创建三维视口 rush
+PASS: rush / 沧海螺 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 rush
+PASS: 只有新款道具创建三维视口 rush
+PASS: rush / 青龙引 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 rush
+PASS: 只有新款道具创建三维视口 rush
+PASS: rush / 焚鬃 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 rush
+PASS: 只有新款道具创建三维视口 rush
+PASS: rush / 猎隼破阵 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 rush
+PASS: 只有新款道具创建三维视口 rush
+PASS: rush / 锻金回响·3D 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 rush
+PASS: 只有新款道具创建三维视口 rush
+PASS: 三维道具有实体厚度 rush
+PASS: 道具在收尾时隐藏 rush
+PASS: 倒拖复用对应的道具网格 rush
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: incantation 选款数与分类匹配
+PASS: incantation 使用原生卡面
+PASS: incantation / 日轮书 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 incantation
+PASS: 只有新款道具创建三维视口 incantation
+PASS: incantation / 绯蝶秘典 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 incantation
+PASS: 只有新款道具创建三维视口 incantation
+PASS: incantation / 青篆经折 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 incantation
+PASS: 只有新款道具创建三维视口 incantation
+PASS: incantation / 星羽落笔 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 incantation
+PASS: 只有新款道具创建三维视口 incantation
+PASS: incantation / 窥梦 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 incantation
+PASS: 只有新款道具创建三维视口 incantation
+PASS: incantation / 带扣飞页·3D 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 incantation
+PASS: 只有新款道具创建三维视口 incantation
+PASS: 三维道具有实体厚度 incantation
+PASS: 道具在收尾时隐藏 incantation
+PASS: 倒拖复用对应的道具网格 incantation
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: last_wish 选款数与分类匹配
+PASS: last_wish 使用原生卡面
+PASS: last_wish / 哀嚎尘 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 last_wish
+PASS: 只有新款道具创建三维视口 last_wish
+PASS: last_wish / 鹿灵烬 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 last_wish
+PASS: 只有新款道具创建三维视口 last_wish
+PASS: last_wish / 狱骨崩 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 last_wish
+PASS: 只有新款道具创建三维视口 last_wish
+PASS: last_wish / 彼岸凋 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 last_wish
+PASS: 只有新款道具创建三维视口 last_wish
+PASS: last_wish / 魂灯渡 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 last_wish
+PASS: 只有新款道具创建三维视口 last_wish
+PASS: last_wish / 风蚀颅骨·3D 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 last_wish
+PASS: 只有新款道具创建三维视口 last_wish
+PASS: 三维道具有实体厚度 last_wish
+PASS: 道具在收尾时隐藏 last_wish
+PASS: 倒拖复用对应的道具网格 last_wish
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: neighbor 选款数与分类匹配
+PASS: neighbor 使用原生卡面
+PASS: neighbor / 炉心 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 neighbor
+PASS: neighbor / 风中炬 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 neighbor
+PASS: neighbor / 双狐灯 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 neighbor
+PASS: neighbor / 归燕 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 neighbor
+PASS: neighbor / 麦穗结 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 neighbor
+PASS: neighbor / 同炉息 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 neighbor
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: echo 选款数与分类匹配
+PASS: echo 使用原生卡面
+PASS: echo / 潮声 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 echo
+PASS: echo / 出窍 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 echo
+PASS: echo / 裂音 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 echo
+PASS: echo / 暮钟 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 echo
+PASS: echo / 蝶梦 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 echo
+PASS: echo / 灵相脱壳 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 echo
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: balance 选款数与分类匹配
+PASS: balance 使用原生卡面
+PASS: balance / 曜轮 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 balance
+PASS: balance / 云海 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 balance
+PASS: balance / 蚀轨 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 balance
+PASS: balance / 天翅 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 balance
+PASS: balance / 金乌啸月 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 balance
+PASS: balance / 日月流冕 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 balance
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: glory 选款数与分类匹配
+PASS: glory 使用原生卡面
+PASS: glory / 断锋加冕 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 glory
+PASS: glory / 血棘蔷薇 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 glory
+PASS: glory / 破阵旗 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 glory
+PASS: glory / 炽凰 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 glory
+PASS: glory / 桂冠剑 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 glory
+PASS: glory / 绯幕映身 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 glory
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: banish 选款数与分类匹配
+PASS: banish 使用原生卡面
+PASS: banish / 潮门 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 banish
+PASS: banish / 离焰 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 banish
+PASS: banish / 碎镜 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 banish
+PASS: banish / 星隙 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 banish
+PASS: banish / 渡蛾 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 banish
+PASS: banish / 薄界 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 banish
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: cover 选款数与分类匹配
+PASS: cover 使用原生卡面
+PASS: cover / 绢流 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 cover
+PASS: cover / 蚀涡 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 cover
+PASS: cover / 幽帘 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 cover
+PASS: cover / 闭瞳 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 cover
+PASS: cover / 荆封 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 cover
+PASS: cover / 漆流 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 cover
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: sleep 选款数与分类匹配
+PASS: sleep 使用原生卡面
+PASS: sleep / 绵鼾 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 sleep
+PASS: sleep / 星笺 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 sleep
+PASS: sleep / 浮梦 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 sleep
+PASS: sleep / 数羊 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 sleep
+PASS: sleep / 月枕 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 sleep
+PASS: sleep / 梦呓 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 sleep
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: fatigue 选款数与分类匹配
+PASS: fatigue 使用原生卡面
+PASS: fatigue / 泣露 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 fatigue
+PASS: fatigue / 寒涎 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 fatigue
+PASS: fatigue / 魇泪 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 fatigue
+PASS: fatigue / 枯脉 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 fatigue
+PASS: fatigue / 漏刻 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 fatigue
+PASS: fatigue / 瞑沥 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 fatigue
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: quest 选款数与分类匹配
+PASS: quest 使用原生卡面
+PASS: quest / 朱砂落印 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 quest
+PASS: quest / 夜冠封缄 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 quest
+PASS: quest / 焰羽烙契 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 quest
+PASS: quest / 金卷勾销 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 quest
+PASS: quest / 月桂圣杯 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 quest
+PASS: quest / 赤蜡凹印 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 quest
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: trade 选款数与分类匹配
+PASS: trade 使用原生卡面
+PASS: trade / 王铸金弧 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 trade
+PASS: trade / 贯钱三叠 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 trade
+PASS: trade / 跳金掠影 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 trade
+PASS: trade / 羽翼信使 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 trade
+PASS: trade / 锦鲤衔金 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 trade
+PASS: trade / 旋铸孤金 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 trade
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: dazzling 选款数与分类匹配
+PASS: dazzling 使用原生卡面
+PASS: dazzling / 裂日 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 dazzling
+PASS: dazzling / 金涡 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 dazzling
+PASS: dazzling / 曦羽 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 dazzling
+PASS: dazzling / 焰王冠 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 dazzling
+PASS: dazzling / 逐日鲤 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 dazzling
+PASS: dazzling / 曦幕轮息 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 dazzling
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: shadow 选款数与分类匹配
+PASS: shadow 使用原生卡面
+PASS: shadow / 叠云 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 shadow
+PASS: shadow / 风眼 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 shadow
+PASS: shadow / 幽篁烟 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 shadow
+PASS: shadow / 夜鸦 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 shadow
+PASS: shadow / 蜃面 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 shadow
+PASS: shadow / 折风烟幕 名称唯一且可停在关键帧
+PASS: 只有支持染色的正式基础行动显示预览色板 shadow
+PASS: 时间轴可倒拖并保持暂停
+PASS: 只看特效不重置播放位置
+PASS: 浏览全部款式不改变实战选择
+PASS: 可单独选款或关闭关键词
+PASS: 选择保存后可恢复
+PASS: 允许近战手动切回原特效
+PASS: 保留主动选择的原特效
+PASS: 越界选款不部分覆盖配置
+PASS: 退出选款后原草稿和正式配置不变
+Attack effect lab checks passed.
+Godot 日志 /private/tmp/project-card-cli-zas0o4f9.log
+
+== live-soul_ribbon_effect8 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+PASS: 调试器提供可点击的光带预设入口
+PASS: 预设选中灵魂光带样式
+PASS: 变速0的命中时刻保持一致
+PASS: 变速1的命中时刻保持一致
+PASS: 变速2的命中时刻保持一致
+PASS: 预设只作用于当前行动，其他行动参数保持原值
+PASS: 亮芯和收尾参数接入实际预览材质
+PASS: 光带配置写入临时快照
+PASS: 光带样式与专用参数可以保存读回
+PASS: 正式战斗的共用入口读取相同光带配置
+PASS: 光带始终从攻击方到目标中心，不越过吸收点
+PASS: 暂停不推进光带或提前触发命中
+PASS: 光带三倍速实际推进三倍距离时间
+PASS: 逻辑命中前不触发光带回调
+PASS: 变速0在逻辑命中时刻抵达目标且仅命中一次
+PASS: 短闪与逻辑命中同拍，保留独立的元素头尾色
+PASS: 命中后继续吸收尾迹，不重复结算
+PASS: 播放结束完整清理光带节点
+PASS: 暂停不推进光带或提前触发命中
+PASS: 光带三倍速实际推进三倍距离时间
+PASS: 逻辑命中前不触发光带回调
+PASS: 变速1在逻辑命中时刻抵达目标且仅命中一次
+PASS: 短闪与逻辑命中同拍，保留独立的元素头尾色
+PASS: 命中后继续吸收尾迹，不重复结算
+PASS: 播放结束完整清理光带节点
+PASS: 暂停不推进光带或提前触发命中
+PASS: 光带三倍速实际推进三倍距离时间
+PASS: 逻辑命中前不触发光带回调
+PASS: 变速2在逻辑命中时刻抵达目标且仅命中一次
+PASS: 短闪与逻辑命中同拍，保留独立的元素头尾色
+PASS: 命中后继续吸收尾迹，不重复结算
+PASS: 播放结束完整清理光带节点
+PASS: 独立光带命中没有旧的菱形叠层
+PASS: 等弧长重采样保留两端半像素卡心
+PASS: 光带具有闭合截面和独立三维深度，连续采样
+PASS: 明暗网点不改变实心光带轮廓 (360, 224)
+PASS: 方粒与事件网格对齐，每点边长 2
+PASS: 明暗网点不改变实心光带轮廓 (540, 336)
+PASS: 方粒与事件网格对齐，每点边长 3
+PASS: 明暗网点不改变实心光带轮廓 (720, 448)
+PASS: 方粒与事件网格对齐，每点边长 4
+PASS: 亮芯命中实际卡心，短闪不越过半张牌
+PASS: 命中后短闪收束，尾迹向卡心吸收
+PASS: 断开前旧弧已经拉成连续细线
+PASS: 飞行第 1 个采样点应有 0 处断口，实际 0 处
+PASS: 飞行第 2 个采样点应有 1 处断口，实际 1 处
+PASS: 飞行第 3 个采样点应有 2 处断口，实际 2 处
+PASS: 飞行第 4 个采样点应有 3 处断口，实际 3 处
+PASS: 余线沿直线方向收细，保留原弧度
+PASS: 前端以短圆弧过渡到肩部
+PASS: 子弹形中段略收窄且不外鼓
+PASS: 前锋保持弹道进度，余线以较慢的速度跟进
+PASS: 命中后长线再次断开，保留四截余线
+PASS: 命中后长线再次断开，保留四截余线
+PASS: 第 1 截余线沿弹道前移并收短
+PASS: 第 2 截余线沿弹道前移并收短
+PASS: 第 3 截余线沿弹道前移并收短
+PASS: 第 4 截余线沿弹道前移并收短
+PASS: 消散结束时没有悬空碎片
+PASS: 时间轴倒拖后断口与余辉位置一致
+PASS: 余线沿左弧方向收细，保留原弧度
+PASS: 余线沿右弧方向收细，保留原弧度
+Soul ribbon failures: 0
+Godot 日志 /private/tmp/project-card-cli-5z5tf49u.log
+
+== live-stage_8_element_layered_resolution9 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+PASS: 五元素基础效果本阶段统一关闭
+PASS: 五元素基础效果本阶段统一关闭
+PASS: 五元素基础效果本阶段统一关闭
+PASS: 五元素基础效果本阶段统一关闭
+PASS: 五元素基础效果本阶段统一关闭
+PASS: 火2档集中配置
+PASS: 水2档集中配置
+PASS: 暗2档集中配置
+PASS: 光2档集中配置
+PASS: 木2档集中配置
+PASS: 火3档集中配置
+PASS: 水3档集中配置
+PASS: 暗3档集中配置
+PASS: 光3档集中配置
+PASS: 木3档集中配置
+PASS: 火4档集中配置
+PASS: 水4档集中配置
+PASS: 暗4档集中配置
+PASS: 光4档集中配置
+PASS: 木4档集中配置
+PASS: 火5档集中配置
+PASS: 水5档集中配置
+PASS: 暗5档集中配置
+PASS: 光5档集中配置
+PASS: 木5档集中配置
+PASS: 三相双鸣严格按三相元素→双鸣元素
+PASS: 双环严格按可见序列第一组→第二组
+PASS: 同源双环按同元素三相档效果与 2.0 牌型倍率结算
+PASS: 0.4伤害立即进入精确生命但卡面暂不跨整数
+PASS: 跨整数边界由最后施加来源取得触发归属
+PASS: 单次2.7只发一个amount=2事件并保留0.7
+PASS: 过量治疗不进入小数累计
+PASS: 超过999的护甲部分不进入累计
+PASS: 精确生命首次跨过0时记录最后伤害来源
+PASS: 同批治疗救回后取消击杀候选
+PASS: 治疗救回后在下一逻辑层再次跨0时记录新的最后伤害来源
+PASS: 攻击类型有甲／无甲倍率进入精确伤害与可解释公式
+PASS: 攻击类型有甲／无甲倍率进入精确伤害与可解释公式
+PASS: 攻击类型有甲／无甲倍率进入精确伤害与可解释公式
+PASS: 攻击类型有甲／无甲倍率进入精确伤害与可解释公式
+PASS: 攻击类型有甲／无甲倍率进入精确伤害与可解释公式
+PASS: 攻击类型有甲／无甲倍率进入精确伤害与可解释公式
+PASS: 同冷却行动同时发射且发射时重置冷却，弹道到达前不写入数值
+PASS: 弹道飞行期间战斗时钟与已重置冷却继续推进，但数值仍等待命中
+PASS: 同刻命中按发射序号结算：第一击读取有甲并打空，第二击重新读取无甲
+PASS: 相同战前输入与种子生成相同弹道变体、发射序号和逻辑命中时刻
+PASS: 暂停不推进逻辑；拆帧与 2× 现实时间换算不改变命中顺序和最终数值
+PASS: 治疗优先选择已损失生命值百分比最高的友军
+PASS: 火2档生成对应元素事件或状态标记
+PASS: 火2档保存独立持续次数
+PASS: 水2档生成对应元素事件或状态标记
+PASS: 木2档生成对应元素事件或状态标记
+PASS: 光2档生成对应元素事件或状态标记
+PASS: 暗2档生成对应元素事件或状态标记
+PASS: 火3档生成对应元素事件或状态标记
+PASS: 火3档保存独立持续次数
+PASS: 水3档生成对应元素事件或状态标记
+PASS: 木3档生成对应元素事件或状态标记
+PASS: 光3档生成对应元素事件或状态标记
+PASS: 暗3档生成对应元素事件或状态标记
+PASS: 火4档生成对应元素事件或状态标记
+PASS: 火4档保存独立持续次数
+PASS: 水4档生成对应元素事件或状态标记
+PASS: 木4档生成对应元素事件或状态标记
+PASS: 光4档生成对应元素事件或状态标记
+PASS: 暗4档生成对应元素事件或状态标记
+PASS: 火5档生成对应元素事件或状态标记
+PASS: 火5档保存独立持续次数
+PASS: 水5档生成对应元素事件或状态标记
+PASS: 木5档生成对应元素事件或状态标记
+PASS: 光5档生成对应元素事件或状态标记
+PASS: 暗5档生成对应元素事件或状态标记
+PASS: 火元素支持近战行动模式
+PASS: 火元素支持远程行动模式
+PASS: 火元素支持法术行动模式
+PASS: 火元素支持治疗行动模式
+PASS: 火元素支持防御行动模式
+PASS: 水元素支持近战行动模式
+PASS: 水元素支持远程行动模式
+PASS: 水元素支持法术行动模式
+PASS: 水元素支持治疗行动模式
+PASS: 水元素支持防御行动模式
+PASS: 木元素支持近战行动模式
+PASS: 木元素支持远程行动模式
+PASS: 木元素支持法术行动模式
+PASS: 木元素支持治疗行动模式
+PASS: 木元素支持防御行动模式
+PASS: 光元素支持近战行动模式
+PASS: 光元素支持远程行动模式
+PASS: 光元素支持法术行动模式
+PASS: 光元素支持治疗行动模式
+PASS: 光元素支持防御行动模式
+PASS: 暗元素支持近战行动模式
+PASS: 暗元素支持远程行动模式
+PASS: 暗元素支持法术行动模式
+PASS: 暗元素支持治疗行动模式
+PASS: 暗元素支持防御行动模式
+PASS: 同源双环完整复用三相火的倍率、三跳持续效果和 2.0B 基础行动
+PASS: 连星在 3.0B 主行动后各生成一次 1.0B 连击、扩散、穿刺、折射，并建立不连锁灼烧
+PASS: 连星灼烧持续 3 秒、每秒 0.5B、合计 1.5B，持续结算同样禁止连锁
+PASS: 每次灼烧独立创建，不刷新、不合并、不覆盖
+PASS: 来源死亡后两份灼烧继续独立结算并保留原来源
+PASS: DOT来源在荣耀判定前已死亡时不取得击杀归属
+PASS: 五火目标提前死亡时剩余DOT与终结全部取消
+PASS: 五水左右各最多两个且同层不重复
+PASS: 暗原目标被首个追加击杀后取消剩余追加且不转移
+PASS: 光折射固定种子确定且一轮内不重复
+PASS: 五木按横向投影命中另一排并穿透护甲
+PASS: 木对应另一排为空时失效
+PASS: 三木以上治疗在副目标额外获得治疗/护甲转换
+PASS: 三木以上防御在副目标额外获得治疗/护甲转换
+PASS: 前排七小队中央轴命中对齐的后排单卡并真实结算木副事件
+PASS: 中心线命中仍使用原木二枚倍率
+PASS: 前排七小队左右边缘不再斜跨到居中后排
+PASS: 投影落在后排小队间隙时不生成穿刺事件
+PASS: 堆叠小队以完整实体宽度命中，投影不必接近小队中心
+PASS: 木投影对敌方阵营使用同一中心线范围判定
+PASS: 另一排为空时无木副事件
+PASS: 另一排只剩死亡单位时不向其它位置兜底
+PASS: 实体范围按左闭右开判定，不用epsilon扩展命中
+PASS: 3光+2水按三层流程继续乘当前浮点值
+PASS: 2木+2火在另一排建立B×木倍率×火倍率的DOT
+PASS: 3火+2水让副元素跟随每次真实DOT并继续乘火、水倍率
+PASS: 同时间行动者先完成本层选目标，再统一结算，互相击杀仍各自行動
+PASS: 五水某侧不足时不从另一侧补位
+PASS: 二水只在左右最近合法邻居中随机一个
+PASS: 遮挡恰好50%不降低受击权重，重叠区间按并集只算一次
+PASS: 遮挡超过50%才降低1且最终最低为1
+PASS: 0.03点远程伤害整段进入可悬停的结构化日志链接
+PASS: 公式结构保留前置加成、牌型、元素、其他倍率和固定加成入口
+PASS: 日志完整结果短语悬停显示公式弹窗
+PASS: 日志中的完整结果链接始终显示下划线
+PASS: 公式弹窗按实际行数收缩并随详细条目自动增高
+PASS: 公式弹窗始终限制在窗口内
+PASS: 元素弹道、冲击分离显示；切换全部速度时只调节真实飞行 Tween
+PASS: 三种随机弹道速度曲线保持相同总时间与终点，并分别形成前、中、后段速度峰值
+PASS: 远程使用像素行动，光折射保留灵魂光带，木穿刺保留独立原画
+PASS: 三相双鸣按三相→双鸣、双环按左组→右组生成主副色，无元素保持纯白
+Stage 8 element/layered resolution checks passed.
+Godot 日志 /private/tmp/project-card-cli-8b6bjhjg.log
+
+== release-battle_keyword_scene3 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+瞬时关键词场景联动：15 项，0 失败
+Godot 日志 /private/tmp/project-card-cli-h04oflj5.log
+
+== live-battle_keyword_moments5 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+战斗瞬时关键词：31 项，0 失败
+Godot 日志 /private/tmp/project-card-cli-nkl9kdf1.log
+
+== release-hand_drawn_presenter2 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+关键词播放层：34 项，0 失败
+Godot 日志 /private/tmp/project-card-cli-rt820e6_.log
+
+== release-hand_drawn_status1 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+持续关键词：35 项，0 失败
+Godot 日志 /private/tmp/project-card-cli-r2vf7k63.log
+
+== live-event_decor_editor10 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+ROLLS { "灵染之森 1-3A": 2550, "月辉矿脉": 4990, "灵染之森 1-3B": 2460 }
+事件板布景：1321 断言，0 失败
+Godot 日志 /private/tmp/project-card-cli-8dq7wl47.log
+
+== live---resolution11 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+COVERAGE 80 SHOTS 25 FAILURES 0
+Godot 日志 /private/tmp/project-card-cli-3pqth_1r.log
+
+== live---resolution12 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+UI check errors 0
+Godot 日志 /private/tmp/project-card-cli-6dsj97yl.log
+
+== live---fixed-fps13 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+近战卡心距离 489.0
+后排直击 [&"rush", &"melee_attack", &"water_spread", &"water_spread"]，近战 潮刃 3D，命中 3 次
+Godot 日志 /private/tmp/project-card-cli-ecdh0rxf.log
+
+== live---fixed-fps14 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+近战卡心距离 676.9
+后排斜击 [&"melee_attack"]，近战 潮刃 3D，命中 1 次
+Godot 日志 /private/tmp/project-card-cli-owxz7r1y.log
+
+== release---resolution0 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+formal selection with previous profile 25 active groups 21 failures 0
+Godot 日志 /private/tmp/project-card-cli-et31xffh.log
+
+== release---scene5 ==
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+Godot 日志 /private/tmp/project-card-cli-dmnp44g6.log

@@ -51,7 +51,7 @@ func _ready() -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 10)
 	body.add_child(header)
-	var title := _label("余烬秘渊 · 战斗特效预览", 25, Color("efe2cd"))
+	var title := _label("迷宫牌 · 战斗特效预览", 25, Color("efe2cd"))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 	var restart := Button.new()

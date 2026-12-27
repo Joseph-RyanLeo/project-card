@@ -73,26 +73,28 @@ func _run() -> void:
 		var span := 2 if entry.is_element_sticker() else 1
 		var expected_size := Vector2(14.0, 14.0) * span + Vector2.ONE * 3.0 * (span - 1)
 		layout_valid = layout_valid and entry.size == expected_size
-		layout_valid = layout_valid and entry.position.x >= 114 and entry.position.x + entry.size.x <= 179
-		layout_valid = layout_valid and entry.position.y >= 16 and entry.position.y + entry.size.y <= 132
+		layout_valid = layout_valid and EmblemStickerInventory.PAPER_AREA.encloses(Rect2(entry.position, entry.size))
+		layout_valid = layout_valid and not Rect2(entry.position, entry.size).intersects(EmblemStickerInventory.SCRAPER_AREA)
+		var saved: Array = entry.definition.returned_state.paper_position
+		layout_valid = layout_valid and entry.position == Vector2(float(saved[0]), float(saved[1]))
 		for previous_index: int in index:
 			var previous: Control = library_entries[previous_index]
 			layout_valid = layout_valid and not Rect2(entry.position, entry.size).intersects(
 				Rect2(previous.position, previous.size)
 			)
-	_expect(layout_valid, "横放工具箱右侧固定4×7格网，普通贴纸占14×14、元素贴纸占31×31")
+	_expect(layout_valid, "无格子纸面按保存坐标摆放贴纸，普通14×14、元素31×31并避开刮刀")
 	var ordinary_entries: Array[Control] = []
 	for entry: Control in library_entries:
 		if not entry.is_element_sticker():
 			ordinary_entries.append(entry)
-	_expect(ordinary_entries.size() == 2 and ordinary_entries[0].position.y == ordinary_entries[1].position.y, "普通纹章各自占一个格位")
+	_expect(ordinary_entries.size() == 2 and ordinary_entries.all(func(entry: Control): return entry.size == Vector2(14, 14) and entry.free_placement), "两枚普通纹章各自拥有14像素实体并使用自由摆放")
 	var scroll: ScrollContainer = main.emblem_library._scroll
 	_expect(
 		library_grid.size == Vector2(195, 148)
 		and scroll.size == Vector2(195, 148)
 		and scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_SHOW_NEVER
 		and not scroll.get_v_scroll_bar().visible,
-		"网格视口完整贴合横放底图，格网不滚动扩容"
+		"纸面视口保持195×148，容量不依赖滚动或格位扩容"
 	)
 	var icons_centered := true
 	for entry: Control in library_entries:
@@ -153,23 +155,23 @@ func _run() -> void:
 		and main.emblem_library.get_parent() == overlay
 		and main.emblem_library.scale.x <= 4.0
 		and main.emblem_library.scale.x > 0.0
-		and inspection_library_left < 0.0
-		and inspection_library_right == 28.0
+		and inspection_library_left == overlay.size.x - main.INSPECTION_LIBRARY_REVEAL
+		and inspection_library_right > overlay.size.x
 		and main.emblem_library.get_global_rect().size.is_equal_approx(Vector2(780, 592))
 		and main._inspection_surface.position.is_equal_approx((overlay.size - main._inspection_surface.size * Vector2(4, 4)) * 0.5)
 		and main._inspection_library_toggle != null
-		and main._inspection_library_toggle.get_global_rect().position.x == 0.0
+		and main._inspection_library_toggle.get_global_rect().position.x == overlay.size.x - 30.0
 		and (inspected_effect_box == null or inspected_effect_box.get_global_rect().end.x <= overlay.size.x),
-		"默认检视中工具箱4×收在左侧只露28像素边缘，卡牌仍居中且工具箱可见尺寸780×592"
+		"默认检视中贴纸页4×收在右侧并露出配置的操作边缘，卡牌仍居中"
 	)
 	await _click(main._inspection_library_toggle.get_global_rect().get_center())
 	await create_timer(0.3).timeout
-	var expanded_visible_left: float = 32.0 + 780.0 + 24.0
+	var expanded_visible_left: float = 24.0
 	var expanded_visible_right: float = expanded_visible_left + inspect_card.card_size.x * 4.0
 	_expect(
 		main._inspection_library_expanded
-		and main.emblem_library.position.is_equal_approx(Vector2(32, 64))
-		and is_equal_approx(expanded_visible_left, 836.0)
+		and main.emblem_library.position.is_equal_approx(Vector2(468, 64))
+		and is_equal_approx(expanded_visible_left, 24.0)
 		and expanded_visible_right <= overlay.size.x
 		and main._inspection_surface.position.x + main._inspection_surface.PADDING.x * 4.0 == expanded_visible_left,
 		"点击露边展开工具箱时按卡面实际边界让位，4×卡框和工具箱都完整留在720p画布内"

@@ -1,0 +1,8 @@
+{
+  "shaders/event_decor_paint.gdshader": "736eb8dfab9994e9c4932cfe6a082e2834ecc77b20dbdba0d67712375a79e0a5",
+  "shaders/event_decor_glass.gdshader": "db533381cd0b7f2f37c88b54f7f1ced9f2592a267274603e76bc553fff753971",
+  "shaders/event_decor_sparks.gdshader": "7e4a2b597fc1bd3e73caa1d5e56c869a4708e89193eb2752ed9f8705047ffabf",
+  "scripts/ui/book_cover_transition.gd": "6597ed74038071903d4f522ac8e31431df8b8d4acb63f5a17eb8d97c2cb9c175",
+  "scripts/ui/event_decor_view.gd": "592d42ed1c263ca4892c8210bc8ea6cca34d9a15c0ab1835536cf06f626f937d",
+  "scripts/ui/table_lighting.gd": "ed954b8175af9f35d431a60bafea0d731588f487075c9fe6b183449cd92474a3"
+}

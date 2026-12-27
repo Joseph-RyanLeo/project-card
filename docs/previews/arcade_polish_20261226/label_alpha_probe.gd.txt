@@ -1,0 +1,40 @@
+extends SceneTree
+
+const Monitor := preload("res://scripts/ui/arcade_monitor.gd")
+var checks := 0
+var failures := 0
+
+func _initialize() -> void: run.call_deferred()
+
+func check(ok: bool, message: String) -> void:
+	checks += 1
+	if ok: print("PASS: ", message)
+	else:
+		failures += 1
+		push_error(message)
+
+func run() -> void:
+	root.size = Vector2i(640, 180)
+	var parent := Control.new()
+	root.add_child(parent)
+	var empty := ImageTexture.create_from_image(Image.create_empty(118, 94, false, Image.FORMAT_RGBA8))
+	var art: Resource = Monitor.artwork
+	art.hero_labels["lyste"] = empty
+	art.hero_labels["ioann_warden"] = empty
+	art.task_labels["witch_cauldron"] = empty
+	art.task_labels["portable_runes"] = empty
+	Monitor.cartridge_art(parent, Monitor.HERO_ART.lyste, Vector2(10, 10), "hero", "lyste")
+	Monitor.cartridge_art(parent, Monitor.HERO_ART.ioann_warden, Vector2(210, 10), "hero", "ioann_warden")
+	Monitor.cartridge_art(parent, Monitor.task_texture(TaskCatalog.get_task("witch_cauldron")), Vector2(420, 10), "side", "witch_cauldron")
+	Monitor.cartridge_art(parent, Monitor.task_texture(TaskCatalog.get_task("portable_runes")), Vector2(510, 10), "side", "portable_runes")
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var pixels := root.get_texture().get_image()
+	for point: Vector2i in [Vector2i(44, 23), Vector2i(84, 50), Vector2i(140, 90)]:
+		check(pixels.get_pixelv(point + Vector2i(10, 10)).is_equal_approx(pixels.get_pixelv(point + Vector2i(210, 10))), "透明英雄标签完全盖住不同原稿：" + str(point))
+	for point: Vector2i in [Vector2i(15, 20), Vector2i(35, 40), Vector2i(58, 60)]:
+		check(pixels.get_pixelv(point + Vector2i(420, 10)).is_equal_approx(pixels.get_pixelv(point + Vector2i(510, 10))), "透明任务标签完全盖住不同原稿：" + str(point))
+	check(pixels.get_pixel(94, 60).r > 0.8, "透明标签露出纸底而非背景")
+	print("Label alpha probe: %d checks, %d failures" % [checks, failures])
+	quit(1 if failures else 0)

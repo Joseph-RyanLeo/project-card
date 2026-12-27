@@ -8,6 +8,7 @@ signal close_requested
 
 const BattleAttackEffectProfiles = preload("res://scripts/battle/battle_attack_effect_profiles.gd")
 const BattleAttackTrailRenderer = preload("res://scripts/battle/battle_attack_trail_renderer.gd")
+const Catalog = preload("res://scripts/battle/hand_drawn/catalog.gd")
 const PixelVisual = preload("res://scripts/battle/pixel_action_visual.gd")
 const PIXEL_FIELDS := {
 	&"pixel_launch": "发出特效", &"pixel_path": "路径特效", &"pixel_impact": "命中特效",
@@ -15,7 +16,7 @@ const PIXEL_FIELDS := {
 	&"arc_height": "路径弧度", &"curve_segments": "路径采样段数",
 	&"trail_length": "命中节奏长度", &"trail_softness": "命中节奏柔化",
 }
-const PREVIEW_SPEEDS := [1.0, 0.5, 0.25] # 像素行动预览倍速，只影响预览
+const PREVIEW_SPEEDS := [1.0, 0.5, 0.25] # 像素行动与灵魂光带预览倍速，只影响预览
 const FireVisual = preload("res://scripts/battle/battle_fire_visual.gd")
 const PREVIEW_CARD: PackedScene = preload("res://scenes/ui/CardView.tscn")
 const PREVIEW_CARD_DATA: CardData = preload("res://resources/cards/ember_squire.tres")
@@ -64,7 +65,7 @@ var _export_dialog: FileDialog
 var _water_freeze_button: CheckButton
 var _water_boundary_guide: ColorRect
 var _revised_sample_button: CheckButton
-var _pixel_speed: OptionButton
+var _preview_speed: OptionButton
 var _help: Label
 var _field_title: Label
 
@@ -123,7 +124,7 @@ func _build_interface() -> void:
 	var root_layout := VBoxContainer.new()
 	root_layout.add_theme_constant_override("separation", 9)
 	margin.add_child(root_layout)
-	root_layout.add_child(_build_top_bar())
+	root_layout.add_child(_build_top_bar(root_layout))
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 10)
@@ -132,7 +133,7 @@ func _build_interface() -> void:
 	root_layout.add_child(body)
 
 
-func _build_top_bar() -> Control:
+func _build_top_bar(editor: Control) -> Control:
 	var top := VBoxContainer.new()
 	var bar := HBoxContainer.new()
 	top.add_child(bar)
@@ -157,6 +158,12 @@ func _build_top_bar() -> Control:
 		profile_option.add_item(BattleAttackEffectProfiles.PROFILE_NAMES[profile_id])
 	profile_option.item_selected.connect(_on_profile_selected)
 	bar.add_child(profile_option)
+	var hand_drawn := Button.new()
+	hand_drawn.name = "HandDrawnSamples"
+	hand_drawn.text = "手绘特效 %d 款" % Catalog.style_count()
+	hand_drawn.tooltip_text = "预览、比较并应用 25 类手绘特效。保留原编辑器草稿。"
+	hand_drawn.pressed.connect(_show_hand_drawn_samples.bind(editor))
+	bar.add_child(hand_drawn)
 	var save := Button.new()
 	save.text = "保存并应用"
 	save.pressed.connect(_save_all_profiles)
@@ -185,6 +192,20 @@ func _build_top_bar() -> Control:
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	top.add_child(status_label)
 	return top
+
+
+func _show_hand_drawn_samples(editor: Control) -> void:
+	var samples := preload("res://scripts/tools/hand_drawn_preview.gd").new()
+	editor.hide()
+	set_process(false)
+	samples.closed.connect(func() -> void:
+		samples.queue_free()
+		editor.show()
+		set_process(true)
+		_layout_preview()
+	)
+	add_child(samples)
+	samples.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
 func _build_settings_panel() -> Control:
@@ -311,11 +332,11 @@ func _build_preview_panel() -> Control:
 	_revised_sample_button.button_pressed = true
 	_revised_sample_button.toggled.connect(func(_enabled: bool) -> void: _restart_preview())
 	preview_bar.add_child(_revised_sample_button)
-	_pixel_speed = OptionButton.new()
+	_preview_speed = OptionButton.new()
 	for speed: float in PREVIEW_SPEEDS:
-		_pixel_speed.add_item("预览 %s×" % str(speed))
-	_pixel_speed.item_selected.connect(func(_index: int) -> void: _restart_preview())
-	preview_bar.add_child(_pixel_speed)
+		_preview_speed.add_item("预览 %s×" % str(speed))
+	_preview_speed.item_selected.connect(func(_index: int) -> void: _restart_preview())
+	preview_bar.add_child(_preview_speed)
 	head_color_option = _make_color_option(4)
 	tail_color_option = _make_color_option(2)
 	head_color_option.item_selected.connect(func(_index: int) -> void: _restart_preview())
@@ -434,7 +455,7 @@ func _layout_preview() -> void:
 	if _current_profile_id == &"water_spread":
 		_preview_start = canvas_size * 0.5 - Vector2(WATER_PREVIEW_GAP * 0.5, 0.0)
 		_preview_end = canvas_size * 0.5 + Vector2(WATER_PREVIEW_GAP * 0.5, 0.0)
-	var mask: StringName = _drafts[_current_profile_id]["mask_kind"]
+	var mask: StringName = &"fire_burn" if _current_profile_id == &"fire_burn" else _drafts[_current_profile_id]["mask_kind"]
 	if mask == &"wood_thorns":
 		var center := canvas_size * 0.5 + Vector2(0, WOOD_PREVIEW_DOWN)
 		_preview_start = center + Vector2(0, WOOD_PREVIEW_GAP * 0.5)
@@ -444,10 +465,10 @@ func _layout_preview() -> void:
 	source_marker.position = _preview_start - source_marker.custom_minimum_size * 0.5
 	target_marker.position = _preview_end - target_marker.custom_minimum_size * 0.5
 	_preview_card.position = (canvas_size - _preview_card.size * FIRE_PREVIEW_CARD_SCALE) * 0.5 + _preview_card.pivot_offset * (FIRE_PREVIEW_CARD_SCALE - 1.0)
-	if mask in [&"wood_thorns", &"water_shockwave", &"pixel_action"]:
+	if mask in [&"wood_thorns", &"water_shockwave", &"pixel_action", &"soul_ribbon"]:
 		_preview_card.position = _preview_start - _preview_card.size * 0.5
 		_wood_target_card.position = _preview_end - _wood_target_card.size * 0.5
-	if mask in [&"wood_thorns", &"pixel_action"]:
+	if mask in [&"wood_thorns", &"pixel_action", &"soul_ribbon"]:
 		_preview_card.position = _preview_card.position.round()
 		_wood_target_card.position = _wood_target_card.position.round()
 		_preview_start = _preview_card.get_rect().get_center()
@@ -456,7 +477,7 @@ func _layout_preview() -> void:
 		_water_boundary_guide.position = _wood_target_card.position
 		_water_boundary_guide.size = Vector2(1.0, _wood_target_card.size.y) # 1个逻辑像素宽的卡边参考线
 	var center_guide := preview_canvas.get_node("CenterGuide") as ColorRect
-	center_guide.visible = mask not in [&"wood_thorns", &"dark_slash", &"pixel_action"]
+	center_guide.visible = mask not in [&"wood_thorns", &"dark_slash", &"pixel_action", &"soul_ribbon"]
 	center_guide.position = Vector2(0.0, canvas_size.y * 0.5 - 1.0)
 	center_guide.size = Vector2(canvas_size.x, 2.0)
 	_restart_preview()
@@ -478,9 +499,13 @@ func _load_profile_into_controls(profile_id: StringName) -> void:
 	var wood: bool = profile["mask_kind"] == &"wood_thorns" and not fire
 	var shockwave: bool = profile["mask_kind"] == &"water_shockwave" and not fire
 	var pixel: bool = profile["mask_kind"] == &"pixel_action" and not fire
-	_pixel_speed.visible = pixel
+	var soul: bool = profile["mask_kind"] == &"soul_ribbon" and not fire
+	_preview_speed.visible = pixel or soul
 	_field_title.text = "行动组合与弹道" if pixel else "路径、拖尾、流动与扭曲参数"
 	_help.text = "发出、路径和命中各有 15 款，可以跨类型搭配。预览倍速不会改变实战速度。点击「保存并应用」后，实战将使用当前组合。" if pixel else "木刺每帧50毫秒，露尖即命中。暗在目标卡上演示三次斩击。「重绘预览」可切回原画。水冲击波的青线标出接触边界，正偏移进入卡内，负偏移停在卡外。"
+	if soul:
+		_field_title.text = "灵魂光带 3D"
+		_help.text = "光带沿弧线翻转，抵达卡心时短闪并吸收尾迹。只有明暗网点和方粒使用事件像素。头尾色可以分别预览，实战沿用元素色。"
 	mask_option.disabled = fire
 	(find_child("SoulRibbonPresetButton", true, false) as Button).disabled = fire
 	(find_child("WaterFlowPresetButton", true, false) as Button).disabled = fire
@@ -488,17 +513,17 @@ func _load_profile_into_controls(profile_id: StringName) -> void:
 	_water_freeze_button.visible = shockwave
 	_water_boundary_guide.visible = shockwave
 	_revised_sample_button.visible = dark or wood
-	source_marker.visible = not fire and not sample
+	source_marker.visible = not fire and not sample and not soul
 	target_marker.visible = source_marker.visible
 	source_marker.z_index = 0 if water or sample else 20
 	target_marker.z_index = 0 if water or sample else 20
 	(source_marker.get_child(0) as Label).text = "承载目标" if profile["mask_kind"] == &"wood_thorns" else "攻击方"
 	(target_marker.get_child(0) as Label).text = "另一排目标" if profile["mask_kind"] == &"wood_thorns" else "目标"
-	_preview_card.visible = fire or sample
-	_preview_card.scale = Vector2.ONE * (1.0 if wood or shockwave or pixel else FIRE_PREVIEW_CARD_SCALE)
-	_wood_target_card.visible = wood or shockwave or pixel
-	_wood_target_card.set_card_data(WOOD_TARGET_DATA if wood or pixel else PREVIEW_CARD_DATA)
-	effect_layer.z_index = 30 if sample and not fire else 10
+	_preview_card.visible = fire or sample or soul
+	_preview_card.scale = Vector2.ONE * (1.0 if wood or shockwave or pixel or soul else FIRE_PREVIEW_CARD_SCALE)
+	_wood_target_card.visible = wood or shockwave or pixel or soul
+	_wood_target_card.set_card_data(WOOD_TARGET_DATA if wood or pixel or soul else PREVIEW_CARD_DATA)
+	effect_layer.z_index = 30 if (sample or soul) and not fire else 10
 	head_color_option.disabled = fire or (sample and not pixel)
 	tail_color_option.disabled = head_color_option.disabled
 	if profile_id == &"water_spread":
@@ -514,6 +539,11 @@ func _load_profile_into_controls(profile_id: StringName) -> void:
 		field_names = WATER_SHOCKWAVE_FIELDS
 	elif pixel:
 		field_names = PIXEL_FIELDS
+	elif soul:
+		field_names = {&"duration": "播放时间", &"speed_variation_strength": "变速强度", &"arc_height": "路径弧度", &"curve_segments": "曲线分段"}
+		for field: Dictionary in BattleAttackEffectProfiles.NUMERIC_FIELDS:
+			if field.key in BattleAttackTrailRenderer.SoulRibbon.FIELDS:
+				field_names[field.key] = field.label
 	for field: Dictionary in BattleAttackEffectProfiles.NUMERIC_FIELDS:
 		var key := StringName(field["key"])
 		var controls := _numeric_controls[key] as Dictionary
@@ -620,7 +650,7 @@ func _play_preview(clear_previous: bool) -> void:
 		tween.tween_callback(fire.queue_free)
 	else:
 		var count := DARK_PREVIEW_COUNT if profile["mask_kind"] == &"dark_slash" else 1
-		var preview_speed: float = PREVIEW_SPEEDS[_pixel_speed.selected] if profile["mask_kind"] == &"pixel_action" else 1.0
+		var preview_speed: float = PREVIEW_SPEEDS[_preview_speed.selected] if profile["mask_kind"] in [&"pixel_action", &"soul_ribbon"] else 1.0
 		if profile["mask_kind"] == &"dark_slash":
 			profile["beam_height"] = float(profile["beam_height"]) * FIRE_PREVIEW_CARD_SCALE # 暗斩与两倍样板卡面同比放大，草稿仍保存逻辑尺寸
 		for index: int in count:
@@ -682,9 +712,19 @@ func _toggle_auto_play() -> void:
 
 
 func _save_all_profiles() -> void:
+	var legacy := {}
+	for key: StringName in _drafts:
+		if _drafts[key] != BattleAttackEffectProfiles.get_profile(key) and Catalog.selected(key) >= 0:
+			legacy[key] = -1
 	var error := BattleAttackEffectProfiles.save_profiles(_drafts)
 	if error == OK:
 		status_label.text = "已保存：%s" % BattleAttackEffectProfiles.SAVE_PATH
+		if not legacy.is_empty():
+			if Catalog.apply(legacy) != OK:
+				status_label.text = "参数已保存，切换外观失败。请在手绘特效页选择沿用原特效。"
+				status_label.add_theme_color_override("font_color", Color("ff8c82"))
+				return
+			status_label.text = "已保存，修改过的 %d 类行动已切回本页特效。其余手绘选款保留。" % legacy.size()
 		status_label.add_theme_color_override("font_color", Color("9fd6ac"))
 	else:
 		status_label.text = "保存失败：%s" % error_string(error)

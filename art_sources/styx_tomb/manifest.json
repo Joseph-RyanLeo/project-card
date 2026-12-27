@@ -1,0 +1,662 @@
+[
+  {
+    "id": "tomb_crown_bones",
+    "label": "遗骨金链",
+    "size_m": [
+      1.51,
+      1.2373,
+      0.6228
+    ],
+    "triangles": 8416,
+    "materials": [
+      "Dry paint",
+      "Native gold"
+    ],
+    "bytes": 577288,
+    "sha256": "c3656a7afc8768a6ea89a62cf715cb8f3eab8dd5f56d5a575467f73ce4bbff72",
+    "parts": 22
+  },
+  {
+    "id": "tomb_ossuary",
+    "label": "藏骨龛",
+    "size_m": [
+      1.86,
+      1.5072,
+      1.707
+    ],
+    "triangles": 11856,
+    "materials": [
+      "Stone",
+      "Dry paint",
+      "Native gold"
+    ],
+    "bytes": 817688,
+    "sha256": "ffcea4599761b8fa32b51427a9c99ac369acf4bdec460c32f8716e10218d0855",
+    "parts": 26
+  },
+  {
+    "id": "tomb_broken_urn",
+    "label": "碎骨瓮",
+    "size_m": [
+      1.74,
+      1.8788,
+      1.0787
+    ],
+    "triangles": 9378,
+    "materials": [
+      "Dry paint",
+      "Native gold"
+    ],
+    "bytes": 577812,
+    "sha256": "ffea4b841512b20f78c6829659cdf2afda4bae3e446f83e26cf419040c700e00",
+    "parts": 17
+  },
+  {
+    "id": "tomb_hourglass",
+    "label": "凝霜沙漏",
+    "size_m": [
+      1.33,
+      1.422,
+      0.8338
+    ],
+    "triangles": 14064,
+    "materials": [
+      "Native gold",
+      "Dry paint",
+      "Clear glass",
+      "Enamel glass"
+    ],
+    "bytes": 913392,
+    "sha256": "e53dc1a66e5c3d471b8c116469d38006d673777b4a672d1ed27e3b41c0ad2310",
+    "parts": 36
+  },
+  {
+    "id": "tomb_angel",
+    "label": "祈祷天使",
+    "size_m": [
+      1.56,
+      1.0262,
+      1.3304
+    ],
+    "triangles": 14032,
+    "materials": [
+      "Stone",
+      "Dry paint",
+      "Enamel glass",
+      "Clear glass",
+      "Native gold"
+    ],
+    "bytes": 819092,
+    "sha256": "b1a43b2a7d5bd45d3575a05a3fbd3bf47f1a451184c597571a0483923bcdb73f",
+    "parts": 30
+  },
+  {
+    "id": "tomb_frozen_pool",
+    "label": "封冻圣池",
+    "size_m": [
+      1.73,
+      1.7497,
+      0.6495
+    ],
+    "triangles": 5784,
+    "materials": [
+      "Stone",
+      "Native gold",
+      "Cut jewel",
+      "Clear glass",
+      "Enamel glass"
+    ],
+    "bytes": 360972,
+    "sha256": "46d46f5abe9db65bf582675b0dfc51cfa2d6ed81c146ed35c06224612843a6dc",
+    "parts": 36
+  },
+  {
+    "id": "tomb_lilies",
+    "label": "彼岸花",
+    "size_m": [
+      1.45,
+      1.0267,
+      1.316
+    ],
+    "triangles": 8938,
+    "materials": [
+      "Dry paint",
+      "Stone"
+    ],
+    "bytes": 453176,
+    "sha256": "462e2a4d6d6817fa3385617e3ed6105e9ea0a987059fb46a53916b2ff1483b88",
+    "parts": 69
+  },
+  {
+    "id": "tomb_rose_skull",
+    "label": "骷髅玫瑰",
+    "size_m": [
+      1.5,
+      1.3694,
+      1.1164
+    ],
+    "triangles": 13674,
+    "materials": [
+      "Dry paint"
+    ],
+    "bytes": 749512,
+    "sha256": "4beafaff4719badc79cec430e4205c8fd3a03ace106667dc026f6bf293080e35",
+    "parts": 72
+  },
+  {
+    "id": "tomb_flower_steps",
+    "label": "花藤王阶",
+    "size_m": [
+      1.69,
+      1.7002,
+      0.7077
+    ],
+    "triangles": 7342,
+    "materials": [
+      "Stone",
+      "Native gold",
+      "Dry paint"
+    ],
+    "bytes": 328592,
+    "sha256": "af37e19102fe81fafdc2654d28db0bc55886c8ff625fc603be3da93a1a561305",
+    "parts": 61
+  },
+  {
+    "id": "tomb_crown",
+    "label": "紫绒王冠",
+    "size_m": [
+      1.42,
+      1.3985,
+      0.667
+    ],
+    "triangles": 7172,
+    "materials": [
+      "Dry paint",
+      "Native gold",
+      "Cut jewel"
+    ],
+    "bytes": 469732,
+    "sha256": "ad5b0c286bd3456f4e48d417667e277b7e8f9ae9611ebab9780e634bc6c22c1e",
+    "parts": 14
+  },
+  {
+    "id": "tomb_sword_shield",
+    "label": "王室剑盾",
+    "size_m": [
+      1.75,
+      1.2736,
+      1.6178
+    ],
+    "triangles": 3146,
+    "materials": [
+      "Stone",
+      "Native gold",
+      "Dry paint",
+      "Polished"
+    ],
+    "bytes": 212804,
+    "sha256": "21294221fd9d409fd6262853ebf42044902875493e04605cf6e4a3656f7dc44f",
+    "parts": 27
+  },
+  {
+    "id": "tomb_urn",
+    "label": "双耳灵瓮",
+    "size_m": [
+      1.21,
+      0.8696,
+      1.2376
+    ],
+    "triangles": 4198,
+    "materials": [
+      "Native gold",
+      "Dry paint"
+    ],
+    "bytes": 273772,
+    "sha256": "a6ce44e6b7be18d66887a30e7292822770488e8051b5ccb3bb2d44cc6c385ed0",
+    "parts": 20
+  },
+  {
+    "id": "tomb_candelabrum",
+    "label": "三枝烛台",
+    "size_m": [
+      1.26,
+      0.6302,
+      1.391
+    ],
+    "triangles": 13590,
+    "materials": [
+      "Native gold",
+      "Dry paint",
+      "Lantern",
+      "Lamplight"
+    ],
+    "bytes": 775068,
+    "sha256": "72860407acff91b4713d665efe58ea328a9420ce5087553176bf9213fc39da7e",
+    "parts": 36
+  },
+  {
+    "id": "tomb_soul_fire",
+    "label": "幽焰火盆",
+    "size_m": [
+      1.66,
+      1.66,
+      1.2224
+    ],
+    "triangles": 7656,
+    "materials": [
+      "Stone",
+      "Dry paint",
+      "Firelight"
+    ],
+    "bytes": 469016,
+    "sha256": "f97ae330551145d8b4249af5d3ff153b31cf4308fee0f1c3c72abf6888a757ac",
+    "parts": 33
+  },
+  {
+    "id": "tomb_treasure",
+    "label": "陪葬宝箱",
+    "size_m": [
+      1.77,
+      1.8346,
+      1.3118
+    ],
+    "triangles": 8556,
+    "materials": [
+      "Dry paint",
+      "Native gold",
+      "Cut jewel"
+    ],
+    "bytes": 555352,
+    "sha256": "d53382a950f6ca1c74454ff58ab21aa258e4a0f76240bc4850f8b409711b38fd",
+    "parts": 58
+  },
+  {
+    "id": "tomb_regalia",
+    "label": "权杖宝球",
+    "size_m": [
+      1.51,
+      1.1576,
+      0.9671
+    ],
+    "triangles": 5802,
+    "materials": [
+      "Stone",
+      "Dry paint",
+      "Native gold",
+      "Cut jewel"
+    ],
+    "bytes": 396364,
+    "sha256": "ac62e81cde42489ed6efc7bd2287e129143716c5afbc226e11bd86fd5b852dc1",
+    "parts": 24
+  },
+  {
+    "id": "tomb_mask",
+    "label": "先王金面",
+    "size_m": [
+      1.64,
+      1.3606,
+      0.9978
+    ],
+    "triangles": 3804,
+    "materials": [
+      "Stone",
+      "Dry paint",
+      "Native gold",
+      "Cut jewel"
+    ],
+    "bytes": 243808,
+    "sha256": "03de5cf52dfabeba6e377eb59f4339f45ad455a429e8f0c0fa796e381707b969",
+    "parts": 22
+  },
+  {
+    "id": "tomb_vase",
+    "label": "倾倒花瓶",
+    "size_m": [
+      1.51,
+      1.6449,
+      0.731
+    ],
+    "triangles": 12296,
+    "materials": [
+      "Stone",
+      "Native gold",
+      "Dry paint"
+    ],
+    "bytes": 632296,
+    "sha256": "f2e9bad4405277ba4c68402d1840cdd3b1670a562a32a816f746b5b5da6de330",
+    "parts": 59
+  },
+  {
+    "id": "tomb_king",
+    "label": "先王石棺",
+    "size_m": [
+      2.04,
+      2.2615,
+      1.084
+    ],
+    "triangles": 9934,
+    "materials": [
+      "Stone",
+      "Native gold",
+      "Dry paint"
+    ],
+    "bytes": 604508,
+    "sha256": "b62ef9859c83d1eb553876c95e5f09aba02c4cead1b33c087b1563be7b917e85",
+    "parts": 62
+  },
+  {
+    "id": "tomb_vault",
+    "label": "王陵石门",
+    "size_m": [
+      2.23,
+      1.5874,
+      1.8624
+    ],
+    "triangles": 3302,
+    "materials": [
+      "Stone",
+      "Dry paint",
+      "Polished",
+      "Native gold",
+      "Cut jewel"
+    ],
+    "bytes": 181904,
+    "sha256": "76d1a7a307b95a22addaad8319ec874a1ba4e02b9d7e5546a3496ce7967b7b6e",
+    "parts": 27
+  },
+  {
+    "id": "tomb_lion",
+    "label": "冠狮石像",
+    "size_m": [
+      1.58,
+      1.6832,
+      1.3559
+    ],
+    "triangles": 12166,
+    "materials": [
+      "Stone",
+      "Native gold"
+    ],
+    "bytes": 792820,
+    "sha256": "2b46303454c3b6d84bab77eab8ab1f240959de4a9039c898460e12a3d48c6c29",
+    "parts": 45
+  },
+  {
+    "id": "tomb_stele",
+    "label": "王徽墓碑",
+    "size_m": [
+      1.42,
+      1.1867,
+      1.431
+    ],
+    "triangles": 2602,
+    "materials": [
+      "Stone",
+      "Native gold",
+      "Dry paint"
+    ],
+    "bytes": 163360,
+    "sha256": "3ee0d4af4b1e48760ef9306be7eb728ade1c64b55ac3ecf44071b011723c938a",
+    "parts": 23
+  },
+  {
+    "id": "tomb_descent",
+    "label": "幽冥墓道",
+    "size_m": [
+      2.22,
+      2.2768,
+      0.6479
+    ],
+    "triangles": 7496,
+    "materials": [
+      "Stone",
+      "Dry paint",
+      "Verdigris"
+    ],
+    "bytes": 518676,
+    "sha256": "adf8123a76d7b342d2447f2a2fd72d959e2db783bee3d37c91769c42047b1e22",
+    "parts": 55
+  },
+  {
+    "id": "tomb_altar",
+    "label": "王室祭坛",
+    "size_m": [
+      2.11,
+      1.5497,
+      1.2797
+    ],
+    "triangles": 8456,
+    "materials": [
+      "Stone",
+      "Native gold",
+      "Dry paint"
+    ],
+    "bytes": 459784,
+    "sha256": "ef9bfca2a3b1e07f6661d32b96701a6683b4c481f185a103284f08bd5fd7b766",
+    "parts": 42
+  },
+  {
+    "id": "tomb_column",
+    "label": "苔覆断柱",
+    "size_m": [
+      1.66,
+      0.957,
+      1.0179
+    ],
+    "triangles": 3742,
+    "materials": [
+      "Stone"
+    ],
+    "bytes": 223200,
+    "sha256": "21ca7b2a3acc5d9b12b37e2d30d9be9cf82c37ad0e47ca31ea6c1dd18e734279",
+    "parts": 9
+  },
+  {
+    "id": "tomb_open_coffin",
+    "label": "半启石棺",
+    "size_m": [
+      1.81,
+      1.4102,
+      0.7691
+    ],
+    "triangles": 6820,
+    "materials": [
+      "Stone",
+      "Native gold",
+      "Dry paint"
+    ],
+    "bytes": 450324,
+    "sha256": "ed633bf6ff9e245f84e75a11e9a5b834798611edb401cd8417b540894e0a6426",
+    "parts": 17
+  },
+  {
+    "id": "tomb_fence",
+    "label": "陵园铁栏",
+    "size_m": [
+      2.17,
+      1.068,
+      1.1118
+    ],
+    "triangles": 2220,
+    "materials": [
+      "Stone",
+      "Native gold",
+      "Polished",
+      "Dry paint"
+    ],
+    "bytes": 139788,
+    "sha256": "3ca66d7fe96dc1036f2528cef75d5e47fbf7050ba2af5b992b44a6c3590c5582",
+    "parts": 27
+  },
+  {
+    "id": "tomb_frost_crown",
+    "label": "霜封王冠棺",
+    "size_m": [
+      2.0,
+      2.1954,
+      0.7321
+    ],
+    "triangles": 6594,
+    "materials": [
+      "Stone",
+      "Native gold",
+      "Dry paint",
+      "Enamel glass",
+      "Clear glass"
+    ],
+    "bytes": 390196,
+    "sha256": "fc3890b30c6bf2bdbf83d0772a1ea53e14bb1bbba8db3530faa9e5a98297e018",
+    "parts": 20
+  },
+  {
+    "id": "tomb_frost_knight",
+    "label": "霜封骑士棺",
+    "size_m": [
+      2.04,
+      2.3067,
+      1.098
+    ],
+    "triangles": 10832,
+    "materials": [
+      "Stone",
+      "Native gold",
+      "Enamel glass",
+      "Clear glass"
+    ],
+    "bytes": 644796,
+    "sha256": "519b99f9d9bb899cc2cadf58d95814ab40b7e200843d6c031e5e8be9f61205e4",
+    "parts": 48
+  },
+  {
+    "id": "tomb_frost_coffin",
+    "label": "霜封半启棺",
+    "size_m": [
+      1.81,
+      1.4169,
+      0.8192
+    ],
+    "triangles": 9908,
+    "materials": [
+      "Stone",
+      "Native gold",
+      "Dry paint",
+      "Enamel glass",
+      "Clear glass"
+    ],
+    "bytes": 626672,
+    "sha256": "837409aa2c7d0d1d5b5182cea9f5fb73cf7ec6a2f1759ac91c396eb96c648330",
+    "parts": 21
+  },
+  {
+    "id": "tomb_frost_lily",
+    "label": "霜封百合碑",
+    "size_m": [
+      1.42,
+      1.103,
+      1.4325
+    ],
+    "triangles": 4354,
+    "materials": [
+      "Stone",
+      "Dry paint",
+      "Enamel glass",
+      "Clear glass"
+    ],
+    "bytes": 257892,
+    "sha256": "211045663d138ca5b335f377982b96ae5a6f692dd3a35737901261f70788a063",
+    "parts": 21
+  },
+  {
+    "id": "tomb_frost_wings",
+    "label": "霜封翼碑",
+    "size_m": [
+      1.77,
+      1.1419,
+      1.4117
+    ],
+    "triangles": 8526,
+    "materials": [
+      "Stone",
+      "Dry paint",
+      "Native gold",
+      "Enamel glass",
+      "Clear glass"
+    ],
+    "bytes": 507336,
+    "sha256": "f4e0da141d9540b26bfc3e6862d1100131a3dc1d1ffb1ab0094b520fb06437db",
+    "parts": 27
+  },
+  {
+    "id": "tomb_frost_cross",
+    "label": "霜封十字碑",
+    "size_m": [
+      1.37,
+      0.735,
+      1.7682
+    ],
+    "triangles": 4254,
+    "materials": [
+      "Stone",
+      "Dry paint",
+      "Enamel glass",
+      "Clear glass"
+    ],
+    "bytes": 266760,
+    "sha256": "1e3355f2e58cb0251d297395d6f94a6b757f1f3771d1c2b32e7485079d09b793",
+    "parts": 15
+  },
+  {
+    "id": "tomb_frost_bones",
+    "label": "霜覆遗骨",
+    "size_m": [
+      1.46,
+      1.0246,
+      0.8027
+    ],
+    "triangles": 7932,
+    "materials": [
+      "Dry paint",
+      "Enamel glass",
+      "Clear glass"
+    ],
+    "bytes": 504484,
+    "sha256": "6d4dfa67124b76c15fc9ebbcd2d3c069d254148cf6d56fe483f3f7a1db496c87",
+    "parts": 14
+  },
+  {
+    "id": "tomb_frost_skulls",
+    "label": "霜覆颅堆",
+    "size_m": [
+      1.58,
+      1.218,
+      1.1449
+    ],
+    "triangles": 19016,
+    "materials": [
+      "Dry paint",
+      "Enamel glass",
+      "Clear glass"
+    ],
+    "bytes": 1446560,
+    "sha256": "788bb557798a05df6663f0c51c914dcf736a576baf4222971ea7996f3854d7dd",
+    "parts": 22
+  },
+  {
+    "id": "tomb_frost_ribs",
+    "label": "霜覆肋骨",
+    "size_m": [
+      1.76,
+      1.457,
+      0.7708
+    ],
+    "triangles": 11144,
+    "materials": [
+      "Dry paint",
+      "Enamel glass",
+      "Clear glass"
+    ],
+    "bytes": 602552,
+    "sha256": "df0ba0134bd5757dccf48304d642ee4903f73c6a08c35d4110388ff79f9eaa44",
+    "parts": 36
+  }
+]

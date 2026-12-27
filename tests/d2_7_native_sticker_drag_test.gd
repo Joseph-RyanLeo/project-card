@@ -37,6 +37,8 @@ func button(pressed: bool) -> void:
 	event.pressed = pressed
 	root.push_input(event, true)
 	await process_frame
+	await process_frame
+	await process_frame
 
 
 func _run() -> void:
@@ -48,8 +50,8 @@ func _run() -> void:
 	var main = display.main_screen
 	main.scraper_count = 2
 	main.emblem_library.set_scraper_count(main.scraper_count)
-	main.emblem_library.return_sticker({"instance_id": &"native_torch", "emblem_id": &"火把"})
-	main.emblem_library.return_sticker({"instance_id": &"native_light", "emblem_id": &"光贴纸", "element": CardData.ElementType.LIGHT})
+	main.emblem_library.return_sticker({"instance_id": &"native_torch", "emblem_id": &"火把", "paper_position": [20, 90]})
+	main.emblem_library.return_sticker({"instance_id": &"native_light", "emblem_id": &"光贴纸", "element": CardData.ElementType.LIGHT, "paper_position": [65, 90]})
 	input_viewport = display.internal_viewport
 	input_viewport.notify_mouse_entered()
 	input_transform = display.render_container.get_global_transform_with_canvas()
@@ -68,8 +70,8 @@ func _run() -> void:
 	check(
 		main.emblem_library.scale == Vector2(4, 4)
 		and main.emblem_library.get_global_rect().size == Vector2(780, 592)
-		and main.emblem_library.position.x + 780.0 == 28.0,
-		"原生检视默认收起4×工具箱，只露出28像素操作边缘"
+		and main.emblem_library.position.x == main._inspection_overlay.size.x - main.INSPECTION_LIBRARY_REVEAL,
+		"原生检视默认把4×贴纸页收在右侧，露边沿用正式配置"
 	)
 	main._toggle_inspection_library()
 	await create_timer(0.3).timeout
@@ -93,69 +95,35 @@ func _run() -> void:
 	check(main._inspection_overlay.size == Vector2(1280, 720), "实际显示壳使用1280×720逻辑画布")
 	check(main.emblem_library._scroll.position.x + main.emblem_library._scroll.size.x <= main.emblem_library.size.x, "滚动区完整位于工作包内")
 	check(main.emblem_library._scraper.position.x + main.emblem_library._scraper.size.x <= main.emblem_library.size.x, "刮刀固定工具位完整位于工作包内")
-	check(
-		main.emblem_library._grid.get_node("GridCells/Cell_0_0").position == Vector2(114, 16)
-		and main.emblem_library._grid.get_node("GridCells/Cell_3_6").position == Vector2(165, 118),
-		"真实画面工具箱格线从(114,16)按17像素步长排成4×7"
-	)
-	var light_state: Dictionary = main.emblem_library.get_inventory_item(&"native_light")
-	var inventory_target := Vector2i(int(light_state.grid_x), int(light_state.grid_y))
+	check(not main.emblem_library._grid.has_node("GridCells") and main.emblem_library._entries.all(func(item: Control): return item.free_placement), "纸面不生成网格，所有库存贴纸使用自由摆放")
+	var inventory_target := Vector2(50, 80)
 	var inventory_grabs: Array[Vector2] = [Vector2(15.5, 15.5), Vector2(3, 27), Vector2(28, 3)]
 	for grab: Vector2 in inventory_grabs:
 		var light_entry := _entry_for_id(main, &"光贴纸")
 		var inventory_drag: Dictionary = light_entry._build_drag_data(grab, false)
-		var target_canvas: Vector2 = main.emblem_library._grid.get_global_transform_with_canvas() * (
-			Vector2(114, 16) + Vector2(inventory_target) * 17.0
-		)
+		var target_canvas: Vector2 = main.emblem_library._grid.get_global_transform_with_canvas() * inventory_target
 		var target_pointer: Vector2 = target_canvas - (inventory_drag.placement_offset as Vector2)
 		var target_local: Vector2 = main.emblem_library._grid.get_global_transform_with_canvas().affine_inverse() * target_pointer
-		var accepted: bool = main.emblem_library._grid._can_drop_data(target_local, inventory_drag)
-		check(
-			accepted
-			and main.emblem_library._grid._preview_cell == inventory_target
-			and main.emblem_library._grid._drop_preview.visible,
-			"原生放置回调用显式局部坐标，按元素抓取偏移高亮目标占格"
-		)
+		check(main.emblem_library._grid._can_drop_data(target_local, inventory_drag), "原生放置回调用显式局部坐标接受任意纸面位置")
 		main.emblem_library._grid._drop_data(target_local, inventory_drag)
-		light_state = main.emblem_library.get_inventory_item(&"native_light")
-		check(
-			light_state.get("grid_x") == inventory_target.x
-			and light_state.get("grid_y") == inventory_target.y,
-			"原生放置回调提交格与此前预览候选一致"
-		)
+		var moved: Dictionary = main.emblem_library.get_inventory_item(&"native_light")
+		check(moved.paper_position == [inventory_target.x, inventory_target.y], "原生中心与角落抓取均提交相同纸面坐标")
 	var light_entry := _entry_for_id(main, &"光贴纸")
 	var light_drag: Dictionary = light_entry._build_drag_data(Vector2(15.5, 15.5), false)
 	var torch_state: Dictionary = main.emblem_library.get_inventory_item(&"native_torch")
-	var occupied_cell := Vector2i(int(torch_state.grid_x), int(torch_state.grid_y))
-	var occupied_pointer: Vector2 = main.emblem_library._grid.get_global_transform_with_canvas() * (
-		Vector2(114, 16) + Vector2(occupied_cell) * 17.0
-	) - (light_drag.placement_offset as Vector2)
+	var torch_point: Array = torch_state.paper_position
 	var grid_transform: Transform2D = main.emblem_library._grid.get_global_transform_with_canvas()
+	var occupied_pointer: Vector2 = grid_transform * Vector2(float(torch_point[0]), float(torch_point[1])) - (light_drag.placement_offset as Vector2)
 	var occupied_local: Vector2 = grid_transform.affine_inverse() * occupied_pointer
-	check(
-		not main.emblem_library._grid._can_drop_data(occupied_local, light_drag)
-		and main.emblem_library._grid._preview_cell == occupied_cell
-		and main.emblem_library._grid._drop_preview.visible
-		and main.emblem_library._grid._drop_preview.color.r > main.emblem_library._grid._drop_preview.color.g,
-		"其他实例占用的候选格显示红色拒绝预览"
-	)
+	check(main.emblem_library._grid._can_drop_data(occupied_local, light_drag), "其他实例已占的位置仍接受元素贴纸重叠放置")
 	main.emblem_library._grid._drop_data(occupied_local, light_drag)
-	light_state = main.emblem_library.get_inventory_item(&"native_light")
-	check(
-		light_state.get("grid_x") == inventory_target.x
-		and light_state.get("grid_y") == inventory_target.y,
-		"被占用格提交失败后贴纸仍在原位置"
-	)
-	var outside_pointer: Vector2 = grid_transform * (Vector2(114, 16) + Vector2(-20, 0)) - (
-		light_drag.placement_offset as Vector2
-	)
-	var outside_local: Vector2 = grid_transform.affine_inverse() * outside_pointer
-	check(
-		not main.emblem_library._grid._can_drop_data(outside_local, light_drag)
-		and not main.emblem_library._grid._drop_preview.visible
-		and main.emblem_library._grid._preview_cell == Vector2i(-1, -1),
-		"超出吸附区域时隐藏预览且不产生边缘伪候选"
-	)
+	check(main.emblem_library.get_inventory_item(&"native_light").paper_position == torch_point and main.emblem_library.get_inventory_item(&"native_torch") == torch_state, "重叠放置只移动所选实例，不挤开原贴纸")
+	var before: Array = main.emblem_library.get_inventory_state()
+	var outside_local := Vector2(-40, 80)
+	check(not main.emblem_library._grid._can_drop_data(outside_local, light_drag), "指针位于纸面外时不接受投放")
+	main.emblem_library._grid._drop_data(outside_local, light_drag)
+	check(main.emblem_library.get_inventory_state() == before, "纸面外的无效提交保留全部实例和叠放顺序")
+	main.emblem_library.move_sticker(&"native_light", Vector2(65, 90))
 	var entry: Control = _entry_for_id(main, &"火把")
 	await motion(entry.get_global_transform_with_canvas() * Vector2(7, 7))
 	await button(true)

@@ -21,6 +21,8 @@ var artwork: Texture2D
 var back_artwork: Texture2D
 var tarot_back: Texture2D
 var tarot_reversed := false
+var lighting: Control
+var _paper_tint := Color.WHITE
 var _back_projection: InspectionCardSurface
 var back_tilt := Vector2.ZERO:
 	set(value):
@@ -40,7 +42,16 @@ var _choice_lift := 0.0
 var _choice_hover_tween: Tween
 
 
+func _sync_paper() -> void:
+	if _paper_tint == lighting.card_tint: return
+	_paper_tint = lighting.card_tint
+	if face_up or not tarot_back: queue_redraw()
+
+
 func _ready() -> void:
+	if lighting:
+		lighting.light_updated.connect(_sync_paper)
+		_sync_paper()
 	custom_minimum_size = CARD_SIZE
 	size = CARD_SIZE
 	pivot_offset = CARD_SIZE * 0.5
@@ -74,6 +85,7 @@ func prepare_back_projection() -> void:
 	art.size = CARD_SIZE
 	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	art.draw.connect(_draw_back.bind(art))
+	if lighting and not tarot_back: lighting.light_updated.connect(art.queue_redraw)
 	add_child(art)
 	_back_projection = InspectionCardSurface.new()
 	_back_projection.name = "DeckBackProjection"
@@ -146,11 +158,11 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2(2, 3), CARD_SIZE - Vector2(4, 3)), Color(0.10, 0.04, 0.03, 0.56))
 	draw_set_transform(Vector2(0, -_choice_lift))
 	if face_up:
-		draw_texture_rect(FRONT, Rect2(Vector2.ZERO, CARD_SIZE), false)
+		draw_texture_rect(FRONT, Rect2(Vector2.ZERO, CARD_SIZE), false, _paper_tint)
 		if artwork != null:
 			var factor := minf(144.0 / artwork.get_width(), 100.0 / artwork.get_height()) # 图片区等比缩放，保留原图像素
 			var art_size := artwork.get_size() * factor
-			draw_texture_rect(artwork, Rect2(Vector2(83, 55) - art_size * 0.5, art_size), false)
+			draw_texture_rect(artwork, Rect2(Vector2(83, 55) - art_size * 0.5, art_size), false, _paper_tint)
 		var title := String(definition.get("name", "迷宫商人" if definition.get("kind") == "shop" else "战斗遭遇"))
 		draw_string(FONT, Vector2(8, 129), title, HORIZONTAL_ALIGNMENT_CENTER, 150, TITLE_FONT_SIZE, Color(0.98, 0.91, 0.73))
 	elif not is_instance_valid(_back_projection) or not _back_projection.visible:
@@ -167,6 +179,6 @@ func _draw_back(canvas: CanvasItem, offset := Vector2.ZERO) -> void:
 		canvas.draw_texture(tarot_back, TAROT_ORIGIN)
 		if tarot_reversed: canvas.draw_set_transform(offset)
 	else:
-		canvas.draw_texture_rect(back_artwork, Rect2(Vector2.ZERO, CARD_SIZE), false)
+		canvas.draw_texture_rect(back_artwork, Rect2(Vector2.ZERO, CARD_SIZE), false, _paper_tint)
 		if not definition.has("back_art"):
-			canvas.draw_texture_rect(BACK_MARK, Rect2(35, 8, 96, 96), false)
+			canvas.draw_texture_rect(BACK_MARK, Rect2(35, 8, 96, 96), false, _paper_tint)

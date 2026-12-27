@@ -16,6 +16,7 @@ func _run() -> void:
 	root.add_child(shell)
 	shell.apply_display_mode(shell.DisplayMode.WINDOW_720P)
 	await create_timer(0.6).timeout
+	var render_size: Vector2i = shell.internal_viewport.size
 	var saved_collection: Dictionary = main.owned_card_collection.capture_state()
 	var body_font: Font = Settings.readable_font()
 	var names := {}
@@ -103,7 +104,7 @@ func _run() -> void:
 	check(extra.name_label.get_theme_font_size("font_size") < 10 and extra.name_clip.size == Vector2(61, 9), "新卡沿用应用参数，长名缩字仍限制在9px高")
 	profile.fit = false
 	check(Settings.apply_name_profile(self, profile, CARD_PREFS) == OK and extra.name_label.get_theme_font_size("font_size") == 10, "关闭长名缩字时真实卡面按调试字号裁切")
-	check(main.owned_card_collection.capture_state() == saved_collection and shell.internal_viewport.size == Vector2i(1280, 720) and shell.internal_viewport.canvas_transform == Transform2D.IDENTITY, "应用只改卡名显示，不改实例数据和游戏渲染方案")
+	check(main.owned_card_collection.capture_state() == saved_collection and shell.internal_viewport.size == render_size and shell.internal_viewport.get_visible_rect().size == Vector2(1280, 720) and shell.internal_viewport.canvas_transform == Transform2D.IDENTITY, "应用只改卡名显示，不改实例数据和游戏渲染方案")
 	shell.queue_free()
 	await process_frame
 	print("卡名字体应用：%d项，%d失败" % [assertions, failures])

@@ -12,7 +12,7 @@ const BattleLabEffectLibrary = preload("res://scripts/tools/battle_lab_effect_li
 const BattleController = preload("res://scripts/battle/battle_controller.gd")
 const BattleLogEntry = preload("res://scripts/battle/battle_log_entry.gd")
 const BattleFormulaPresenter = preload("res://scripts/battle/battle_formula_presenter.gd")
-const BattleElementResolver = preload("res://scripts/battle/battle_element_resolver.gd")
+const ActionPalette = preload("res://scripts/battle/battle_action_palette.gd")
 const BattleAttackEffectProfiles = preload("res://scripts/battle/battle_attack_effect_profiles.gd")
 const BattleAttackTrailRenderer = preload("res://scripts/battle/battle_attack_trail_renderer.gd")
 const LineupEditor = preload("res://scripts/tools/enemy_lineup_editor.gd")
@@ -21,7 +21,8 @@ const BATTLE_LOG_FONT: Font = preload("res://assets/fonts/chill_7.ttf")
 const SCENARIO_SAVE_PATH := "user://battle_lab_scenario.json"
 const ACTION_NAMES: Array[String] = ["近战", "远程", "法术", "治疗", "防御"]
 const ELEMENT_NAMES: Array[String] = ["火", "水", "木", "光", "暗"]
-const RACE_NAMES: Array[String] = ["人类", "精灵", "矮人", "造物", "元素", "亡灵", "魔族", "野兽", "植物", "无种族"]
+const RACE_NAMES: Array[String] = ["人类", "精灵", "矮人", "造物", "元素", "亡灵", "魔族", "野兽", "植物", "无种族", "虚灵"]
+const STEPS_PER_BATCH := 8 # 批量断言中为发射、命中和持续效果的额外事件步数留出空间
 const PRESET_IDS: Array[StringName] = [&"light_water", &"wood_fire", &"fire_heal", &"water_boundary", &"light_targets"]
 const PRESET_NAMES: Array[String] = ["3光＋2水", "2木＋2火", "五火治疗", "五水边界", "五光目标不足"]
 const SPEED_VALUES: Array[float] = [1.0, 2.0, 3.0] # 实验室连续播放可选择的战斗时间倍率
@@ -60,6 +61,7 @@ var _trace_lines: Array[String] = []
 var _battle_state_slots: Dictionary = {}
 var _visuals_enabled: bool = true
 var _fire_burn_visuals: Dictionary = {}
+var _keyword_fx := preload("res://scripts/battle/hand_drawn/presenter.gd").new()
 var _lineup_editor: LineupEditor
 
 var scenario_name_edit: LineEdit
@@ -98,6 +100,7 @@ func _ready() -> void:
 	battle_controller.name = "BattleLabController"
 	add_child(battle_controller)
 	battle_controller.battle_initialized.connect(_refresh_state_view)
+	_keyword_fx.bind(battle_controller, battle_effect_layer, _battle_state_slots)
 	battle_controller.formation_changed.connect(_sync_battle_formation_positions)
 	battle_controller.states_changed.connect(_on_states_changed)
 	battle_controller.action_resolved.connect(_on_action_resolved)
@@ -113,6 +116,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if not _playing or not _paused:
+		_keyword_fx.advance(delta * (SPEED_VALUES[_speed_index] if _playing else 1.0))
 	_sync_fire_burn_visuals()
 	if _playing and not _paused and battle_controller.is_running():
 		battle_controller.advance_time(delta * SPEED_VALUES[_speed_index])
@@ -805,6 +810,7 @@ func _load_saved_scenario() -> void:
 
 func _on_states_changed() -> void:
 	_update_live_state_visuals()
+	_keyword_fx.sync()
 	_sync_fire_burn_visuals()
 	_refresh_status()
 
@@ -843,12 +849,7 @@ func _on_action_resolved(
 	if is_instance_valid(actor_slot):
 		actor_slot.show_battle_action("%s → %s  %d" % [action_name, target_name, amount])
 	if is_instance_valid(target_slot):
-		var target_text := (
-			"受到 %d" % amount
-			if action_type in [CardData.ActionType.MELEE, CardData.ActionType.RANGED, CardData.ActionType.MAGIC]
-			else "%s +%d" % [action_name, amount]
-		)
-		target_slot.show_battle_action(target_text, true)
+		target_slot.show_battle_target_action(action_type, amount, battle_controller.battle_speed_multiplier)
 
 
 func _on_direct_damage_resolved(
@@ -901,24 +902,24 @@ func _on_projectile_launched(event: BattleEffectEvent) -> void:
 			(from_local + to_local) * 0.5 + normal * curve_offset * curve_direction,
 			to_local,
 		])
-	var visual_kind := event.visual_kind if event.visual_kind != &"" else _action_visual_kind(event.action_type)
-	var colors := _attack_element_colors(event.source) if event.is_base_action else {
-		"head": _element_attack_color(event.element_type),
-		"tail": _element_attack_color(event.element_type),
-	}
+	var visual_kind := event.visual_kind if event.visual_kind != &"" else BattleAttackEffectProfiles.action_kind(event.action_type)
+	var colors := ActionPalette.for_event(event)
 	BattleAttackTrailRenderer.play(
 		battle_effect_layer,
 		points,
 		BattleAttackEffectProfiles.get_profile(visual_kind),
 		colors["head"],
 		colors["tail"],
-		func() -> void: _play_element_impact(to_local, visual_kind, colors["head"]),
+		BattleAttackTrailRenderer.legacy_impact(_play_element_impact, to_local, visual_kind, colors["head"]),
 		battle_controller.battle_speed_multiplier,
 		event.projectile_speed_variant,
 		event.projectile_impact_delay,
 		event.sequence_index,
 		inverse.basis_xform(target_slot.get_global_rect().size).y,
-		Rect2(inverse * target_slot.get_global_rect().position, inverse.basis_xform(target_slot.get_global_rect().size))
+		Rect2(inverse * target_slot.get_global_rect().position, inverse.basis_xform(target_slot.get_global_rect().size)),
+		false,
+		visual_kind,
+		colors
 	)
 
 
@@ -941,39 +942,8 @@ func _sync_fire_burn_visuals() -> void:
 	BattleFireVisual.sync_targets(_fire_burn_visuals, battle_controller, _battle_state_slots, battle_effect_layer, FIRE_BACKGROUND_Z_INDEX, EFFECT_LAYER_Z_INDEX)
 
 
-func _action_visual_kind(action_type: CardData.ActionType) -> StringName:
-	match action_type:
-		CardData.ActionType.RANGED: return &"ranged_attack"
-		CardData.ActionType.MAGIC: return &"magic_attack"
-		CardData.ActionType.HEAL: return &"heal_action"
-		CardData.ActionType.DEFENSE: return &"defense_action"
-		_: return &"melee_attack"
-
-
-func _attack_element_colors(actor: BattleSquadState) -> Dictionary:
-	var result := {"head": EFFECT_COLOR_NONE, "tail": EFFECT_COLOR_NONE}
-	if actor == null or actor.squad_data == null:
-		return result
-	var groups := BattleElementResolver.get_element_groups(actor.get_rune_pattern_result())
-	if groups.is_empty():
-		return result
-	result["head"] = _element_attack_color(int(groups[0]["element"]))
-	result["tail"] = (
-		_element_attack_color(int(groups[1]["element"]))
-		if groups.size() >= 2
-		else result["head"]
-	)
-	return result
-
-
 func _element_attack_color(element_type: int) -> Color:
-	match element_type:
-		CardData.ElementType.LIGHT: return EFFECT_COLOR_LIGHT
-		CardData.ElementType.DARK: return EFFECT_COLOR_DARK
-		CardData.ElementType.FIRE: return EFFECT_COLOR_FIRE
-		CardData.ElementType.WATER: return EFFECT_COLOR_WATER
-		CardData.ElementType.WOOD: return EFFECT_COLOR_WOOD
-		_: return EFFECT_COLOR_NONE
+	return ActionPalette.element_color(element_type)
 
 
 func _play_element_impact(
@@ -1119,10 +1089,12 @@ func _refresh_state_view() -> void:
 		for row_key: String in live_by_row:
 			var states := live_by_row[row_key] as Array
 			states.sort_custom(func(left: BattleSquadState, right: BattleSquadState) -> bool: return left.formation_index < right.formation_index)
+			var row := state_rows[row_key] as HBoxContainer
 			for state: BattleSquadState in states:
-				var row := state_rows[row_key] as HBoxContainer
 				row.add_child(_make_squad_visual(state.squad_data, state))
 				_update_state_visual(state, _battle_state_slots[state])
+			# 开场突击与建队同步，等待下一帧排版会让所有号角重叠在行首。
+			row.notification(Container.NOTIFICATION_SORT_CHILDREN)
 		return
 	var preview_formations: Array[Dictionary] = []
 	preview_formations.append_array(scenario.build_enemy_formation())
@@ -1253,13 +1225,22 @@ func _update_state_visual(state: BattleSquadState, slot: BoardSlot) -> void:
 		var card_view := slot.get_primary_card_view()
 		if card_view != null:
 			card_view.set_art_mirrored(dragon.facing_right[state])
+	var active_runes := state.get_active_rune_slots()
 	slot.set_battle_status(
 		state.displayed_health,
 		state.displayed_armor,
 		state.remaining_cooldown,
 		state.get_buff_stacks(BattleRules.FATIGUE_BUFF_ID),
 		state.get_display_action_value(),
-		-1, null, [], {}, {}, {}, -1, {}, state.get_display_base_stats(state.get_active_rune_slots())
+		state.runtime_action_type_override,
+		state.get_rune_pattern_result(active_runes),
+		active_runes,
+		state.get_masked_rune_indices_by_card(),
+		battle_controller.get_spent_emblem_slots_by_card(state),
+		state.get_runtime_rune_overrides_by_card(),
+		-1,
+		state.get_masked_wound_indices_by_card(),
+		state.get_display_base_stats(active_runes)
 	)
 
 
@@ -1294,6 +1275,7 @@ func _return_to_configuration_preview() -> void:
 	_clear_outputs()
 	_refresh_state_view()
 	_update_live_state_visuals()
+	_keyword_fx.sync()
 	status_label.text = "配置预览（持续光环已重算）"
 
 
@@ -1303,8 +1285,9 @@ func _run_assertion() -> void:
 		return
 	_paused = true
 	_visuals_enabled = false
+	_keyword_fx.enabled = false
 	var event_steps := 0
-	var maximum_event_steps := scenario.max_batches * 8
+	var maximum_event_steps := scenario.max_batches * STEPS_PER_BATCH
 	while (
 		battle_controller.is_running()
 		and battle_controller.batch_count < scenario.max_batches
@@ -1323,6 +1306,8 @@ func _run_assertion() -> void:
 	report_text.text = "%s　%s\n执行批次：%d　最终时间：%.2f\n%s" % [heading, scenario.scenario_name, battle_controller.batch_count, battle_controller.elapsed_seconds, "未发现状态异常" if problems.is_empty() else "\n".join(problems)]
 	_playing = false
 	_visuals_enabled = true
+	_keyword_fx.enabled = true
+	_keyword_fx.clear()
 	_update_live_state_visuals()
 	_refresh_status()
 
@@ -1346,10 +1331,11 @@ func _run_combination_matrix() -> void:
 				matrix_scenario.player_squads[0]["runes"] = runes
 				matrix_scenario.random_seed = 100000 + action_type * 1000 + element_type * 100 + count
 				runner.start_battle(matrix_scenario.build_player_formation(), matrix_scenario.build_enemy_formation(), matrix_scenario.random_seed, false)
-				var batches := 0
-				while runner.is_running() and batches < matrix_scenario.max_batches:
+				# 一次推进不一定结束一个行动批次。火焰的逐跳事件也会单独推进。
+				var event_steps := 0
+				while runner.is_running() and event_steps < matrix_scenario.max_batches * STEPS_PER_BATCH:
 					runner.resolve_next_batch()
-					batches += 1
+					event_steps += 1
 				var problems := _collect_invariant_problems(runner)
 				if runner.is_running():
 					problems.append("未在上限内结束")
@@ -1424,6 +1410,7 @@ func _hide_formula_popup_after_pointer_transition(generation: int) -> void:
 
 
 func _clear_outputs() -> void:
+	_keyword_fx.clear()
 	BattleFireVisual.clear_targets(_fire_burn_visuals)
 	_log_entries.clear()
 	_log_by_group.clear()

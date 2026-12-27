@@ -67,6 +67,13 @@ func get_collection_state_for_save() -> Dictionary:
 	return _collection_state.duplicate(true)
 
 
+## 到期移出收藏的任务装备仍可用战前引用定位，避免把对象写入结算记录。
+func get_original_card(instance_id: StringName) -> OwnedCard:
+	for record: Dictionary in _collection_state.get("cards", []):
+		if record.instance_id == instance_id: return record.owned_card_ref
+	return null
+
+
 func get_row_squads(row_key: StringName) -> Array[SquadData]:
 	var result: Array[SquadData] = []
 	for squad_value: Variant in _row_squads.get(row_key, []) as Array:

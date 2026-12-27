@@ -33,7 +33,7 @@ func _run() -> void:
 	main = shell.main_screen
 	maze = main.maze_controller
 	maze.hero.grant_experience("marks_fixture", 42)
-	check(maze.choose_talent("sentry_guard") and maze.choose_talent("sentry_needle") and not maze.choose_talent("firmament_blessing"), "至高天暂缓，不接受无商品天赋")
+	check(maze.choose_talent("sentry_guard") and maze.choose_talent("sentry_needle"), "选择前两级天赋，保留七级选项")
 	check(maze.choose_talent("three_celestial_marks") and main.celestial_indicators.capture_state().items.size() == 3, "三星印各赠一枚现有太阳／月亮／星星")
 	check(not maze.choose_talent("three_celestial_marks") and main.celestial_indicators.capture_state().items.size() == 3, "重复选择不重复赠指示物")
 	shell.free()

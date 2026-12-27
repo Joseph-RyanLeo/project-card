@@ -13,16 +13,12 @@ signal expand_requested
 const EmblemLibraryEntryScript = preload("res://scripts/ui/emblem_library_entry.gd")
 const EmblemLibraryGridScript = preload("res://scripts/ui/emblem_library_grid.gd")
 const StickerInventoryScript = preload("res://scripts/data/emblem_sticker_inventory.gd")
-const FreeItemPlacement = preload("res://scripts/ui/free_item_placement.gd")
-const BOARD_TEXTURE: Texture2D = preload("res://assets/card_ui/emblems/source/sticker_board_horizontal.png")
-
-const BOARD_SIZE := Vector2(195.0, 148.0) # 横放工具箱按原图像素尺寸显示
+const BOARD_SIZE := Vector2(195.0, 148.0) # 与纸模型、库存位置共用原生坐标
 const NORMAL_ZOOM := 1.0 # 常规素材逻辑缩放
 const INSPECT_ZOOM := 4.0 # 检视素材相对原生像素放大倍数
 
 var _definitions: Array[Dictionary] = []
 var _entries: Array[Variant] = []
-var _title: Label
 var _scroll: ScrollContainer
 var _grid: Control
 var _inspect_mode := false
@@ -37,10 +33,10 @@ var _scraper_count: int = 0
 var fusion_busy := false
 var _hidden_item_ids: Array[StringName] = []
 var _event_reward_ids: Array[StringName] = []
-const RECEIPT_SHAKE := 5.0 # 每次入库工具箱的水平震动幅度
-const RECEIPT_SHAKE_SECONDS := 0.04 # 工具箱震动每一步的时间
+const RECEIPT_SHAKE := 5.0 # 每次入库贴纸页的水平震动幅度
+const RECEIPT_SHAKE_SECONDS := 0.04 # 贴纸页震动每一步的时间
 var _reserved_items_by_source := {}
-var _drop_stack_order: Array[StringName] = []
+var _tucked := true # 夹在书中或检视收起时只接收抽出操作，避免触碰纸面下的卡牌
 
 
 func return_sticker(state: Dictionary) -> bool:
@@ -73,34 +69,49 @@ func consume_returned(state: Dictionary) -> bool:
 func receive_stickers(states: Array) -> bool:
 	var normalized: Variant = _normalize_inventory_states(states)
 	if normalized == null: return false
-	var rarities := {}
-	for definition: Dictionary in _definitions:
-		rarities[String(definition.id)] = int(definition.get("rarity", -1))
-	if not _sticker_inventory.receive(normalized, rarities): return false
+	if not _sticker_inventory.receive(normalized): return false
 	_refresh_entries()
 	inventory_changed.emit()
 	return true
 
 
-func has_dropped_stickers() -> bool:
-	return get_inventory_state().any(func(item: Dictionary): return StickerInventoryScript.is_dropped(item))
+func set_tucked(value: bool) -> void:
+	_tucked = value
+	# 实纸收起时子项只绘制，不得先于书页或抽纸手势消费事件。
+	_scroll.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if value else Control.MOUSE_BEHAVIOR_INHERITED
+	_scraper.mouse_filter = Control.MOUSE_FILTER_IGNORE if value else Control.MOUSE_FILTER_STOP
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if value else Control.CURSOR_ARROW
+	tooltip_text = "抽出贴纸页" if value else ""
+	_sync_paper_light()
 
 
-func discard_dropped_stickers() -> void:
-	_sticker_inventory.discard_dropped()
-	_refresh_entries()
-	inventory_changed.emit()
+func _sync_paper_light() -> void:
+	var world := find_parent("WorldContent")
+	if not _inspect_mode and _tucked and world != null:
+		var lighting: Control = world.get_node("WoodWorld")
+		if not lighting.light_updated.is_connected(_sync_paper_light):
+			lighting.light_updated.connect(_sync_paper_light)
+		var center := lighting.get_global_transform_with_canvas().affine_inverse() * get_global_transform_with_canvas() * (size * 0.5)
+		modulate = lighting.surface_tint_at(center)
+	else:
+		modulate = Color.WHITE
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_POST_ENTER_TREE and is_node_ready():
+		_sync_paper_light()
 
 
 func _gui_input(event: InputEvent) -> void:
-	if not _inspect_mode and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		expand_requested.emit()
+	if _tucked and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		accept_event()
+		expand_requested.emit()
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_controls()
+	set_tucked(true)
 	_refresh_entries()
 	_set_display_layout()
 
@@ -114,7 +125,9 @@ func set_definitions(values: Array[Dictionary]) -> void:
 func set_inspect_mode(value: bool) -> void:
 	if _inspect_mode == value: return
 	_inspect_mode = value
-	if is_node_ready(): _set_display_layout()
+	if is_node_ready():
+		_set_display_layout()
+		set_tucked(not value)
 
 
 func set_drag_enabled(value: bool) -> void:
@@ -172,14 +185,6 @@ func get_inventory_item(instance_id: StringName) -> Dictionary:
 	return _sticker_inventory.get_item(instance_id)
 
 
-func cell_for_local_position(point: Vector2) -> Vector2i:
-	return _sticker_inventory.cell_for_local_position(point)
-
-
-func get_inventory_capacity() -> int:
-	return StickerInventoryScript.COLUMN_COUNT * StickerInventoryScript.ROW_COUNT
-
-
 func restore_inventory_state(states: Array) -> bool:
 	var normalized: Variant = _normalize_inventory_states(states)
 	if normalized == null or not _sticker_inventory.restore(normalized as Array):
@@ -226,54 +231,26 @@ func can_add_sticker(state: Dictionary) -> bool:
 	return _sticker_inventory.can_add(candidate)
 
 
-func move_sticker(instance_id: StringName, target_cell: Vector2i) -> bool:
-	if not _sticker_inventory.move(instance_id, target_cell):
-		return false
+func move_sticker(instance_id: StringName, point: Vector2) -> bool:
+	if not _sticker_inventory.move(instance_id, point): return false
 	_refresh_entries()
 	inventory_changed.emit()
 	return true
 
 
-func can_move_sticker(instance_id: StringName, target_cell: Vector2i) -> bool:
-	return _sticker_inventory.can_move(instance_id, target_cell)
-
-
-func try_move_sticker_global(instance_id: StringName, global_position: Vector2, drag_data: Dictionary) -> bool:
-	if not _drag_enabled or fusion_busy or not is_instance_valid(_grid):
-		return false
-	var local := _grid.get_global_transform_with_canvas().affine_inverse() * global_position
-	if EmblemLibraryGridScript.DROP_AREA.has_point(local):
-		var item := get_inventory_item(instance_id)
-		var span := 2 if bool(item.get("element_sticker", false)) else 1
-		var item_size := Vector2.ONE * (17.0 * span - 3.0)
-		var transform := _grid.get_global_transform_with_canvas()
-		var origin := InspectionItemDrag.placement_origin(transform, global_position, drag_data, transform.get_scale())
-		var point := FreeItemPlacement.clamp_origin(EmblemLibraryGridScript.DROP_AREA, item_size, origin) - EmblemLibraryGridScript.DROP_AREA.position
-		if not _sticker_inventory.move_to_drop(instance_id, point): return false
-		_refresh_entries()
-		bring_dropped_sticker_to_front(instance_id)
-		inventory_changed.emit()
-		sticker_drop_committed.emit(instance_id, drag_data.get("source_entry") as Control)
-		return true
-	if not move_sticker(instance_id, _grid.cell_for_drag(drag_data, global_position)): return false
+func try_move_sticker_global(instance_id: StringName, pointer: Vector2, drag_data: Dictionary) -> bool:
+	if not preview_sticker_move_global(instance_id, pointer, drag_data): return false
+	var transform := _grid.get_global_transform_with_canvas()
+	var origin := InspectionItemDrag.placement_origin(transform, pointer, drag_data, transform.get_scale())
+	if not move_sticker(instance_id, origin.round()): return false
 	sticker_drop_committed.emit(instance_id, drag_data.get("source_entry") as Control)
 	return true
 
 
-func preview_sticker_move_global(instance_id: StringName, global_position: Vector2, drag_data: Dictionary) -> bool:
-	if not is_instance_valid(_grid):
-		return false
-	var local := _grid.get_global_transform_with_canvas().affine_inverse() * global_position
-	if EmblemLibraryGridScript.DROP_AREA.has_point(local):
-		_grid.clear_move_preview()
-		return not get_inventory_item(instance_id).is_empty()
-	var cell: Vector2i = _grid.cell_for_drag(drag_data, global_position)
-	return _grid.show_move_preview(instance_id, cell)
-
-
-func clear_sticker_move_preview() -> void:
-	if is_instance_valid(_grid):
-		_grid.clear_move_preview()
+func preview_sticker_move_global(instance_id: StringName, pointer: Vector2, _drag_data: Dictionary) -> bool:
+	if _tucked or not _drag_enabled or fusion_busy or not is_instance_valid(_grid): return false
+	var local := _grid.get_global_transform_with_canvas().affine_inverse() * pointer
+	return Rect2(Vector2.ZERO, BOARD_SIZE).has_point(local) and not StickerInventoryScript.SCRAPER_AREA.has_point(local) and _sticker_inventory.can_move(instance_id, local)
 
 
 func _is_element_sticker_id(emblem_id: StringName) -> bool:
@@ -314,22 +291,11 @@ func get_display_bounds() -> Rect2:
 func _build_controls() -> void:
 	_empty_panel_style = StyleBoxEmpty.new()
 	add_theme_stylebox_override("panel", _empty_panel_style)
-	_board = TextureRect.new()
-	_board.name = "Board"
-	_board.texture = BOARD_TEXTURE
-	_board.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_board.stretch_mode = TextureRect.STRETCH_KEEP
-	_board.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_board = preload("res://scripts/ui/sticker_paper.gd").new()
+	_board.name = "StickerPaper"
 	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_board.z_index = -1
 	_board.size = BOARD_SIZE
 	add_child(_board)
-	_title = Label.new()
-	_title.name = "Title"
-	_title.add_theme_color_override("font_color", Color("f5df9b"))
-	_title.add_theme_font_size_override("font_size", 9)
-	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_title)
 	_scroll = ScrollContainer.new()
 	_scroll.name = "Scroll"
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
@@ -345,11 +311,11 @@ func _build_controls() -> void:
 	_scraper.name = "Scraper"
 	_scraper.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_scraper.texture = RuneStickerStyle.get_scraper_texture()
-	_scraper.size = _scraper.texture.get_size() # 工具位与凹槽随工具箱缩放，手持图独立显示
+	_scraper.size = _scraper.texture.get_size() # 工具位与凹槽随贴纸页缩放，手持图独立显示
 	_scraper.blade_point = RuneStickerStyle.get_scraper_hit_point()
 	_scraper.blade_rect = RuneStickerStyle.get_scraper_hit_rect()
 	_scraper.enabled = _drag_enabled and not fusion_busy and _scraper_count > 0
-	_scraper.position = Vector2(14, 48) # 原生刮刀在工具箱左侧工具区的位置
+	_scraper.position = Vector2(170, 27) - (_scraper.size * 0.5).round() # 纸页右上角的刀位
 	_scraper.action_mode_requested.connect(_on_scraper_action_mode_requested)
 	_scraper_groove = TextureRect.new()
 	_scraper_groove.name = "ScraperGroove"
@@ -365,20 +331,13 @@ func _build_controls() -> void:
 	add_child(_scraper)
 	_scraper_count_label = Label.new()
 	_scraper_count_label.name = "ScraperCount"
-	_scraper_count_label.position = Vector2(50, 83) # 数量标记避开原生刮刀和凹槽
-	_scraper_count_label.size = Vector2(30, 14) # 数量标记紧凑贴合工具区
+	_scraper_count_label.position = Vector2(155, 45)
+	_scraper_count_label.size = Vector2(37, 14)
+	_scraper_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_scraper_count_label.add_theme_font_size_override("font_size", 9)
-	_scraper_count_label.add_theme_color_override("font_color", Color("fff0a0"))
+	_scraper_count_label.add_theme_color_override("font_color", Color("553116"))
 	_scraper_count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_scraper_count_label)
-	var drop_label := Label.new()
-	drop_label.name = "TemporaryAreaLabel"
-	drop_label.text = "临时区域"
-	drop_label.position = Vector2(12, 94) # 临时区域名称位于工具区下部
-	drop_label.add_theme_font_size_override("font_size", 7) # 原生像素标注字号
-	drop_label.add_theme_color_override("font_color", Color(0.18, 0.10, 0.08, 0.65)) # 标注降低存在感
-	drop_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(drop_label)
 	set_scraper_count(_scraper_count)
 
 
@@ -392,17 +351,13 @@ func set_scraper_carried(carried: bool) -> void:
 
 
 func _set_display_layout() -> void:
-	if not is_instance_valid(_title) or not is_instance_valid(_scroll):
+	if not is_instance_valid(_scroll):
 		return
 	var zoom := INSPECT_ZOOM if _inspect_mode else NORMAL_ZOOM
 	scale = Vector2(zoom, zoom)
 	custom_minimum_size = BOARD_SIZE
 	size = custom_minimum_size
 	var board_size := get_board_size()
-	_title.position = Vector2(4.0, 4.0) # 标题放在底图左侧工具区内
-	_title.size = Vector2(87.0, 16.0) # 标题限制在底图左侧工具区
-	_update_title()
-	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_scroll.position = Vector2.ZERO
 	_scroll.size = board_size
 
@@ -419,54 +374,42 @@ func _refresh_entries() -> void:
 	for state: Dictionary in _sticker_inventory.get_items():
 		var definition := get_item_display_definition(state)
 		if not definition.is_empty(): display_definitions.append(definition)
-	var dropped_entries := {}
 	for definition: Dictionary in display_definitions:
 		var entry: Variant = EmblemLibraryEntryScript.new()
+		entry.free_placement = true
 		entry.configure(definition, _drag_enabled and not fusion_busy)
 		entry.visible = not StringName(definition.returned_state.instance_id) in _event_reward_ids
 		_sync_entry_state(entry)
 		entry.click_carry_requested.connect(_on_item_click_carry_requested)
-		entry.front_requested.connect(bring_dropped_sticker_to_front)
+		entry.front_requested.connect(_bring_to_front)
 		_grid.add_child(entry)
 		_entries.append(entry)
-		if StickerInventoryScript.is_dropped(definition.returned_state):
-			dropped_entries[StringName(String(definition.returned_state.instance_id))] = entry
-	_drop_stack_order = _drop_stack_order.filter(func(id: StringName): return dropped_entries.has(id))
-	for id: StringName in dropped_entries:
-		if id not in _drop_stack_order: _drop_stack_order.append(id)
-	for id: StringName in _drop_stack_order:
-		_grid.move_child(dropped_entries[id], _grid.get_child_count() - 1)
 	_grid.layout_entries(_entries)
-	_update_title()
 
 
-func bring_dropped_sticker_to_front(instance_id: StringName) -> void:
-	if not StickerInventoryScript.is_dropped(get_inventory_item(instance_id)): return
-	_drop_stack_order.erase(instance_id)
-	_drop_stack_order.append(instance_id)
+func _bring_to_front(instance_id: StringName) -> void:
+	# 抓起时只改变绘制顺序，成功放下才由库存写入新的叠放顺序。
 	for entry: Control in _entries:
 		if StringName(String(entry.definition.returned_state.instance_id)) == instance_id:
 			_grid.move_child(entry, _grid.get_child_count() - 1)
 			return
 
 
-func _update_title() -> void:
-	if not is_instance_valid(_title):
-		return
-	_title.text = "工具箱 %d/%d" % [
-		get_inventory_capacity() - _sticker_inventory.free_cell_count(),
-		get_inventory_capacity(),
-	]
-
-
 func _on_item_click_carry_requested(data: Dictionary, pointer_global_position: Vector2) -> void:
 	click_carry_requested.emit(data, pointer_global_position)
+
+
+func get_receipt_canvas_rect(instance_id: StringName) -> Rect2:
+	# 书压着大部分纸面。飞入动画落在露出的纸角，展开后仍使用贴纸本身的实际位置。
+	if _tucked and not _inspect_mode:
+		return get_global_transform_with_canvas() * Rect2(165, 30, 20, 20)
+	return get_item_canvas_rect(instance_id)
 
 
 func get_item_canvas_rect(instance_id: StringName) -> Rect2:
 	for entry: Control in _entries:
 		if StringName(String(entry.definition.returned_state.instance_id)) == instance_id:
-			return Rect2(entry._icon.get_global_transform_with_canvas().origin, entry._icon.size * entry._icon.get_global_transform_with_canvas().get_scale())
+			return entry._icon.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, entry._icon.size)
 	return Rect2()
 
 func animate_sticker_return(instance_id: StringName, release_center: Vector2) -> void:
@@ -483,7 +426,7 @@ func set_fusion_busy(value: bool, hidden_ids: Array[StringName] = []) -> void:
 
 
 func set_hidden_item_ids(instance_ids: Array[StringName]) -> void:
-	# 只隐藏演出中的实例图标，库存与格位不变；合成和开包共用这一显示接口。
+	# 只隐藏演出中的实例图标，库存与坐标不变；合成和开包共用这一显示接口。
 	_hidden_item_ids.assign(instance_ids)
 	for entry: Control in _entries:
 		_sync_entry_state(entry)

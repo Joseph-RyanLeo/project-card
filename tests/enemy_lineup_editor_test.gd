@@ -204,32 +204,49 @@ func _editor_workflow() -> Dictionary:
 	picker.select(0)
 	picker.item_selected.emit(0)
 	var sticker_pages: Array = workspace._sticker_pages
-	check(sticker_pages.map(func(page: Dictionary) -> String: return page.title) == ["基础纹章", "合成纹章", "符文贴纸", "伤势"], "工具箱合并为四页，按用途排序")
+	var categories := {"基础纹章": 0, "合成纹章": 1, "符文贴纸": 2, "伤势": 3}
+	var category_order: Array = sticker_pages.map(func(page: Dictionary): return categories[page.title])
+	var sorted_order := category_order.duplicate()
+	sorted_order.sort()
+	check(not sticker_pages.is_empty() and category_order == sorted_order and sticker_pages[0].title == "基础纹章", "贴纸目录按用途排序，分页由纸面初次可见范围决定")
 	var fusion_ids := {}
 	for recipe: Dictionary in EmblemFusionRecipes.RECIPES: fusion_ids[recipe.result] = true
-	check(sticker_pages[1].definitions.size() == fusion_ids.size() and sticker_pages[1].definitions.all(func(definition: Dictionary) -> bool: return fusion_ids.has(definition.id)), "合成产物全部集中在第二页")
+	var shown_fusions := {}
+	for page: Dictionary in sticker_pages:
+		if page.title != "合成纹章": continue
+		for definition: Dictionary in page.definitions: shown_fusions[definition.id] = true
+	check(shown_fusions == fusion_ids, "所有合成产物完整集中在合成分类页")
 	var shown_ids := {}
 	for page_index: int in sticker_pages.size():
 		workspace._set_sticker_page(page_index)
 		var page_items: Array = table.emblem_library.get_inventory_state()
-		check(page_items.size() == sticker_pages[page_index].definitions.size() and not page_items.any(EmblemStickerInventory.is_dropped), "第 %d 页所有贴纸均在格位内" % (page_index + 1))
+		var layout_valid: bool = page_items.size() == sticker_pages[page_index].definitions.size()
+		var rectangles: Array[Rect2] = []
 		for item: Dictionary in page_items:
 			var id := String(item.get("emblem_id", item.get("wound_id", "")))
 			shown_ids[id] = page_index
-	check(shown_ids.size() == table.emblem_library.get_definitions().size() - 1 and Builder.RUNE_MARKERS.keys().all(func(id: String) -> bool: return shown_ids.get(id) == 2), "保留所有已开放项目，五种元素与混沌贴纸集中在第三页")
-	workspace._set_sticker_page(2)
+			var point: Array = item.paper_position
+			var rectangle := Rect2(Vector2(float(point[0]), float(point[1])), EmblemStickerInventory.item_size(item))
+			layout_valid = layout_valid and EmblemStickerInventory.PAPER_AREA.encloses(rectangle) and not rectangle.intersects(EmblemStickerInventory.SCRAPER_AREA)
+			for previous: Rect2 in rectangles: layout_valid = layout_valid and not rectangle.intersects(previous)
+			rectangles.append(rectangle)
+		check(layout_valid, "第 %d 页全部贴纸在纸面内且初次展示不重叠" % (page_index + 1))
+	check(shown_ids.size() == table.emblem_library.get_definitions().size() - 1 and Builder.RUNE_MARKERS.keys().all(func(id: String): return shown_ids.has(id) and sticker_pages[int(shown_ids[id])].title == "符文贴纸"), "目录保留全部开放项目，五种元素与混沌属于符文贴纸分类")
+	var rune_page := int(shown_ids.get("火贴纸", -1))
+	check(rune_page >= 0, "符文贴纸分类保留火贴纸")
+	workspace._set_sticker_page(rune_page)
 	var fire: Callable = func(item: Dictionary) -> bool: return item.get("emblem_id") == "火贴纸"
 	var stock: Array = table.emblem_library.get_inventory_state().filter(fire)
-	check(stock.size() == 1 and table.emblem_library.consume_returned(stock[0]), "使用工具箱中的元素贴纸")
+	check(stock.size() == 1 and table.emblem_library.consume_returned(stock[0]), "使用纸面目录中的元素贴纸")
 	await process_frame
 	var restock: Array = table.emblem_library.get_inventory_state().filter(fire)
-	check(restock.size() == 1 and not stock.is_empty() and restock[0].instance_id != stock[0].instance_id, "消耗后自动补充同类贴纸")
+	check(restock.size() == 1 and not stock.is_empty() and restock[0].instance_id != stock[0].instance_id and restock[0].paper_position == stock[0].paper_position, "消耗后在原纸面位置补充同类贴纸的新实例")
 	workspace._set_sticker_page(0)
 	table._open_toolbox_inspection()
 	await create_timer(table.TOOLBOX_OPEN_SECONDS + 0.05).timeout
-	check(workspace._sticker_page_button.is_visible_in_tree() and workspace._sticker_page_button.text == "基础纹章 1/4", "展开工具箱显示分类页名")
+	check(workspace._sticker_page_button.is_visible_in_tree() and workspace._sticker_page_button.text == "基础纹章 1/%d" % sticker_pages.size(), "展开贴纸页显示分类与实际页数")
 	workspace._sticker_next.pressed.emit()
-	check(workspace._sticker_page_button.text == "合成纹章 2/4", "工具箱翻页按钮切换到合成纹章")
+	check(workspace._sticker_page_button.text == "%s 2/%d" % [sticker_pages[1].title, sticker_pages.size()], "翻页按钮显示下一页分类与实际页数")
 	await _capture_screen("sticker-pages")
 	table._close_toolbox_inspection(false)
 	var member: OwnedCard = variants.front()

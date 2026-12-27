@@ -70,7 +70,7 @@ def geo(name,verts,faces,c,b=0,style='matte'):
     bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
     if b:
         bmesh.ops.bevel(bm,geom=list(bm.edges)+list(bm.verts),offset=b,segments=2 if b>=.8 else 1,affect='EDGES',clamp_overlap=True,material=1)
-    if name=='Fractured stone' and parent.name in ('10_waystone','33_shrine'):
+    if name=='Fractured stone' and parent.name in ('10_waystone','23_glowcaps','33_shrine'):
         # 扁平基石的窄角倒角可能反折，只保留外凸轮廓。
         bmesh.ops.delete(bm,geom=list(bm.faces),context='FACES_ONLY')
         bmesh.ops.delete(bm,geom=list(bm.edges),context='EDGES_FACES')
@@ -413,7 +413,12 @@ def oak(i):
     for j,(x,y,z,w) in enumerate(clusters):
         start=V(path[2 if j<2 else 3])
         if j<4:
-            sweep('Bough',[start,(x*.38,y*.55,z*.64),(x*.8,y*.76,z*.72),(x,y,z*.91),(x,y,z)],
+            # 短枝从分叉点单调上扬，避免上层枝条先向下回折穿过自身。
+            curve=[start,(x*.38,y*.55,z*.64),(x*.8,y*.76,z*.72),(x,y,z*.91),(x,y,z)]
+            if i:
+                curve=[start.lerp(V((x,y,z)),u)-Z*(r*sag) for u,sag in
+                       ((0,0),(.29,.065),(.58,.13),(.84,.07),(1,0))]
+            sweep('Bough',curve,
                   [r*.58,r*.5,r*.37,r*.27,r*.19],pick(bark),9,'bark',2,.11)
         leafy_crown((x,y,z),w,rnd(0,3))
     for k in range(7):
@@ -465,25 +470,6 @@ def spiral(p,r,t,tail=False):
         pts.append(V(p)+V((cos(a)*d,0,sin(a)*d)))
     if tail:pts.append(V(p)+V((-.15*r,0,-1.63*r)))
     sweep('Spiral relief',pts,[t*(.33+.67*min(j/5,1,(len(pts)-j)/4)) for j in range(len(pts))],'16f5fc',9,'rune',1)
-def arch():
-    for side in (-1,1):
-        x=side*86
-        for j,(z,w,d,h) in enumerate([(14,70,72,28),(43,54,56,35),(79,44,49,39)]):
-            box('Abutment',(x,0,z),(w,d,h),pick(stone),4.6,rz(.055*side*j),'rock',.9)
-        moss((x,1,1),36,36,19,'7e9b2e')
-        rock((side*112,-24,.6),15,19)
-        tuft((side*103,16,8),23)
-    for i in range(7):
-        key=i==3
-        a=(i+.5)*pi/7
-        verts=[]
-        for t,r in [(-1,60 if key else 66),(-1,121 if key else 108),(0,126 if key else 111),(1,121 if key else 108),(1,60 if key else 66)]:
-            theta=a+t*(pi/14+.005)
-            verts.append((r*cos(theta),96+r*sin(theta)))
-        prism('Keystone' if key else 'Voussoir',(0,0,0),verts,68 if key else 50,'b9afa2' if key else pick(stone),4,rx(pi/2),'rock')
-    spiral((0,-34,186),19,3.5)
-    vine([(-114,-19,6),(-101,-31,39),(-75,-24,76),(-98,-24,115),(-84,-23,146),(-49,-26,171),(-21,-26,177)],4.6)
-    vine([(119,-17,9),(94,-28,47),(77,-26,85),(95,-25,124),(81,-25,151),(63,-21,169)],4.4)
 def monolith():
     pad(0,0,54,17,carpet=True)
     prism('Rune slab',(0,1,0),[(-34,7),(-37,64),(-28,98),(11,124),(32,94),(35,34),(22,6)],39,'a19990',5,rx(pi/2),'rock')
@@ -495,11 +481,9 @@ def monolith():
 
 
 def stump(i):
-    small=i==14
     snapped=i==12
-    r=31 if small else 42
-    h=46 if small else (102 if snapped else 82)
-    roots(r,7 if small else 8)
+    r,h=(42,102) if snapped else (31,46)
+    roots(r,8 if snapped else 7)
     def at(a,k,z):
         return polar(a,r*k,z*h)+V((-24*z*z if snapped else 0,0,0))
     n=14
@@ -518,38 +502,16 @@ def stump(i):
         for j in range(3):
             a=(.2+j*.256)*r
             turn('Growth ring',(-1,0,h*.996),[(-.45,a-1),(0,a-1),(.32,a),(.18,a+1),(-.44,a+1)],'c67b37',32,I,0,'wood',True)
-    if not small:
+    else:
         for a in [.3,3.43,4.53]:
             p=polar(a,r*1.46,21)
-            tuft(p,32 if snapped else 25,5,a)
+            tuft(p,32,5,a)
             bulb(p,(15,14,10),'78a337',name='Lichen')
-    if snapped:
         for a in [0,pi]:
             p=polar(a,46,9)
             sweep('Shoot',[p,p+polar(a,13,27),p+polar(a,20,48)],[3.5,3,1],'6a9437')
             for j in range(3):leaf(p+polar(a,7*j+7,16+14*j),a+j*2.6,23,9,12,7,pick(greens))
         moss((32,-21,0),25,21,42)
-def hollow():
-    center=V((0,0,43))
-    m=rz(-.48)@ry(pi/2)
-    # 空心木壳，两端均有内壁。
-    turn('Hollow core',center,[(-84,32),(-84,40),(81,40),(81,32)],'71371e',24,m,1,'wood',True)
-    for j in range(14):
-        a=tau*j/14
-        loops=[]
-        for z in [rnd(-99,-85),-70,2,65,rnd(84,91)]:
-            loops.append([center+m@polar(a+da*pi/14+.022*sin(z*.08),r,z) for da,r in [(-1,36),(-.99,43),(-.62,46),(.57,46),(.985,44),(1,36)]])
-        rings('Riven wood',loops,pick(bark),1.22,'wood')
-        if j in [6,7,8,9,10,11,12]:
-            sweep('Bark grain',[center+m@polar(a+.04*sin(z*.06+j),45.4,z) for z in [-61,-38,-18,12,38,60]],[.15,1.05,1.45,1.1,.76,.14],'7b3f28',6)
-    for end in (-1,1):
-        turn('Cut rim',center,[(end*z,r) for z,r in [(79,32),(83,32),(85,37),(84,41),(79,41)]],'de9349',24,m,.8,'wood',True)
-    moss((0,0,0),65,31,87)
-    tuft((-41,-24,12),26)
-    mushroom((-40,17,87),10,-.15,False,True)
-    mushroom((8,-5,91),16,.08,False,True)
-    for p in [(-51,-18,5),(66,-46,2),(7,-46,1)]:tuft(p,25)
-    sweep('Broken branch',[(-34,17,56),(-65,21,84),(-90,26,95)],[12,11,8],'99512b',10,'bark',2,.08)
 def bridge():
     pts=[(-104,0,4),(-84,4,15),(-69,4,40),(-43,3,50),(-19,2,78),(4,0,82),(32,2,50),(62,4,42),(85,3,15),(107,0,2)]
     arch=sweep('Root arch',pts,[3,12,15,19,21,22,20,15,11,2],'965030',16,'bark',3,.10,axis=V((1,0,0)))
@@ -613,7 +575,7 @@ def post(i):
         hoop(p+Z*50,12,4,'586278',rx(pi/2))
         nail((-40,-18,141),7)
         m=rz(-.44)
-        box('Amber glass',p,(39,39,47),'ffce44',2,m,'sun')
+        box('Lantern glass',p,(39,39,47),'ffce44',2,m,'sun')
         for side in [-1,1]:
             box('Mullion',p+m@V((0,side*20,0)),(3,4,43),'4c5261',.7,m,'metal')
             box('Mullion',p+m@V((side*20,0,0)),(4,3,43),'4c5261',.7,m,'metal')
@@ -621,7 +583,7 @@ def post(i):
             box('Iron band',p+Z*z,(51,51,8 if z else 4),'4c5261',1,m,'metal')
         for j in range(4):
             box('Frame',p+m@polar(pi*.25+j*pi*.5,28),(5,5,50),'51515b',.9,m,'metal')
-        box('Pitched cap',p+Z*35,(51,51,15),'697184',1.5,m,'metal',.24)
+        box('Pitched cap',p+Z*35,(51,51,15),'697184',.72,m,'metal',.24)
 
 
 
@@ -646,27 +608,17 @@ def briar():
     for x in [-47,0,45]:
         tuft((x,-17,7),39,8)
     crown((0,-31,18),32,.9)
-def flowers(bells):
-    tuft((0,0,3),31 if bells else 39,9)
+def daisies():
+    tuft((0,0,3),39,9)
     for j in range(6):
         leaf((0,0,2),j*tau/6+.28,43,13,rnd(18,41),15,pick(jade+greens),.11,False,True)
-    if bells:
-        for j,x in enumerate([-33,1,35]):
-            z=[91,118,104][j]
-            sweep('Stem',[(0,0,0),(0,0,48),(x*.34,3,z-4),(x*.76,0,z+8),(x,-5,z)],[4.5,3.8,3,2.4,2.2],'46942e',8,'round',4)
-            p=V((x,-5,z))
-            bulb(p,(7,7,5),'86b635',name='Calyx')
-            rings('Bell',[[p+polar(a,r,-h+f*cos(5*a)) for a in [k*tau/25 for k in range(25)]] for h,r,f in [(1,4,0),(6,10,0),(18,10,1),(27,16,4),(29,14,4),(24,9,2),(9,6,0)]],'9262ef',0,'round')
-            sweep('Pistil',[p,p-Z*37],2,'ffd671')
-            bulb(p-Z*37,(4,4,5),'ffac39',name='Pollen')
-    else:
-        for j,p in enumerate([V((15,0,69)),V((-25,-14,42))]):
-            sweep('Stem',[(0,0,0),p*.6+V((3,4,0)),p],[3.7,3.2,2.9],'499828')
-            m=rz(-.27 if j else .18)@rx(.84)
-            for k in range(6):
-                a=k*tau/6
-                bulb(p+m@polar(a,14), (15,9.5,6.5),'ffedb9',m@rz(a)@ry(-.13),12,name='Petal')
-            bulb(p+m@Z*6,(10,10,8),'ffae24',m,12,name='Pollen')
+    for j,p in enumerate([V((15,0,69)),V((-25,-14,42))]):
+        sweep('Stem',[(0,0,0),p*.6+V((3,4,0)),p],[3.7,3.2,2.9],'499828')
+        m=rz(-.27 if j else .18)@rx(.84)
+        for k in range(6):
+            a=k*tau/6
+            bulb(p+m@polar(a,14), (15,9.5,6.5),'ffedb9',m@rz(a)@ry(-.13),12,name='Petal')
+        bulb(p+m@Z*6,(10,10,8),'ffae24',m,12,name='Pollen')
 def acorn(p,m,s):
     turn('Acorn',p,[(z*s,r*s) for z,r in [(-24,1.7),(-19,11),(-10,18),(3,21),(13,19),(19,11)]],'e49541',14,m,0,'round')
     turn('Cupule',p,[(z*s,r*s) for z,r in [(9,18),(10,23),(14,23),(22,19),(27,10),(28,5)]],'834327',15,m,0,'round')
@@ -700,7 +652,7 @@ def fruit(i):
         for j,p in enumerate([(-23,-4,23),(3,-20,20),(24,1,18),(-2,4,38)]):
             m=rx(rnd(.38,1.14))@ry(rnd(-.65,.65))
             bulb(p,(17,17,16),pick(['7746d4','6742c1','8755e2']),m,13,name='Blueberry')
-            turn('Calyx',p,[(14,6),(17,5),(15,3),(13,1)],'482077',7,m,0,'round')
+            turn('Calyx',p,[(14,6),(17,5),(16.3,3),(14,2)],'482077',7,m,0,'round',True)
 def sprout(fern):
     tuft((0,0,3),34 if fern else 42,8)
     if not fern:
@@ -746,7 +698,7 @@ def pack():
     for s in [-1,1]:
         disk(p+V((s*22,0,0)),22.5,10,'9f542e',20,1,m,'Tie','wood')
         pts=[p+V((s*45,0,0))+m@polar(j*.44,1.5+j*.58) for j in range(27)]
-        sweep('Rolled canvas',pts,2.2,'355d31')
+        sweep('Rolled canvas',pts,[.73,1.25,1.6,1.76]+[1.82]*23,'355d31')
         nail((s*22,-25,90),2)
 
 def shrine():
@@ -774,19 +726,22 @@ def shrine():
         sweep('Flame',[(x,-56,h+20),(x,-56,h+26),(x+2,-56,h+37)],[2,4,.35],'ffce37',9,'sun')
 
 def make(i):
-    if i<=2:pine(i==2)
+    # 仅森林入口装载专用材质和造型，其他套件直接使用 setup / finish。
+    import pigment
+    from spirit import models
+    pigment.materials(i,mats,mat)
+    if i in models:models[i]()
+    elif i<=2:pine(i==2)
     elif i<=5:oak(i-3)
-    elif i==6:arch()
     elif i<=9:bluff(i)
     elif i==10:monolith()
     elif i in (22,23):caps(i==23)
-    elif i==11:hollow()
     elif i<=14:stump(i)
     elif i==15:bridge()
     elif i<=18:post(i)
     elif i==19:briar()
     elif i in (20,21):bush(i==21)
-    elif i in (24,25):flowers(i==25)
+    elif i==24:daisies()
     elif i<=29:fruit(i)
     elif i<=31:sprout(i==31)
     elif i==32:pack()
@@ -889,7 +844,7 @@ def finish(i,pack=None):
     slug=pack.code(i) if pack else code(i)
     name,label,x,y,w,h=(pack.items if pack else items)[i-1]
     # 以参考俯角下的剪影标定统一尺寸，再将底部移至原点。
-    angle={6:-.12,10:-.24,16:.13,17:-.13,18:-.20,32:-.42,33:-.38}.get(i,0)
+    angle={6:-.26,10:-.24,16:.13,17:-.13,18:-.20,32:-.42,33:-.38,34:-.59,35:-.29,36:-.19,39:-.83,40:-.44}.get(i,0)
     if pack:angle=pack.angles.get(i,0)
     if angle:
         for o,c,k in parts:
@@ -901,6 +856,11 @@ def finish(i,pack=None):
     sx=w*.01/(max(p.x for p in xyz)-min(p.x for p in xyz))
     sz=h*.01/(max(screen)-min(screen))
     scale=V((sx,sx,max(.73*sx,min(1.31*sx,sz+.24*(sz-sx)))))
+    if not pack:
+        from catalog import bounds
+        import pigment
+        if i in bounds:
+            scale=V([bounds[i][j]/(max(p[j] for p in xyz)-min(p[j] for p in xyz)) for j in range(3)])
     shift=V([.5*(min(p[j] for p in xyz)+max(p[j] for p in xyz)) for j in range(2)]+[min(p.z for p in xyz)])
     verts=[]
     faces=[]
@@ -916,6 +876,7 @@ def finish(i,pack=None):
         faces.extend([tuple(j+offset for j in f.vertices) for f in o.data.polygons])
     B.context.view_layer.update()
     tree=BVHTree.FromPolygons(verts,faces)
+    if not pack:lights=list(pigment.sources(parts))
     rgb=lambda s:V(tuple(bytes.fromhex(s)))
     rays=[polar(j*2.4,sqrt(1-z*z),z) for j in range(24) for z in [(j+.5)/12-1]]
     for o,c,k in parts:
@@ -925,7 +886,10 @@ def finish(i,pack=None):
         height=max(.01,max(p.z for p in points)-low)
         co=mesh.color_attributes.new(name='Pigment',type='FLOAT_COLOR',domain='CORNER')
         mesh.color_attributes.active_color=co
-        soft=k in ['round','leaf','blue','bark']
+        # 新款的弯木和瓦片沿曲率连续涂色，避免截段交界产生横向亮格。
+        highlight=not pack and not o.name.startswith(('Cleft root','Riven bark','Cedar shingle','Bargeboard','Felloe'))
+        soft=k in ('round','leaf','blue','bark') or (not pack and k in ('blade','wisp','gill'))
+        if not pack and i<=33 and i not in bounds:c=pigment.palette.get(c,c)
         norms=[V() for _ in points]
         for f in mesh.polygons:
             f.use_smooth=True
@@ -933,6 +897,7 @@ def finish(i,pack=None):
             for j in f.vertices:norms[j]+=f.normal*area
         norms=[n.normalized() for n in norms]
         colors=[]
+        base=rgb(c)
         for j,p in enumerate(points):
             n=norms[j]
             q=p+n*.15
@@ -943,7 +908,6 @@ def finish(i,pack=None):
                 hit=tree.ray_cast(q,u,22)[3]
                 if hit is not None:occ+=dot*(1-hit/22)
             t=(p.z-low)/height
-            base=rgb(c)
             color=base*(.87+.18*t)
             if k=='leaf':
                 color=rgb('0c4546').lerp(base,.52+t*.58)
@@ -963,7 +927,11 @@ def finish(i,pack=None):
             if k not in ('rune','sun','blue'):
                 color=rgb('21172a').lerp(color,1-min(.48,.074*occ))
             if pack:color=pack.tint(o,k,p,t,n,color,j)
+            else:color=pigment.shade(o,k,p,t,n,color,j,lights)
             colors.append(color)
+        mix={'round':.97,'bark':.88,'leaf':.86 if o.name.startswith('Canopy leaf') else .79,
+             'trunk':.96,'rock':.22,'blue':.98}.get(k,.72)
+        if not pack:mix={'limb':.49,'blade':.62,'canopy':.32,'needle':.66,'pendant':.62,'ivory':.64}.get(k,mix)
         custom=[]
         moss_faces={f.index for f in mesh.polygons if f.material_index==2}
         exposed={j for f in mesh.polygons if f.index not in moss_faces for j in f.vertices}
@@ -973,13 +941,15 @@ def finish(i,pack=None):
             f.material_index=1 if green and len(mesh.materials)>1 else 0
             for j in f.loop_indices:
                 idx=mesh.loops[j].vertex_index
-                mix={'round':.97,'bark':.88,'leaf':.86 if o.name.startswith('Canopy leaf') else .79,'trunk':.96,'rock':.22,'blue':.98}.get(k,.72)
                 n=f.normal.lerp(norms[idx],.94 if bevel or green else mix).normalized()
                 custom.append(n[:])
                 color=colors[idx]
                 if green:
-                    color=rgb('668934') if idx in exposed else rgb('91b537')*(.95+.07*n.z+.035*cos(points[idx].x*.26))
-                if bevel:color=color.lerp(rgb('ffeebf'),.08)
+                    edge,top=('668934','91b537') if pack else ('758245','a7b65c')
+                    color=rgb(edge) if idx in exposed else rgb(top)*(.95+.07*n.z+.035*cos(points[idx].x*.26))
+                if bevel:
+                    if pack:color=color.lerp(rgb('ffeebf'),.08)
+                    elif highlight:color=color.lerp(rgb('fff2eb'),.095+.119*max(0,f.normal.z))
                 if pack and not green and k in ('gem','gold'):
                     color=pack.facet(k,color,f.normal,bevel)
                 co.data[j].color_srgb=(*[min(1,max(v/255,0)) for v in color],1)
@@ -999,11 +969,14 @@ def finish(i,pack=None):
     parent['label']=label
     if pack:
         parent['version']=pack.revisions.get(i,1)
-    elif i in (3,4,5,20,21):
-        weld_canopy(i)
-        parent['version']=3
     else:
-        parent['version']=2 if i in (7,8,9,10,15,33) else 1
+        if i in (3,4,5,20,21):
+            weld_canopy(i)
+            # 布尔焊接和减面会微调叶尖。按最终包围盒再对齐底面中心。
+            corners=[V(v)+o.location for o,c,k in parts for v in o.bound_box]
+            centre=V([.5*(min(p[j] for p in corners)+max(p[j] for p in corners)) for j in (0,1)]+[min(p.z for p in corners)])
+            for o,c,k in parts:o.location-=centre
+        parent['version']=4 if i<=33 else 1
     folder=(pack.src if pack else src)/slug
     folder.mkdir(exist_ok=True)
     B.ops.wm.save_as_mainfile(filepath=str(folder/(slug+'.blend')),compress=True)
@@ -1023,6 +996,8 @@ def finish(i,pack=None):
     print('EXPORTED',slug,len(parts),len(o.data.loop_triangles),flush=True)
 
 if __name__=='__main__':
+    # 造型模块与命令行共享同一个场景、随机种子及分件列表。
+    sys.modules['build']=sys.modules[__name__]
     for i in [int(n) for n in sys.argv[sys.argv.index('--')+1:]] or range(1,len(items)+1):
         setup(i)
         make(i)

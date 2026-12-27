@@ -56,6 +56,8 @@ func _die(sides: int, face: int) -> void:
 
 func _finish_dice() -> void:
 	if is_instance_valid(maze._story_roll): maze._story_roll.finished.emit()
+	# 掷骰后的结果文字也会锁住下一次选择，走正式跳过入口完成这一阶段。
+	if is_instance_valid(maze._event_table): maze._event_table.finish_result_reveal()
 
 
 func _create_card(id: String) -> OwnedCard:
@@ -153,7 +155,7 @@ func _test_collapse() -> void:
 	check(maze.choose_story_option(1) and maze._story_owned("dwarven_mining_helmet").size() == 2, "三件防具满足门槛，1d10的10点损失一件")
 	_finish_dice()
 	_new_run()
-	check(_select_event("mine_collapse") and maze.choose_story_option(4) and maze.story_buffs[0].value == 2, "无条件躲避排入下场开场眩晕2秒")
+	check(_select_event("mine_collapse") and maze.choose_story_option(4) and maze.story_buffs[0].value == 2, "无条件躲避排入下场开场休眠2秒")
 	_new_run()
 	_create_card("ember_empty_bottle")
 	check(_select_event("mine_collapse") and maze.choose_story_option(3) and maze.run.selected_path.story_result.guaranteed and not is_instance_valid(maze._story_roll), "持有余烬空瓶直接祈祷成功")

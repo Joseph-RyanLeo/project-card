@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>迷宫牌 · 四张桌布</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101a1b;color:#eee9da;font:16px/1.6 system-ui,sans-serif}
+main{max-width:1400px;margin:auto;padding:clamp(12px,3vw,40px)}
+header,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between;padding-bottom:18px;border-bottom:1px solid #3e514c}
+h1{margin:0;font:600 25px/1.4 "Songti SC",serif;letter-spacing:2px}
+a{color:#ddebd8;text-underline-offset:5px}
+nav{margin:22px 0 16px}
+button{background:#1e302e;color:#cfe1d7;border:1px solid #465a51;border-radius:4px;font:inherit;cursor:pointer;padding:6px 18px}
+button[aria-pressed=true]{color:#ffe4a8;background:#3d3829;border-color:#b69661}
+button:hover,button:focus-visible{border-color:#ffe4a8}
+section{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+figure{margin:0}
+figcaption{color:#c7d7cd;padding:0 0 8px;font-size:14px}
+img,video{display:block;width:100%;height:auto;background:#0c1011}
+img{image-rendering:pixelated}
+figure a{display:block;outline:1px solid #42524c}
+p{color:#b6cbbf;margin:14px 0}
+h2{font-size:19px;font-weight:550;margin:36px 0 12px}
+video{max-width:1280px}
+@media(max-width:740px){section{grid-template-columns:1fr}button{padding:6px 10px}nav{gap:6px}}
+</style>
+<main>
+<header><h1>迷宫牌 · 四张桌布</h1><a href="#replay">看 30 秒实机演示 ↓</a></header>
+<nav aria-label="选择桌布">
+<button aria-pressed="true">灵染之森</button><button aria-pressed="false">扭曲矿脉</button>
+<button aria-pressed="false">冥河墓穴</button><button aria-pressed="false">嚼骨部落</button>
+</nav>
+<section>
+<figure><figcaption>白天　·　1280 × 1240</figcaption><a href="spirit_stained_forest-1.png"><img width="1280" height="1240" src="spirit_stained_forest-1.png" alt="灵染之森白天"></a></figure>
+<figure><figcaption>夜晚　·　1280 × 1240</figcaption><a href="spirit_stained_forest-3.png"><img width="1280" height="1240" src="spirit_stained_forest-3.png" alt="灵染之森夜晚"></a></figure>
+</section>
+<p>点击全景查看原图。这里单独展示桌布，棋盘与收藏册下方的地形也能看见。</p>
+<h2 id="replay">实机演示</h2>
+<video controls muted playsinline preload="metadata" src="four-maps.mp4"></video>
+<nav aria-label="视频分段"><button>00:00　森林</button><button>00:07.5　矿洞</button><button>00:15　墓穴</button><button>00:22.5　部落</button></nav>
+<p>每段依次展示事件桌、入夜、备战、开战与收藏。演示固定双方阵容，保留布景和抽屉的实际动画。</p>
+</main>
+<script>
+const names = ['spirit_stained_forest','twisted_vein','styx_tomb','bone_tribe']
+const [maps,chapters] = document.querySelectorAll('nav')
+const film = document.querySelector('video')
+Array.from(maps.children).forEach((item,k) => item.onclick = () => {
+  for (const entry of maps.children) entry.setAttribute('aria-pressed',String(entry===item))
+  document.querySelectorAll('figure img').forEach((img,i) => {
+    img.parentNode.href = img.src = names[k] + (i ? '-3.png' : '-1.png')
+    img.alt = item.textContent + (i ? '夜晚' : '白天')
+  })
+})
+Array.from(chapters.children).forEach((item,k) => item.onclick = () => {
+  film.currentTime = k*7.5
+  film.play()
+})
+</script>
+</html>

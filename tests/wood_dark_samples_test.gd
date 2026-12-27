@@ -14,6 +14,8 @@ var sample_nodes: Array[SampleVisual] = []
 func _run() -> void:
 	create_timer(55).timeout.connect(func(): push_error("木暗样板验收超时"); quit(1))
 	Profiles.reload_profiles(false)
+	for element: StringName in [&"wood_pierce", &"dark_repeat"]:
+		Renderer.Catalog.set_live(element, -1) # 本用例专门验证保留的原画图集
 	var atlas := SampleVisual.WOOD_ATLAS.get_image()
 	for row: int in 3:
 		var head := atlas.get_region(Rect2i(4 * 160, row * 450, 160, 150))

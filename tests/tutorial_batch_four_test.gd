@@ -196,7 +196,7 @@ func _test_trial() -> void:
 	if is_instance_valid(main._inspection_tween) and main._inspection_tween.is_running(): await main._inspection_tween.finished
 	await _capture("sticker-slots")
 	var item: Dictionary = main.emblem_library.get_inventory_state()[0]
-	check(main.emblem_library.move_sticker(StringName(item.instance_id), Vector2i(3, 6)), "试用纹章可在工具箱内移动")
+	check(main.emblem_library.move_sticker(StringName(item.instance_id), Vector2(54, 88)), "试用纹章可在工具箱内移动")
 	await process_frame
 	check(not main.profile_progress.profile.tutorial.read_hints.has("supply_first:emblems"), "挪动纹章不能提前完成教学")
 	var owner: OwnedCard = main._inspection_owned_card
@@ -240,9 +240,12 @@ func _test_trial_spell() -> void:
 	if not check(await _hint("supply_first:spell_card", 4.0) != null, "右键目标牌后才介绍卡面和法术类别"): return
 	await _input_at(Vector2(630, 350), MOUSE_BUTTON_RIGHT)
 	if not check(await _hint("supply_first:spell_prepare", 4.0) != null, "退出检视后显示拖动准备提示"): return
+	var world: Control = main.world_content.get_node("WoodWorld")
+	check(await _until(func(): return world._drawer_openness == Vector4(0, 1, 0, 0)), "选路时的法术教学只展开左下法术抽屉")
 	check(main._on_spell_preparation_drop_requested({"owned_card": owned, "source_type": &"collection"}, 0), "通过正式落槽入口准备教学法术")
 	var finished_key := "supply_first:spell_prepare"
 	check(await _until(func(): return main.profile_progress.run.read_story_nodes.has(finished_key)), "仅实际准备后标记教学完成")
+	check(await _until(func(): return world._drawer_openness == Vector4.ZERO), "法术教学结束后恢复选路布景")
 	check(main.load_run_from_path(main.run_save_path) and main.prepared_spell_instance_ids.has(lesson_id) and main.profile_progress.run.read_story_nodes.has(finished_key), "读档保留法术槽和教学完成状态")
 
 

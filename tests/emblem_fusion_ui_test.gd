@@ -117,9 +117,9 @@ func _run() -> void:
 	main._emblem_recipe_discovery.discovered.clear()
 	main._emblem_recipe_discovery.encountered.clear()
 	main.emblem_library.restore_inventory_state([])
-	main.emblem_library.return_sticker({"instance_id": &"sword", "emblem_id": &"长剑", "grid_x": 0, "grid_y": 0})
-	main.emblem_library.return_sticker({"instance_id": &"torch", "emblem_id": &"火把", "grid_x": 1, "grid_y": 0})
-	main.emblem_library.return_sticker({"instance_id": &"bread", "emblem_id": &"面包", "grid_x": 2, "grid_y": 0})
+	main.emblem_library.return_sticker({"instance_id": &"sword", "emblem_id": &"长剑", "paper_position": [25, 80]})
+	main.emblem_library.return_sticker({"instance_id": &"torch", "emblem_id": &"火把", "paper_position": [55, 80]})
+	main.emblem_library.return_sticker({"instance_id": &"bread", "emblem_id": &"面包", "paper_position": [85, 80]})
 	var source_card: CardView
 	for slot: Control in main._get_collection_card_slots():
 		var owned: OwnedCard = slot.get_meta("owned_card", null)
@@ -146,13 +146,14 @@ func _run() -> void:
 	var drag_data: Dictionary = entry_for(&"sword")._build_drag_data(Vector2(7, 7), false)
 	var grid: Control = main.emblem_library._grid
 	var toolkit_point: Vector2 = entry_for(&"torch").get_global_rect().get_center()
-	check(not grid._can_drop_data(grid.get_global_transform_with_canvas().affine_inverse() * toolkit_point, drag_data), "工具箱中的可配对纹章格仍拒绝合成")
+	check(grid._can_drop_data(grid.get_global_transform_with_canvas().affine_inverse() * toolkit_point, drag_data) and main._emblem_fusion_overlay == null, "纸面上可配对纹章允许重叠摆放，但不在库存内合成")
 	drag_data.drag_visual.free()
 	await click(entry_for(&"sword").get_global_rect().get_center())
 	check(not main._click_carry_data.is_empty() and main._inspection_surface._fusion_targets.size() == 1 and main._inspection_surface._fusion_targets[0].rect == main._get_emblem_slot_rect(target_index), "拖动时仅卡牌可合成纹章显示紫色呼吸光")
 	await capture("card-highlight")
 	await click(toolkit_point)
-	check(main._emblem_fusion_overlay == null and main.emblem_library.get_inventory_state() == before, "真实点击工具箱另一材料不打开公式、不消耗材料")
+	check(main._emblem_fusion_overlay == null and main.emblem_library.get_inventory_state().size() == before.size() and main.emblem_library.get_inventory_item(&"torch").paper_position == [55.0, 80.0], "真实点击另一纸面材料只重叠放置，不打开公式或消耗材料")
+	main.emblem_library.restore_inventory_state(before)
 	await click(entry_for(&"sword").get_global_rect().get_center())
 	var target_local: Vector2 = left_slot.position + Vector2(7, 7)
 	await click(main._inspection_surface.card_canvas_point(target_local))
@@ -211,7 +212,7 @@ func _run() -> void:
 	var fixed_card: Vector2 = surface.position
 	check(overlay._fusion_point.is_equal_approx(fixed_target) and overlay._fusion_point.distance_to(overlay._result_rest) > 40, "合成点固定在卡牌目标纹章原槽，取代材料正中间")
 	var result: Dictionary = owned.emblem_slots[target_index]
-	check(result.emblem_id == &"火焰剑" and result.instance_id != &"card_torch" and not result.has("grid_x") and main.emblem_library.get_inventory_item(&"torch").emblem_id == &"火把", "新纹章替换卡上原槽，工具箱另一纹章保持不变")
+	check(result.emblem_id == &"火焰剑" and result.instance_id != &"card_torch" and not result.has("paper_position") and main.emblem_library.get_inventory_item(&"torch").emblem_id == &"火把", "新纹章替换卡上原槽，工具箱另一纹章保持不变")
 	check(main._inspection_card_view._fusion_hidden_emblem_slot == target_index, "贴回前隐藏卡上新纹章，避免双影")
 	# 蓄力可能被连点加速缩至几帧，逐帧观察实际后退，不在固定延迟后才取样。
 	var furthest_pullback_x: float = overlay._second.position.x

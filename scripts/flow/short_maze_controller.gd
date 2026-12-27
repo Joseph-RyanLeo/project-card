@@ -2,6 +2,8 @@ class_name ShortMazeController
 extends Node
 
 ## 一局迷宫的协调器：复用Main的收藏、商店、资源板与战斗，不复制这些系统。
+signal card_quest_rewarded(card: OwnedCard)
+
 const CrtProjection = preload("res://scripts/ui/crt_projection.gd")
 const FocusOutline = preload("res://scripts/ui/focus_outline.gd")
 const EncounterBuilder = preload("res://scripts/flow/enemy_encounter_builder.gd")
@@ -12,6 +14,7 @@ const Progress = preload("res://scripts/data/hero_progress_state.gd")
 const Rewards = preload("res://scripts/data/maze_reward_service.gd")
 const Sentry = preload("res://scripts/data/sentry_indicator.gd")
 const HeroRuntime = preload("res://scripts/battle/battle_hero_runtime.gd")
+const FIRMAMENT_BASES := {"upper_right": Vector2(149, 36), "lower_left": Vector2(35, 132)} # 两枚空柱座相对圆盘外框的顶面中心
 const SentryView = preload("res://scripts/ui/sentry_indicator_view.gd")
 const Decor = preload("res://scripts/data/event_decor.gd")
 const EventTable = preload("res://scripts/ui/event_card_table.gd")
@@ -47,7 +50,7 @@ const CardServiceSlot = preload("res://scripts/ui/card_service_slot.gd")
 const CardLanding = preload("res://scripts/ui/card_landing.gd")
 static var TEXT_FONT: Font = preload("res://scripts/ui/ui_typography.gd").font()
 const SentryStyle = preload("res://scripts/ui/sentry_indicator_style.gd")
-const SENTRY_MOVE_SECONDS: float = 0.30 # 哨位从鼠标落点移动到区域角落的时长
+const SENTRY_MOVE_SECONDS: float = 0.30 # 哨位从放下处移动到部署位置的时长
 const PANEL_POSITION := Vector2(189, 0) # 普通事件与上半世界共用原稿顶边
 const PANEL_SIZE := Vector2(902, 351) # 新事件棋盘原生尺寸
 const BATTLE_BOARD_EXIT_SECONDS := 0.34 # 上半视角的战斗准备板滑出屏幕所需时间
@@ -88,6 +91,7 @@ var story_score: int = 0
 var story_shop_discount: bool = false
 var fortify_complete: bool = false
 var last_reward: Dictionary = {}
+var _pending_card_quest_rewards: Array[OwnedCard] = [] # 保留领奖时移除的实例，保存成功后才通知界面
 var next_sentry_id: int = 1
 var _main: Control
 var _panel: PanelContainer
@@ -123,6 +127,7 @@ var _event_reward_previews: Dictionary = {}
 var _event_reward_in_flight: Array[Dictionary] = []
 var _event_reward_flight: Control
 var _event_gold_flight: EventCoins
+var _event_gold_continue: BaseButton
 var _event_gold_label: EventGoldAmount
 var _event_gold_remaining := 0
 var _event_board_slide: Tween
@@ -233,6 +238,7 @@ func new_run(seed_value: int) -> void:
 	_equipment_lesson_pending = false
 	_main._gameplay_teaching_toast.clear()
 	if _main.profile_progress.run.stage in ["selection", "preview"]: return
+	_pending_card_quest_rewards.clear()
 	_clear_event_food_selection()
 	_cancel_event_presentations()
 	var old_hint := _main.get_node_or_null("TaskHint")
@@ -572,7 +578,6 @@ func deal_developer_event(definition: Dictionary) -> bool:
 
 func choose_talent(id: String) -> bool:
 	if _main.is_smith_tutorial(): return false
-	if id == "firmament_blessing": return false
 	var previous := _capture_transaction()
 	if not hero.choose_talent(id):
 		return false
@@ -611,8 +616,9 @@ func select_path(id: String, index: int = -1) -> bool:
 	if index < 0 or index >= run.paths.size() or run.paths[index].path_id != id: return false
 	if not _main.profile_progress.run.get("supplies", []).is_empty() or not hero.pending_talent_levels.is_empty() or not run.select_path(id, index):
 		return false
+	var nyx: OwnedCard
 	if index == designated:
-		var nyx := _story_owned("nyx_contract_demon")[0] as OwnedCard
+		nyx = _story_owned("nyx_contract_demon")[0] as OwnedCard
 		nyx.progress_by_source[OwnedCard.NYX_ROADS_PROGRESS] = int(nyx.progress_by_source.get(OwnedCard.NYX_ROADS_PROGRESS, 0)) + 1
 	if run.round_index == 0:
 		for pack: Dictionary in run.get_pending_start_packs():
@@ -642,6 +648,8 @@ func select_path(id: String, index: int = -1) -> bool:
 			seen_events.append(id)
 	if not _commit_transaction(previous):
 		return false
+	if nyx != null and nyx.progress_by_source[OwnedCard.NYX_ROADS_PROGRESS] == OwnedCard.NYX_ROADS_REQUIRED:
+		card_quest_rewarded.emit(nyx)
 	_main._developer_event_test.capture_retry_point()
 	if run.get_round_kind() == "shop":
 		enter_selected_shop()
@@ -890,14 +898,14 @@ func _update_trial_emblem_hint(hint: Control) -> void:
 		text = "把纹章包开出的纹章拖到高亮的空槽上。"
 		for item: Dictionary in _main.emblem_library.get_inventory_state():
 			var id := StringName(item.instance_id)
-			if _trial_pack_item(id): targets.append(_main.emblem_library.get_item_canvas_rect(id))
+			if _trial_pack_item(id): targets.append(_main.emblem_library.get_receipt_canvas_rect(id))
 		for slot: int in owner.emblem_slots.size():
 			if owner.emblem_slots[slot].is_empty():
 				targets.append(surface.card_canvas_rect(_main._get_emblem_slot_rect(slot)))
 		if not owner.emblem_slots.any(func(slot: Dictionary) -> bool: return slot.is_empty()):
 			text = "这张随从没有空纹章槽。收起检视，换一张随从。"
 	else:
-		text = "展开检视卡旁的工具箱。"
+		text = "展开检视卡旁的贴纸页。"
 		if is_instance_valid(_main._inspection_library_toggle):
 			hint.action_rect = _hint_control_rect(_main._inspection_library_toggle)
 			targets.append(hint.action_rect)
@@ -1149,6 +1157,9 @@ func show_task_hint() -> void:
 	if dialog.action_rect.has_area() and is_instance_valid(_main._inspection_overlay): _main._inspection_overlay.set_process_input(false)
 	dialog.inspection_dim = _main._inspection_dim
 	_main.add_child(dialog)
+	if key == SPELL_TEACHING_STEPS[2]:
+		_main._refresh_side_trays()
+		dialog.tree_exited.connect(_main._refresh_side_trays, CONNECT_DEFERRED | CONNECT_ONE_SHOT)
 	if key == "supply_first:emblems": _update_trial_emblem_hint(dialog)
 	if battle_intro_step == "battle_wounds" and not waiting_for_inspection:
 		_main.show_gameplay_teaching("tutorial:step:wounds", _main.GameplayTeachingToast.DEFAULT_SECONDS, true)
@@ -1593,7 +1604,13 @@ func _grant_emblem(id: String, receipt: String) -> bool:
 	return _main.emblem_library.receive_stickers([state])
 
 
-func complete_event(take_reward: bool = true, discard_confirmed: bool = false, source_button: BaseButton = null) -> bool:
+func complete_event(take_reward: bool = true, _discard_confirmed: bool = false, source_button: BaseButton = null) -> bool:
+	if is_instance_valid(_event_gold_flight):
+		if take_reward and is_instance_valid(source_button) and source_button == _find_exit_button(complete_event.bind(true)) and not is_instance_valid(_event_gold_continue):
+			_event_table.finish_result_reveal()
+			_event_gold_continue = source_button
+			_event_gold_flight.burst_remaining()
+		return false
 	if is_instance_valid(_event_table) and _event_table.finish_result_reveal(): return false
 	if _event_presentation_busy(): return false
 	if run.step != RunState.Step.EVENT or run.get_round_kind() == "shop" or run.selected_path.has("mining_progress") or (take_reward and run.selected_path.get("reward") in ["enhance_card", "story"] and not run.selected_path.has("story_result") and not run.selected_path.has("enhancement_result")):
@@ -1602,14 +1619,8 @@ func complete_event(take_reward: bool = true, discard_confirmed: bool = false, s
 	var from_button := is_instance_valid(source_button)
 	var awards: Array[Dictionary] = []
 	awards.assign(event.get("reward_items", []))
-	# 刚领到的超额贴纸先飞到临时区，玩家整理后再沿原有流程确认离开。
-	var show_overflow := from_button and awards.any(func(item: Dictionary) -> bool:
-		return item.kind == "sticker" and EmblemStickerInventory.is_dropped(_main.emblem_library.get_inventory_item(StringName(item.id))))
-	if not from_button: source_button = _find_exit_button(complete_event.bind(take_reward))
-	if not show_overflow and not discard_confirmed and not _main.confirm_temporary_sticker_discard(source_button): return false
 	var previous := _capture_transaction()
 	_main._close_toolbox_inspection(false)
-	if not show_overflow: _main.emblem_library.discard_dropped_stickers()
 	var cost := int(event.get("cost", 0))
 	var gold_awarded := 0
 	if take_reward and not bool(event.get("reward_claimed", false)):
@@ -1667,9 +1678,7 @@ func complete_event(take_reward: bool = true, discard_confirmed: bool = false, s
 		_main.profile_progress.run.supplies.append(supply)
 	var animate_awards := from_button and not awards.is_empty()
 	var origins := _event_reward_origins(awards, source_button) if animate_awards else {}
-	if show_overflow:
-		event.erase("reward_items")
-	elif not run.complete_event():
+	if not run.complete_event():
 		_rollback_transaction(previous)
 		return false
 	else:
@@ -1679,8 +1688,8 @@ func complete_event(take_reward: bool = true, discard_confirmed: bool = false, s
 		and _event_table.is_visible_in_tree() and _event_table.get_global_rect().intersects(_main.get_viewport_rect())
 	)
 	if animate_awards: _event_reward_in_flight.assign(awards)
-	if not _commit_transaction(previous, not show_overflow, not (animate_awards or animate_board)): return false
-	if animate_awards: _play_event_reward_flight(origins, show_overflow)
+	if not _commit_transaction(previous, true, not (animate_awards or animate_board)): return false
+	if animate_awards: _play_event_reward_flight(origins)
 	elif animate_board: _retract_event_board()
 	return true
 
@@ -1804,7 +1813,7 @@ func _story_blocked_reason(option: Dictionary, target: OwnedCard, before_selecti
 	if option.has("requires_race") and not _story_minions().any(func(card: OwnedCard) -> bool: return int(card.card_data.race_type) == int(option.requires_race)): return "需要拥有符合种族的随从"
 	if option.has("food_choices"):
 		if not before_selection and _selected_story_food(option).size() != FOOD_DELIVERY_COUNT:
-			return "请从工具箱拖入三枚食物纹章"
+			return "请从贴纸页拖入三枚食物纹章"
 	for key: String in ["sticker_cost", "requires_sticker"]:
 		if option.has(key) and _story_stickers(String(option[key])).is_empty(): return "需要纹章「%s」" % option[key]
 	for outcome: Dictionary in option.outcomes:
@@ -2269,13 +2278,11 @@ func _sync_story_equipment_growth() -> void:
 	_main.owned_card_collection.set_run_equipment_growth(action, health)
 
 
-func leave_shop(discard_confirmed: bool = false) -> bool:
+func leave_shop(_discard_confirmed: bool = false) -> bool:
 	if run.step != RunState.Step.EVENT or run.get_round_kind() != "shop":
 		return false
-	if not discard_confirmed and not _main.confirm_shop_leave(): return false
 	var previous := _capture_transaction()
 	_main._close_toolbox_inspection(false)
-	_main.emblem_library.discard_dropped_stickers()
 	story_shop_discount = false
 	if not run.complete_event():
 		_rollback_transaction(previous)
@@ -2333,6 +2340,7 @@ func deploy_sentry(id: String, region: String) -> bool:
 			capacity += int(rewards.config.talents.sentry_needle.confirmed_rules.extra_capacity) if hero.has_talent("sentry_needle") else 0
 			if hero.has_talent("sentry_unbreakable"): capacity *= int(rewards.config.talents.sentry_unbreakable.confirmed_rules.capacity_multiplier)
 			var placement := sentry.duplicate(true)
+			placement.erase("ritual_base")
 			placement.merge({"region": region, "capacity": capacity, "remaining": capacity, "deployed_level": hero.level})
 			deployed.append(placement)
 			return _commit_transaction(previous)
@@ -2346,8 +2354,8 @@ func recall_sentry(region: String) -> bool:
 		if sentry.region == region:
 			var previous := _capture_transaction()
 			var inventory_state := {"instance_id": sentry.instance_id, "visual_variant": sentry.visual_variant}
-			if sentry.has("stock_position"):
-				inventory_state["stock_position"] = sentry.stock_position
+			for key: String in ["stock_position", "spell_position"]:
+				if sentry.has(key): inventory_state[key] = sentry[key]
 			stock.append(inventory_state)
 			deployed.erase(sentry)
 			return _commit_transaction(previous)
@@ -2528,12 +2536,15 @@ func _settle_task_scrolls(battle_id: String) -> void:
 
 func resolve_secret_missions(expired_rewards: Dictionary = {}) -> void:
 	for id: String in expired_rewards:
-		_grant_secret_mission_reward(int(expired_rewards[id]), "secret_mission:%s" % id)
+		if _grant_secret_mission_reward(int(expired_rewards[id]), "secret_mission:%s" % id) and _main._battle_snapshot != null:
+			var expired: OwnedCard = _main._battle_snapshot.get_original_card(StringName(id))
+			if expired != null: _pending_card_quest_rewards.append(expired)
 	for item: OwnedCard in _main.owned_card_collection.get_cards():
 		if not item.mission_complete(): continue
 		var reward := int(item.progress_by_source.get(OwnedCard.MISSION_REWARD, -1))
 		item.progress_by_source[OwnedCard.MISSION_DONE] = 1
-		_grant_secret_mission_reward(reward, "secret_mission:%s" % item.instance_id, item)
+		if _grant_secret_mission_reward(reward, "secret_mission:%s" % item.instance_id, item):
+			_pending_card_quest_rewards.append(item)
 		if reward not in [3, 5]:
 			_main._remove_owned_instance_from_rows(item.instance_id)
 			_main.owned_card_collection.remove_by_instance_id(item.instance_id)
@@ -2541,34 +2552,51 @@ func resolve_secret_missions(expired_rewards: Dictionary = {}) -> void:
 			_main._refresh_owned_card_status_visuals(item)
 
 
-func _grant_secret_mission_reward(reward: int, receipt: String, item: OwnedCard = null) -> void:
+func finish_card_quest_rewards(committed: bool) -> void:
+	var pending := _pending_card_quest_rewards
+	_pending_card_quest_rewards = []
+	if committed:
+		for card: OwnedCard in pending: card_quest_rewarded.emit(card)
+
+
+## 随机奖励允许部分发放。没有任何可发项、到期装备无法保留时不播领奖动画。
+func _grant_secret_mission_reward(reward: int, receipt: String, item: OwnedCard = null) -> bool:
 	match reward:
-		0: _main.run_reward_state.add_gold(50)
-		1: _grant_mission_stickers(10, false, [], receipt)
+		0: return _main.run_reward_state.add_gold(50)
+		1: return _grant_mission_stickers(10, false, [], receipt)
 		2:
-			for _pack: int in 2: _grant_pack(true, true, false)
+			var granted := false
+			for _pack: int in 2:
+				if _grant_pack(true, true, false): granted = true
+			return granted
 		3:
 			if item != null:
 				item.apply_permanent_growth(OwnedCard.STAT_BASE_VALUE, 6)
 				item.apply_permanent_growth(OwnedCard.STAT_MAX_HEALTH, 10)
-		4: _grant_mission_cards(CardData.CardType.EQUIPMENT, 5)
+				return true
+		4: return _grant_mission_cards(CardData.CardType.EQUIPMENT, 5)
 		5:
 			if item != null:
 				item.apply_permanent_growth(OwnedCard.STAT_BASE_VALUE, -3)
 				item.progress_by_source[OwnedCard.MISSION_ZEAL] = 10
+				return true
 		6:
-			_grant_mission_cards(CardData.CardType.RESOURCE, 10)
+			var granted := _grant_mission_cards(CardData.CardType.RESOURCE, 10)
 			var pick := _story_card("ghost_pick")
-			if pick != null: _main.owned_card_collection.create_card(pick, run.rng)
-		7: _grant_mission_stickers(4, true, [], receipt)
-		8: _grant_mission_stickers(2, true, ["万能贴纸", "混沌贴纸"], receipt)
+			if pick != null and _main.owned_card_collection.create_card(pick, run.rng) != null: granted = true
+			return granted
+		7: return _grant_mission_stickers(4, true, [], receipt)
+		8: return _grant_mission_stickers(2, true, ["万能贴纸", "混沌贴纸"], receipt)
 		9:
 			_main.profile_progress.run["secret_mission_unlimited_scraper"] = true
 			_main.scraper_count = maxi(_main.scraper_count, 1)
 			_main.emblem_library.set_scraper_count(_main.scraper_count)
+			return true
+	return false
 
 
-func _grant_mission_cards(type: int, count: int) -> void:
+func _grant_mission_cards(type: int, count: int) -> bool:
+	var granted := false
 	var shop: OrdinaryShopService = _main.ordinary_shop_service
 	var definitions: Array[CardData] = _main._get_shop_card_definitions()
 	var no_reserved: Array[CardData] = []
@@ -2579,11 +2607,13 @@ func _grant_mission_cards(type: int, count: int) -> void:
 			return card.card_type == type and (type != CardData.CardType.RESOURCE or card.resource_type == CardData.ResourceType.MINERAL))
 		var drawn := shop.draw_card_candidate(pool, run.rng, shop.count_owned_cards(owned))
 		if drawn == null: break
-		_main.owned_card_collection.create_card(drawn, run.rng, no_reserved, false, {"kind": "mission", "name": "隐秘任务"})
+		if _main.owned_card_collection.create_card(drawn, run.rng, no_reserved, false, {"kind": "mission", "name": "隐秘任务"}) != null: granted = true
+	return granted
 
 
-func _grant_mission_stickers(count: int, rune: bool, names: Array, receipt: String) -> void:
-	if not _main.run_pack_enabled("emblem_pack") and not rune: return
+func _grant_mission_stickers(count: int, rune: bool, names: Array, receipt: String) -> bool:
+	if not _main.run_pack_enabled("emblem_pack") and not rune: return false
+	var granted := false
 	var shop: OrdinaryShopService = _main.ordinary_shop_service
 	var definitions: Array[Dictionary] = _main._get_shop_sticker_definitions()
 	var no_picks: Array[Dictionary] = []
@@ -2593,7 +2623,9 @@ func _grant_mission_stickers(count: int, rune: bool, names: Array, receipt: Stri
 			return (sticker.get("target", "emblem") == "rune") == rune and (names.is_empty() or String(sticker.id) == names[index]))
 		var drawn := shop._draw_sticker(candidates, run.rng)
 		if drawn.is_empty(): continue
-		_main.emblem_library.receive_stickers([{"instance_id": "%s:%d" % [receipt, index], "emblem_id": drawn.id, "temporary": false, "source": "secret_mission", "element_sticker": rune}])
+		if _main.emblem_library.receive_stickers([{"instance_id": "%s:%d" % [receipt, index], "emblem_id": drawn.id, "temporary": false, "source": "secret_mission", "element_sticker": rune}]):
+			granted = true
+	return granted
 
 
 func _grant_task_scroll_reward(kind: int, receipt: String) -> void:
@@ -2628,17 +2660,15 @@ func apply_task_completions(progress: ProfileProgress) -> bool:
 
 
 
-func continue_after_battle(discard_confirmed: bool = false) -> bool:
+func continue_after_battle(_discard_confirmed: bool = false) -> bool:
 	_main._record_run_diagnostic("next_day_requested", {}, true)
 	if run.step in [RunState.Step.BATTLE_RESULT, RunState.Step.ENDED] and not run.battle_results.is_empty() and not String(run.battle_results.back().ending).is_empty():
 		return _main.finish_maze_run()
 	if run.step != RunState.Step.BATTLE_RESULT or not hero.pending_talent_levels.is_empty():
 		return false
-	if not discard_confirmed and not _main.confirm_temporary_sticker_discard(_main.continue_next_level_button): return false
 	var previous := _capture_transaction()
 	var was_event_battle := run.is_event_battle()
 	_main._close_toolbox_inspection(false)
-	_main.emblem_library.discard_dropped_stickers()
 	if not run.continue_after_battle():
 		_rollback_transaction(previous)
 		return false
@@ -2697,17 +2727,27 @@ func validate_state(snapshot: Dictionary) -> bool:
 	var limit := int(rewards.config.talents.sentry_alchemy.confirmed_rules.inventory_limit) if candidate_hero.has_talent("sentry_alchemy") else int(rewards.config.sentry.inventory_limit)
 	if snapshot.stock.size() > limit or snapshot.deployed.size() > 3:
 		return false
+	var bases: Array[String] = []
 	for sentry: Variant in snapshot.stock + snapshot.deployed:
 		if not sentry is Dictionary or Sentry.from_state(sentry) == null or String(sentry.instance_id) in ids:
 			return false
-		if sentry.has("stock_position"):
-			var position_value: Variant = sentry.stock_position
+		if sentry.has("ritual_base"):
+			if not sentry.ritual_base is String or sentry.has("stock_position"): return false
+			var base := String(sentry.ritual_base)
+			if not candidate_hero.has_talent("firmament_blessing") or sentry not in snapshot.stock or base not in FIRMAMENT_BASES or base in bases:
+				return false
+			bases.append(base)
+		for key: String in ["stock_position", "spell_position"]:
+			if not sentry.has(key): continue
+			var position_value: Variant = sentry[key]
 			if not position_value is Array or position_value.size() != 2:
 				return false
 			for component: Variant in position_value:
 				if not (component is float or component is int) or not is_finite(float(component)) or float(component) < 0.0:
 					return false
-			if float(position_value[0]) > 151.0 or float(position_value[1]) > 146.0:
+			# 库存保留旧存档校验上限，法术区按抽屉实际尺寸校验。
+			var bounds: Vector2 = Vector2(151, 146) if key == "stock_position" else _main.SPELL_PREPARATION_TRAY_SCRIPT.TRAY_SIZE - SentryIndicatorStyle.DISPLAY_SIZE
+			if float(position_value[0]) > bounds.x or float(position_value[1]) > bounds.y:
 				return false
 		ids.append(String(sentry.instance_id))
 	for sentry: Dictionary in snapshot.deployed:
@@ -2762,6 +2802,9 @@ func validate_state(snapshot: Dictionary) -> bool:
 				if key == "kind" and not definition.get("tutorial", false) and path.kind in ["free_event", "paid_event"] and definition.kind in ["free_event", "paid_event"]: continue
 				if key == "options" and path.get("reward") == "story":
 					if not story_events.matches_saved_options(definition, path.get(key)): return false
+					continue
+				if key == "rune_outcomes" and path.get("reward") == "story":
+					if not StoryEvents.matches_saved_rune_outcomes(definition[key], path.get(key)): return false
 					continue
 				if path.get(key) != definition[key]:
 					return false
@@ -2825,6 +2868,7 @@ func _valid_event_battle(path: Dictionary, day_number: int) -> bool:
 func restore_state(snapshot: Dictionary) -> bool:
 	if not validate_state(snapshot):
 		return false
+	_pending_card_quest_rewards.clear()
 	_clear_event_food_selection()
 	_cancel_event_presentations()
 	if is_instance_valid(_scraper_handoff): _scraper_handoff.free()
@@ -2956,7 +3000,9 @@ func _rollback_transaction(previous: Dictionary) -> void:
 func _commit_transaction(previous: Dictionary, commit_discoveries: bool = false, refresh_interface: bool = true) -> bool:
 	resolve_secret_missions()
 	_refresh_collection()
-	if _main.save_run_to_path(_main.run_save_path, commit_discoveries) != OK:
+	var committed: bool = _main.save_run_to_path(_main.run_save_path, commit_discoveries) == OK
+	finish_card_quest_rewards(committed)
+	if not committed:
 		_rollback_transaction(previous)
 		_main.play_area_label.text = "保存失败，本次选择与奖励已回退，请重试。"
 		return false
@@ -3040,6 +3086,14 @@ func _build_ui() -> void:
 		host.add_child(zone)
 		zone.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_sentry_zones[region] = zone
+	for base: String in FIRMAMENT_BASES:
+		var socket := Control.new()
+		socket.name = base
+		socket.mouse_filter = Control.MOUSE_FILTER_PASS
+		socket.size = SentryStyle.DISPLAY_SIZE
+		socket.position = (FIRMAMENT_BASES[base] - socket.size * 0.5).round()
+		_status._hero_panel.add_child(socket)
+		_sentry_zones[base] = socket
 
 
 func _clear_children(parent: Node) -> void:
@@ -3179,7 +3233,7 @@ func refresh() -> void:
 	_sync_event_reward_visibility()
 	_main._sync_tabletop_panel_anchors()
 	_update_status()
-	_main._refresh_enemy_side_trays()
+	_main._refresh_side_trays()
 	var choice_key := "%d:%d:%s" % [run.day, run.round_index, JSON.stringify(run.paths)] if run.step == RunState.Step.CHOOSING else ""
 	if not _initial_pack_presenting and is_instance_valid(_event_table) and not choice_key.is_empty() and choice_key == _last_dealt_key and hero.pending_talent_levels.is_empty():
 		_panel.visible = not _main.ordinary_shop_open
@@ -3194,7 +3248,6 @@ func refresh() -> void:
 		_main.battle_result_panel.visible = not choosing_talent and not _main._viewing_result_battlefield
 	_main.start_battle_button.visible = preparing and can_start_battle()
 	_main.ordinary_shop_entry_button.visible = preparing and run.step == RunState.Step.EVENT and run.get_round_kind() == "shop" and not _main.ordinary_shop_open
-	_main.battle_seed_panel.visible = false
 	_main.battle_seed_random_button.disabled = true
 	_main.battle_seed_spin.get_line_edit().editable = false
 	if is_instance_valid(_main.debug_new_shop_button):
@@ -3262,9 +3315,7 @@ func refresh() -> void:
 		_label("选择%d级天赋（本局生效）" % hero.pending_talent_levels[0])
 		for id: String in hero.get_pending_choices():
 			var definition: Dictionary = rewards.config.talents[id]
-			var talent_button := _button("%s　%s" % [definition.display_name, definition.source_text], choose_talent.bind(id))
-			talent_button.disabled = id == "firmament_blessing"
-			if talent_button.disabled: talent_button.text += "（商品内容暂缓）"
+			_button("%s　%s" % [definition.display_name, definition.source_text], choose_talent.bind(id))
 	elif run.step == RunState.Step.CHOOSING:
 		show_panel = true
 		_event_table = EventTable.new()
@@ -3371,16 +3422,32 @@ func _refresh_sentry_views(preparing: bool) -> void:
 	_sentry_views.clear()
 	var sentries_visible: bool = (preparing or _main.current_phase == _main.GamePhase.BATTLE) and run.step not in [RunState.Step.ENDED, RunState.Step.BATTLE_RESULT] and hero.pending_talent_levels.is_empty()
 	_sentry_bar.visible = preparing and sentries_visible
+	var unlocked := hero.has_talent("firmament_blessing")
+	for base: String in FIRMAMENT_BASES:
+		_sentry_zones[base].tooltip_text = "放入一枚哨位，可取回" if unlocked else "选择七级天赋「至高天」后可放置哨位"
+	var stock_index := 0
 	for sentry: Dictionary in stock:
+		# 柱座是库存的另一处展示位置，不加入战斗快照，也不会被战后清理。
+		if sentry.has("ritual_base"):
+			var base := String(sentry.ritual_base)
+			var icon := _create_sentry_view(sentry, base, _sentry_zones[base], preparing)
+			icon.visible = _sentry_bar.visible
+			_sentry_views[base] = icon
+			continue
 		var stock_view := _create_sentry_view(sentry, "stock", _sentry_bar, preparing)
 		var saved_position: Array = sentry.get("stock_position", [])
-		stock_view.position = Vector2(float(saved_position[0]), float(saved_position[1])) if saved_position.size() == 2 else _main.celestial_indicators.get_inventory_slot_position(stock.find(sentry), StringName(sentry.instance_id))
+		stock_view.position = Vector2(float(saved_position[0]), float(saved_position[1])) if saved_position.size() == 2 else _main.celestial_indicators.get_inventory_slot_position(stock_index, StringName(sentry.instance_id))
+		stock_index += 1
 	for sentry: Dictionary in deployed:
 		var region: String = sentry.region
 		# 排容器会撑大直接子节点；复用自由布局的投放区承载固定大小图标。
 		var host: Control = _sentry_zones[region]
 		var view := _create_sentry_view(sentry, region, host, preparing)
-		view.position = Vector2.ZERO if region == "spells" else Vector2(host.size.x - view.size.x, 0) # 法术哨位在左上角，前后排哨位在右上角
+		if region == "spells":
+			var point: Array = sentry.get("spell_position", [])
+			view.position = Vector2(point[0], point[1]) if not point.is_empty() else _main.spell_preparation_tray.SENTRY_ORIGIN
+		else:
+			view.position = Vector2(host.size.x - view.size.x, 0)
 		view.visible = sentries_visible
 		_sentry_views[region] = view
 	_main._refresh_drag_availability()
@@ -3608,7 +3675,7 @@ func _build_story_food_delivery(options: Array, has_target: bool) -> void:
 	var area := Rect2(paper.position + Vector2(paper.size.x - EventItemDelivery.WIDTH, 0), Vector2(EventItemDelivery.WIDTH, paper.size.y))
 	paper.size.x -= EventItemDelivery.WIDTH + EventItemDelivery.COLUMN_GAP
 	_event_item_delivery.setup(_event_table, area, "拖入食物纹章或随从" if has_target else "拖入食物纹章", _main)
-	var open := _button("打开工具箱", _open_food_delivery_toolbox, _event_table)
+	var open := _button("打开贴纸页", _open_food_delivery_toolbox, _event_table)
 	open.name = "OpenDeliveryToolbox"
 	_event_item_delivery.set_open_button(open)
 
@@ -3727,6 +3794,7 @@ func _cancel_event_presentations() -> void:
 	if is_instance_valid(_event_reward_flight): _event_reward_flight.free()
 	if is_instance_valid(_event_gold_flight): _event_gold_flight.free()
 	_event_gold_flight = null
+	_event_gold_continue = null
 	_event_gold_remaining = 0
 	if is_instance_valid(_event_table): _event_table._tabletop_header.reset_gold_transfer()
 	_event_reward_flight = null
@@ -3770,9 +3838,13 @@ func _play_event_gold(after: Callable = Callable()) -> void:
 		header.set_gold_delta(amount - remaining)
 		header.land_gold_coin())
 	flight.finished.connect(func():
+		var button := _event_gold_continue
+		_event_gold_continue = null
 		_event_gold_flight = null
 		header.settle_gold_transfer()
 		if after.is_valid(): after.call()
+		elif is_instance_valid(button) and button.is_visible_in_tree() and button == _find_exit_button(complete_event.bind(true)):
+			complete_event(true, false, button)
 		show_task_hint.call_deferred(), CONNECT_ONE_SHOT)
 	# 等纸面 VBox 排完版后，按实际金币文字的位置起飞。
 	await get_tree().process_frame
@@ -3785,6 +3857,8 @@ func _play_event_gold(after: Callable = Callable()) -> void:
 		if not is_instance_valid(flight) or _event_gold_flight != flight: return
 		origin = _event_gold_label.amount_canvas_origin()
 	flight.play(_event_gold_remaining, origin, _event_table.gold_target)
+	# 排版等待期间已点击时，时间表到这里才创建。
+	if is_instance_valid(_event_gold_continue): flight.burst_remaining()
 
 
 func _retract_event_board() -> void:
@@ -3870,7 +3944,7 @@ func _event_reward_origins(awards: Array[Dictionary], button: BaseButton) -> Dic
 	return origins
 
 
-func _play_event_reward_flight(origins: Dictionary, show_overflow: bool) -> void:
+func _play_event_reward_flight(origins: Dictionary) -> void:
 	var cards: Array[Dictionary] = []
 	var other_items: Array[Dictionary] = []
 	for item: Dictionary in _event_reward_in_flight:
@@ -3885,9 +3959,8 @@ func _play_event_reward_flight(origins: Dictionary, show_overflow: bool) -> void
 	_panel.hide()
 	var finish := func():
 		_event_reward_in_flight.clear()
-		if cards.is_empty() and not show_overflow: _main.set_world_view(previous_view)
+		if cards.is_empty(): _main.set_world_view(previous_view)
 		refresh()
-		if show_overflow: _main._open_toolbox_inspection()
 		show_task_hint.call_deferred()
 	var play_cards := func():
 		_event_reward_in_flight.clear()
@@ -3930,7 +4003,8 @@ func _play_story_roll(sides: int, result: int, after_roll: Callable = Callable()
 func update_battle_display() -> void:
 	if _main.current_phase != _main.GamePhase.BATTLE or _main.battle_controller.hero_runtime == null:
 		return
-	_update_status()
+	# 战斗数值刷新不推进路线时段，也不覆盖独立桌面预览选中的地图。
+	_sync_status()
 	var runtime: HeroRuntime = _main.battle_controller.hero_runtime
 	for region: String in _sentry_views:
 		var view: Control = _sentry_views[region]
@@ -3959,15 +4033,18 @@ func can_drop_sentry(id: String, region: String) -> bool:
 		return false
 	var source_region := ""
 	for sentry: Dictionary in stock:
-		if sentry.instance_id == id: source_region = "stock"
+		if sentry.instance_id == id: source_region = String(sentry.get("ritual_base", "stock"))
 	for sentry: Dictionary in deployed:
 		if sentry.instance_id == id: source_region = String(sentry.region)
 	if source_region.is_empty():
 		return false
 	if source_region == region:
-		return region == "stock"
+		return region in ["stock", "spells"]
 	if region == "stock":
-		return stock.size() < _inventory_limit()
+		return source_region in FIRMAMENT_BASES or stock.size() < _inventory_limit()
+	if region in FIRMAMENT_BASES:
+		if not hero.has_talent("firmament_blessing") or (source_region not in FIRMAMENT_BASES and source_region != "stock"): return false
+		return not stock.any(func(item: Dictionary) -> bool: return item.get("ritual_base", "") == region)
 	if region not in ["front", "back", "spells"]:
 		return false
 	for sentry: Dictionary in deployed:
@@ -3975,12 +4052,25 @@ func can_drop_sentry(id: String, region: String) -> bool:
 	return true
 
 
-func drop_sentry(id: String, region: String) -> bool:
+func drop_sentry(id: String, region: String, local: Vector2 = Vector2.INF) -> bool:
 	if not can_drop_sentry(id, region): return false
+	if region in FIRMAMENT_BASES or region == "stock":
+		for item: Dictionary in stock:
+			if item.instance_id != id: continue
+			var previous := _capture_transaction()
+			item.erase("stock_position")
+			if region == "stock": item.erase("ritual_base")
+			else: item["ritual_base"] = region
+			return _commit_transaction(previous)
 	for sentry: Dictionary in deployed:
 		if sentry.instance_id != id: continue
 		if region == "stock": return recall_sentry(String(sentry.region))
 		var previous := _capture_transaction()
+		# 首次部署或跨区返回沿用默认／已存位置，只有法术区内再次摆放才手动定位。
+		if region == "spells" and sentry.region == region and local.is_finite():
+			var icon_size := SentryIndicatorStyle.DISPLAY_SIZE
+			var origin := (local - icon_size * 0.5).round().clamp(Vector2.ZERO, _sentry_zones.spells.size - icon_size)
+			sentry["spell_position"] = [origin.x, origin.y]
 		sentry.region = region
 		return _commit_transaction(previous)
 	return deploy_sentry(id, region)
@@ -4003,7 +4093,7 @@ func drop_sentry_at(id: String, pointer: Vector2) -> bool:
 	var local: Vector2 = target.local
 	if region == "stock":
 		return _place_sentry_in_stock(id, local)
-	if not drop_sentry(id, region):
+	if not drop_sentry(id, region, local):
 		return false
 	var view: Control = _sentry_views.get(region)
 	if is_instance_valid(view):
@@ -4022,11 +4112,13 @@ func _place_sentry_in_stock(id: String, local: Vector2) -> bool:
 	for sentry: Dictionary in deployed:
 		if sentry.instance_id == id:
 			var entry := {"instance_id": sentry.instance_id, "visual_variant": sentry.visual_variant}
+			if sentry.has("spell_position"): entry["spell_position"] = sentry.spell_position
 			stock.append(entry)
 			deployed.erase(sentry)
 			break
 	for sentry: Dictionary in stock:
 		if sentry.instance_id == id:
+			sentry.erase("ritual_base")
 			sentry["stock_position"] = [placement.x, placement.y]
 			return _commit_transaction(previous)
 	return false
@@ -4039,7 +4131,11 @@ func _restart_run() -> void:
 
 
 func _update_status(animate: bool = true) -> void:
-	_main.world_content.get_node("WoodWorld").set_period(RunState.period_for_round(run.round_index), animate)
+	_main.world_content.get_node("WoodWorld").set_period(RunState.period_for_round(run.round_index), animate, run.current_pack())
+	_sync_status(animate)
+
+
+func _sync_status(animate: bool = true) -> void:
 	_status.visible = not _panel.visible and not _main.ordinary_shop_open
 	_status.sync(self, animate)
 
@@ -4182,18 +4278,15 @@ func _build_event_service_slot(host: Control, finished: bool) -> void:
 	_refresh_enhancement_card()
 
 
-func apply_card_enhancement(option_index: int, discard_confirmed: bool = false, source_button: BaseButton = null) -> bool:
+func apply_card_enhancement(option_index: int, _discard_confirmed: bool = false, _source_button: BaseButton = null) -> bool:
 	if run.step != RunState.Step.EVENT or run.selected_path.get("reward") != "enhance_card" or run.selected_path.has("enhancement_result") or option_index < 0 or option_index >= run.selected_path.options.size():
 		return false
 	var owned: OwnedCard = _main.owned_card_collection.get_by_instance_id(_enhancement_card_id)
 	var option: Dictionary = run.selected_path.options[option_index]
 	if owned == null or owned.card_data.card_type != CardData.CardType.MINION or _main.run_reward_state.gold < int(option.cost):
 		return false
-	if not is_instance_valid(source_button): source_button = _find_exit_button(apply_card_enhancement.bind(option_index))
-	if not discard_confirmed and not _main.confirm_temporary_sticker_discard(source_button): return false
 	var previous := _capture_transaction()
 	_main._close_toolbox_inspection(false)
-	_main.emblem_library.discard_dropped_stickers()
 	_main.run_reward_state.gold -= int(option.cost)
 	for stat: StringName in [OwnedCard.STAT_MAX_HEALTH, OwnedCard.STAT_BASE_ARMOR, OwnedCard.STAT_BASE_VALUE]:
 		if option.has(String(stat)):

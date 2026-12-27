@@ -22,6 +22,7 @@ var maze_seed := randi() # 大厅开局时沿用街机预览的种子
 const CARD_VIEW_SCENE: PackedScene = preload("res://scenes/ui/CardView.tscn")
 const SHOP_CARD_VIEW_SCENE: PackedScene = preload("res://scenes/ui/ShopCardView.tscn")
 const ShopCardViewScript = preload("res://scripts/ui/shop_card_view.gd")
+const ShopCoins = preload("res://scripts/ui/event_coin_presentation.gd")
 const ShopOfferViewScript = preload("res://scripts/ui/shop_offer_view.gd")
 const ShopPackStackViewScript = preload("res://scripts/ui/shop_pack_stack_view.gd")
 const ShopPriceViewScript = preload("res://scripts/ui/shop_price_view.gd")
@@ -39,6 +40,7 @@ const SHOP_INSPECTION_OPEN_SECONDS: float = 0.25 # 商品从陈列位置放大�
 const SHOP_PACK_INSPECTION_SCALE: float = 4.0 # 包装检视相对原生商品画布的整数放大倍率
 const BATTLEFIELD_ROW_SCENE: PackedScene = preload("res://scenes/ui/BattlefieldRow.tscn")
 const COLLECTION_DROP_ZONE_SCRIPT: Script = preload("res://scripts/ui/collection_drop_zone.gd")
+const CollectionPageBuffer = preload("res://scripts/ui/collection_page_buffer.gd")
 const RunCollectionBook = preload("res://scripts/ui/run_collection_book.gd")
 const SPELL_PREPARATION_TRAY_SCRIPT: Script = preload("res://scripts/ui/spell_preparation_tray.gd")
 const DEVELOPER_CONSOLE_SCRIPT: Script = preload("res://scripts/ui/developer_console.gd")
@@ -48,7 +50,7 @@ const ESCAPE_PAUSE_MENU_SCRIPT: Script = preload("res://scripts/ui/escape_pause_
 const BattleSquadState = preload("res://scripts/battle/battle_squad_state.gd")
 const BattleController = preload("res://scripts/battle/battle_controller.gd")
 const BattleRules = preload("res://scripts/battle/battle_rules.gd")
-const BattleElementResolver = preload("res://scripts/battle/battle_element_resolver.gd")
+const ActionPalette = preload("res://scripts/battle/battle_action_palette.gd")
 const BattleLogEntry = preload("res://scripts/battle/battle_log_entry.gd")
 const BattleLogPanelScript = preload("res://scripts/ui/battle_log_panel.gd")
 const BattleRewardChest = preload("res://scripts/ui/battle_reward_chest.gd")
@@ -60,6 +62,7 @@ const BattleDamageNumber = preload("res://scripts/battle/battle_damage_number.gd
 const DAMAGE_NUMBER_START_GAP := 16.0 # 伤害数字从卡面上缘往上留出的像素数
 const DAMAGE_NUMBER_TOP_LIMIT := 96.0 # 为顶栏与伤害字上升留出的安全起始高度
 var _fire_burn_visuals: Dictionary = {}
+var _keyword_fx := preload("res://scripts/battle/hand_drawn/presenter.gd").new()
 const BattlePermanentGrowthLedger = preload("res://scripts/battle/battle_permanent_growth_ledger.gd")
 const BattleRunRewardLedger = preload("res://scripts/battle/battle_run_reward_ledger.gd")
 const BattlePreparationSnapshot = preload("res://scripts/data/battle_preparation_snapshot.gd")
@@ -184,8 +187,9 @@ const COLLECTION_VIEW_ORIGIN := Vector2(0, BATTLEFIELD_VIEW_ORIGIN.y + VIEW_VERT
 const SIDE_TRAY_Z_INDEX: int = -75 # 抽屉图标位于统一桌面之上、卡牌之下
 const ENEMY_RESOURCE_TRAY_POSITION := Vector2(6.0, 152.0) # 敌方资源区在敌方世界段内的位置；x向右、y向下
 const PLAYER_RESOURCE_TRAY_POSITION := Vector2(1075.0, WORLD_SECTION_HEIGHT+7) # 玩家资源区在玩家世界段内的位置；整体视角会随我方世界段平移
-const SPELL_PREPARATION_TRAY_POSITION := Vector2(6.0, 367.0) # 法术板位于我方战场左侧、战斗种子下方
-const TOOLBOX_POSITION := Vector2(5.0, 191.0) # 原稿工具箱世界(25,941)相对收藏板块的位置
+const SPELL_PREPARATION_TRAY_POSITION := Vector2(6.0, 367.0) # 法术板位于我方战场左侧
+const TOOLBOX_POSITION := Vector2(-132, 104) # 相对书口藏入右页，右上角露出约49像素
+const PAPER_TUCK_DEGREES := 22.0 # 纸张斜插，右下角完全藏进书页
 const DEVELOPER_CONSOLE_CANVAS_LAYER: int = 1 # 控制台绘制在主界面普通 CanvasLayer 上方
 const ESCAPE_PAUSE_MENU_Z_INDEX: int = 4000 # 暂停菜单高于结算统计与常规卡牌层
 const VIEW_TWEEN_DURATION: float = 0.32 # 视角移动到略超出目标位置的时长
@@ -251,7 +255,6 @@ const BATTLE_SPEED_BAR_POSITION := Vector2(558, 14) # 暂停与三档速度共�
 const BATTLE_SPEED_MULTIPLIERS: Array[float] = [1.0, 2.0, 3.0] # 三档播放速度；暂停由独立暂停状态控制
 const BATTLE_TRACE_MAX_FRAMES: int = 36000 # 性能采样最多保留10分钟@60fps，达到上限后停止记录
 const BATTLE_TIMER_POSITION := Vector2(191, 347) # 原稿中线进度条世界Y=347，眼睛位于350
-const BATTLE_SEED_PANEL_POSITION := Vector2(12, 820) # 种子器位于战斗计时下方，方便按阵容截图复现同一场战斗
 const BATTLE_SEED_PANEL_SIZE := Vector2(202, 62) # 一行标题与一行可编辑种子、随机按钮的固定区域
 const BATTLE_SEED_MAX: int = 999999999 # 与战斗实验室统一使用九位非负种子，便于手工抄录
 const BATTLE_LOG_ICON: Texture2D = preload("res://assets/ui/board_revision_20261019/battle_log_icon.png")
@@ -298,7 +301,7 @@ var gamepad_carry_position := Vector2.INF
 var _click_carry_preview: Control
 var _native_carry_data: Dictionary = {} # 统一跟踪原生卡牌/装备拖拽的当前目标
 var _rune_scrape_last_pointer: Vector2 = Vector2.INF # 连续刮擦的上一画布坐标；脱离检视卡后会清空
-var _rune_scrape_last_inside_surface: bool = false # 只有连续留在检视面内才插值，避免从工具箱跨屏连线
+var _rune_scrape_last_inside_surface: bool = false # 只有连续留在检视面内才插值，避免从贴纸页跨屏连线
 var _rune_scraper_mode: bool = false # 只有主动进入刮刀模式后才接收刮擦输入
 var _rune_scrape_button_held: bool = false # 左键按住时才沿鼠标路径连续刮擦
 var _rune_scrape_locked_index: int = -1
@@ -350,7 +353,7 @@ var _view_tween: Tween
 var _drag_view_hold_seconds := 0.0
 var _player_avatar_turn_tween: Tween
 var _player_avatar_frame_index: int = 0
-var _hero_piece := preload("res://scripts/ui/table_piece.gd").new()
+var _hero_piece := preload("res://scripts/ui/hero_piece.gd").new()
 const HeroSpeech = preload("res://scripts/ui/hero_speech_bubble.gd")
 const GameplayTeachingToast = preload("res://scripts/ui/gameplay_teaching_toast.gd")
 const RUNE_TEACHING_SAVE_RETRY_MS := 1500 # 教学保存失败后再次尝试的间隔
@@ -399,11 +402,13 @@ var _profile_before_battle: Dictionary = {}
 var run_save_service := RunSaveService.new()
 var resource_board_state := ResourceBoardState.new()
 var player_resource_tray: Control
-const ENEMY_TRAY_SLIDE_SECONDS: float = 0.32 # 敌方资源和法术托盘向中央收起、向两边展开的秒数
+const SIDE_TRAY_SLIDE_SECONDS: float = 0.32 # 两侧资源和法术托盘向中央收起、向两边展开的秒数
 const ENEMY_SPELL_TRAY_POSITION := Vector2(1079, 38) # 敌方法术托盘展开时的世界坐标
 const ENEMY_RESOURCE_TRAY_STOWED := Vector2(189, ENEMY_RESOURCE_TRAY_POSITION.y) # 资源区收进棋盘左缘，把手也进入棋盘后方
 const ENEMY_SPELL_TRAY_STOWED := Vector2(896, ENEMY_SPELL_TRAY_POSITION.y) # 195像素宽的法术区收至棋盘右缘内
-var _enemy_tray_tweens: Dictionary = {}
+const PLAYER_SPELL_TRAY_STOWED := Vector2(ENEMY_RESOURCE_TRAY_STOWED.x, SPELL_PREPARATION_TRAY_POSITION.y) # 左下沿同一箱边收起
+const PLAYER_RESOURCE_TRAY_STOWED := Vector2(ENEMY_SPELL_TRAY_STOWED.x - 4, PLAYER_RESOURCE_TRAY_POSITION.y) # 资源板比法术板宽 4 像素
+var _side_tray_tweens: Dictionary = {}
 var enemy_resource_tray: Control
 var _last_battle_settlement_result: Dictionary = {}
 var battle_reward_chest: BattleRewardChest
@@ -422,6 +427,7 @@ var enemy_back_row: BattlefieldRow
 var enemy_front_row: BattlefieldRow
 var collection_viewport: Control
 var _collection_book: RunCollectionBook
+var _adjacent_pages: CollectionPageBuffer
 var collection_card_row: Control
 var collection_drop_zone: Control
 var spell_preparation_tray: Control
@@ -433,6 +439,7 @@ var battle_speed_bar: Control
 var battle_time_bar: Control
 var enemy_spell_preparation_tray: Control
 var battle_seed_panel: PanelContainer
+var battle_seed_title: Label
 var battle_seed_spin: SpinBox
 var battle_seed_random_button: Button
 var battle_log_panel: PanelContainer
@@ -500,7 +507,8 @@ var _inspection_effect_layer_was_visible := true
 var _inspection_surface: InspectionCardSurface
 var _inspection_source_view: Control
 var _shop_pack_opening := false
-var _shop_pack_payment: Node2D
+var _shop_pack_payment: ShopCoins
+var _shop_sale_coins: ShopCoins
 var _shop_pack_pending_gold := 0
 var _card_pack_opening: CardPackOpeningScript
 var _sticker_pack_opening: StickerPackOpeningScript
@@ -508,9 +516,9 @@ var _toolbox_overlay: Control
 var _toolbox_layout := {}
 var _toolbox_tween: Tween
 var _toolbox_closing := false
-const TOOLBOX_OPEN_SECONDS := 0.28 # 独立工具箱展开和收起时，位置与缩放过渡的时长
-const TOOLBOX_OPEN_POSITION := Vector2(24, 64) # 独立工具箱在画面左侧完整展开的位置
-const TOOLBOX_BACKDROP_ALPHA := 0.25 # 工具箱展开时背景压暗的不透明度
+const TOOLBOX_OPEN_SECONDS := 0.28 # 独立贴纸页展开和收起时，位置与缩放过渡的时长
+const TOOLBOX_OPEN_POSITION := Vector2(24, 64) # 独立贴纸页在画面左侧完整展开的位置
+const TOOLBOX_BACKDROP_ALPHA := 0.25 # 贴纸页展开时背景压暗的不透明度
 var _click_carry_layer: Control
 var _inspection_statistics_suppression_snapshot: Array[Dictionary] = []
 var _inspection_dim: ColorRect
@@ -525,7 +533,7 @@ var _inspection_entrance: Tween
 var _inspection_library_original_parent: Control
 var _inspection_library_original_canvas_transform := Transform2D.IDENTITY
 var _inspection_library_original_layout: Dictionary = {}
-var _inspection_library_original_z_index := -48
+var _inspection_library_original_z_index := 0
 var _inspection_library_original_scroll := 0
 var _inspection_library_transform_saved := false
 var _inspection_placement_tween: Tween
@@ -541,10 +549,10 @@ var _world_view_before_escape_menu: WorldView
 var _search_text_before_escape_menu := ""
 var _task_hint_pause_requested := false
 const INSPECTION_STICKER_FLIGHT_DURATION: float = 0.18 # 纹章与元素贴纸从抓取位置飞入槽位的动画时长
-const INSPECTION_LIBRARY_SCALE: float = 4.0 # 检视工具箱与卡牌同为局部4倍显示
-const INSPECTION_LIBRARY_REVEAL: float = 28.0 # 收起时工具箱露出可点击的边缘宽度
-const INSPECTION_LIBRARY_GAP: float = 24.0 # 展开工具箱与卡牌实体可见边界之间的间隔
-const INSPECTION_LIBRARY_TOGGLE_DURATION: float = 0.24 # 工具箱收展和卡牌让位的动画时长
+const INSPECTION_LIBRARY_SCALE: float = 4.0 # 检视贴纸页与卡牌同为局部4倍显示
+const INSPECTION_LIBRARY_REVEAL: float = 72.0 # 收起时贴纸页露出可点击的边缘宽度
+const INSPECTION_LIBRARY_GAP: float = 24.0 # 展开贴纸页与卡牌实体可见边界之间的间隔
+const INSPECTION_LIBRARY_TOGGLE_DURATION: float = 0.24 # 贴纸页收展和卡牌让位的动画时长
 const INSPECTION_STAT_RETURN_HOLD := 0.04 # 数字合拢后，单值与原卡交接前的最短停留时间
 const INSPECTION_EFFECT_BOX_WIDTH: float = 260.0 # 长文本说明框的逻辑宽度，高度随正文增长
 const INSPECTION_EFFECT_BOX_TOP: float = 88.0 # 效果与关键词说明避开右上角分辨率栏和检视翻面按钮
@@ -557,7 +565,6 @@ var _shop_open_tween: Tween
 var _shop_motion_root: Control
 var ordinary_shop_status: Label
 var ordinary_shop_entry_button: Button
-var _shop_leave_button: Button
 var debug_new_shop_button: Button
 var _shop_card_service_panel: Control
 var _shop_service_slot: PanelContainer
@@ -681,7 +688,6 @@ func _build_ordinary_shop_interface() -> void:
 	_shop_board_view.add_child(ordinary_shop_status)
 	var close := preload("res://scripts/ui/tabletop_art.gd").button(_shop_board_view, "离店", Vector2(780, 308), load("res://assets/ui/shop_event_20261020/service_button.png"), _toggle_ordinary_shop)
 	close.name = "LeaveShopButton"
-	_shop_leave_button = close
 	ordinary_shop_status.size.x = 440 # 状态提示右侧留出刮刀、刷新和离店操作行
 	ordinary_shop_entry_button = Button.new()
 	ordinary_shop_entry_button.name = "OrdinaryShopEntryButton"
@@ -703,14 +709,12 @@ func _build_ordinary_shop_interface() -> void:
 	)
 
 
-func _toggle_ordinary_shop(discard_confirmed: bool = false) -> void:
+func _toggle_ordinary_shop() -> void:
 	if is_instance_valid(_shop_pack_payment): return
 	if current_phase != GamePhase.PREPARE or ordinary_shop_service == null: return
 	var before_inventory: Array[Dictionary] = emblem_library.get_inventory_state()
 	if ordinary_shop_open:
-		if not discard_confirmed and not confirm_shop_leave(): return
 		_hero_speech.dismiss()
-		if maze_controller == null: emblem_library.discard_dropped_stickers()
 	_close_toolbox_inspection(false)
 	if maze_controller != null:
 		if ordinary_shop_open:
@@ -745,7 +749,7 @@ func _toggle_ordinary_shop(discard_confirmed: bool = false) -> void:
 		_play_shop_open_animation()
 	if maze_controller != null:
 		maze_controller.refresh()
-	_refresh_enemy_side_trays()
+	_refresh_side_trays()
 
 
 func _play_shop_open_animation() -> void:
@@ -919,7 +923,7 @@ func _open_gameplay_teaching(key: String) -> void:
 	_hero_speech.dismiss(true)
 	if is_instance_valid(_inspection_overlay):
 		get_viewport().gui_release_focus()
-		_inspection_overlay.clear_toolbox_edge()
+
 		_escape_pause_menu.open_teaching_book(key)
 		_sync_battle_pause_owners()
 	else:
@@ -1544,7 +1548,7 @@ func _present_opened_pack_card(owned: OwnedCard) -> void:
 		_close_card_inspection(true, true)
 		_open_card_inspection(owned.card_data, owned, null, false, {}, next_surface)
 	else:
-		# 只有前层实例切换；暗幕、工具箱与已经绘好的卡面保留在同一个检视外壳。
+		# 只有前层实例切换；暗幕、贴纸页与已经绘好的卡面保留在同一个检视外壳。
 		_inspection_card_view.set_emblem_drop_handler(Callable())
 		_inspection_surface = next_surface
 		_inspection_card_view = next_surface.card
@@ -1614,6 +1618,7 @@ func _create_shop_single_card_view(offer: Dictionary, definitions: Dictionary = 
 		definitions = _build_card_definition_registry()
 	var definition := definitions.get(StringName(String(offer.get("card_id", "")))) as CardData
 	var view := SHOP_CARD_VIEW_SCENE.instantiate() as CardView
+	view.bind_table_light(world_content.get_node("WoodWorld"))
 	if definition == null:
 		return view
 	if bool(offer.get("hidden", false)):
@@ -1697,7 +1702,7 @@ func _begin_shop_pack_payment(index: int, tile: ShopOfferView) -> void:
 	var offer: Dictionary = ordinary_shop_service.offers[index]
 	var price := int(offer.get("price", 0))
 	var header: Control = _shop_board_view._header
-	var flight := preload("res://scripts/ui/event_coin_presentation.gd").new()
+	var flight := ShopCoins.new()
 	flight.name = "ShopPackPayment"
 	flight.top_level = true
 	flight.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -1819,6 +1824,8 @@ func _buy_shop_card_pack(index: int, offer: Dictionary, prepaid: int = 0) -> Arr
 		record_secret_mission_progress(OwnedCard.MissionGoal.PACKS, mission_owners)
 		maze_controller.resolve_secret_missions()
 	var save_error := save_run_to_path(run_save_path)
+	if not mission_transaction.is_empty():
+		maze_controller.finish_card_quest_rewards(save_error == OK)
 	if save_error != OK:
 		if not mission_transaction.is_empty():
 			maze_controller._rollback_transaction(mission_transaction)
@@ -1929,7 +1936,7 @@ func _buy_shop_sticker_pack(index: int, offer: Dictionary) -> Array[StringName]:
 		ordinary_shop_service.offers[index].erase("sold")
 		ordinary_shop_status.text = "存档失败，贴纸包交易已回滚"
 		return []
-	ordinary_shop_status.text = "贴纸包已揭晓，已放入工具箱或临时区域：%s" % "、".join(_shop_sticker_names(states))
+	ordinary_shop_status.text = "贴纸包已揭晓，已放到贴纸页：%s" % "、".join(_shop_sticker_names(states))
 	emblem_library.set_scraper_count(scraper_count)
 
 	var acquired_ids: Array[StringName] = []
@@ -2023,7 +2030,7 @@ func _execute_shop_tear(instance_id: StringName, selected_states: Array[Dictiona
 			return
 	if not emblem_library.receive_stickers(selected_states):
 		_restore_shop_card_transaction(before)
-		ordinary_shop_status.text = "工具箱接收失败，交易回滚"
+		ordinary_shop_status.text = "贴纸页接收失败，交易回滚"
 		return
 	_remove_owned_instance_from_rows(instance_id)
 	prepared_spell_instance_ids.erase(instance_id)
@@ -2228,6 +2235,39 @@ func _find_service_card_view(owned: OwnedCard) -> CardView:
 				if view.get_owned_card() == owned: return view
 	var collection_slot := _find_collection_slot_for_owned_card(owned)
 	return collection_slot.get_child(0) as CardView if is_instance_valid(collection_slot) and collection_slot.get_child_count() > 0 else null
+
+
+func _show_card_quest_reward(owned: OwnedCard) -> void:
+	var style := _keyword_fx.Catalog.selected(&"quest")
+	if style < 0 or owned == null or owned.card_data == null: return
+	var view := _find_service_card_view(owned)
+	var stamp := Node2D.new()
+	stamp.name = "QuestReward"
+	stamp.z_index = 3650 # 越过商店和结算面板，检视与暂停界面仍可盖住印章
+	add_child(stamp, true)
+	if is_instance_valid(view) and view.is_visible_in_tree() and not view.is_queued_for_deletion():
+		stamp.transform = get_global_transform_with_canvas().affine_inverse() * view.get_global_transform_with_canvas()
+		stamp.position = stamp.transform * (view.size * .5)
+	if current_phase == GamePhase.RESULT or ordinary_shop_panel.visible or not Rect2(Vector2.ZERO, size).grow(-70).has_point(stamp.position):
+		# 结算时任务卡可能已被回收，或在商店下方。用同一张原生卡面短暂展示，不重建持有实例。
+		var index := find_children("QuestReward*", "Node2D", false, false).size() - 1
+		stamp.transform = Transform2D(0, Vector2(104 + 116 * (index % 10), 142 + 154 * floori(index / 10.0)))
+		view = CARD_VIEW_SCENE.instantiate() as CardView
+		view.configure_drag_source(false)
+		view.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+		stamp.add_child(view)
+		view.set_card_data(owned.card_data)
+		view.set_owned_card(owned)
+		view.position = (-view.size * .5).round()
+	var fx := _keyword_fx.Visual.new()
+	fx.setup(&"quest", style, view)
+	fx.z_index = 25
+	stamp.add_child(fx)
+	var duration := _keyword_fx.Catalog.life(&"quest")
+	var tween := stamp.create_tween()
+	tween.tween_method(fx.sample, 0.0, duration, duration)
+	tween.tween_callback(stamp.queue_free)
+
 
 func _take_service_card_view(owned: OwnedCard) -> CardView:
 	for service: PanelContainer in _card_service_slots():
@@ -2503,6 +2543,10 @@ func _execute_shop_sale(instance_id: StringName, expected_value: int) -> void:
 	if owned == null or _shop_card_sale_price(owned) != expected_value or (hosted_squad != null and hosted_squad.get_card_count() > 1 and not _is_owned_card_in_service(owned)):
 		ordinary_shop_status.text = "出售条件已变化，没有销毁卡牌"
 		return
+	var card: CardView = _shop_service_slot._card_view
+	var origin := _shop_service_slot.get_global_rect().get_center()
+	if is_instance_valid(card) and card.get_owned_card() == owned:
+		origin = card.get_global_transform_with_canvas() * (card.card_size * 0.5)
 	var before := _capture_shop_card_transaction()
 	_return_service_cards()
 	var sold_value := expected_value
@@ -2518,11 +2562,29 @@ func _execute_shop_sale(instance_id: StringName, expected_value: int) -> void:
 	_remove_missing_equipment_from_board()
 	_sync_legacy_collection_cards()
 	_remember_shop_card_service(before, instance_id, sold_value)
+	_play_shop_sale_coins(origin, sold_value)
 	_build_collection_cards(null, null, true)
 	ordinary_shop_status.text = "已出售%s，获得%d金币" % [owned.card_data.display_name, sold_value]
 	_refresh_shop_card_services()
 	_refresh_ordinary_shop_panel()
 	_refresh_spell_preparation_tray()
+
+
+func _play_shop_sale_coins(origin: Vector2, amount: int) -> void:
+	var header: Control = _shop_board_view._header
+	var flight := ShopCoins.new()
+	flight.name = "ShopSaleCoins"
+	flight.top_level = true
+	flight.z_index = 2750 # 与付款同层，覆盖服务卡面
+	add_child(flight)
+	_shop_sale_coins = flight
+	header.begin_gold_transfer(run_reward_state.gold - amount)
+	flight.coin_landed.connect(func(remaining: int):
+		header.set_gold_delta(amount - remaining)
+		header.land_gold_coin())
+	flight.finished.connect(header.settle_gold_transfer, CONNECT_ONE_SHOT)
+	flight.play(amount, origin, header.gold_target, false, Vector2.ZERO)
+	flight.burst_remaining()
 
 
 func _remember_shop_card_service(before: Dictionary, instance_id: StringName, gold_delta: int, stickers: Array[Dictionary] = []) -> void:
@@ -2537,6 +2599,9 @@ func _remember_shop_card_service(before: Dictionary, instance_id: StringName, go
 
 
 func _finish_shop_card_service_undo() -> void:
+	if int(_shop_service_undo.get("gold_delta", 0)) > 0 and not _shop_service_undo.has("sold_sticker"):
+		if is_instance_valid(_shop_sale_coins): _shop_sale_coins.free()
+		_shop_board_view._header.reset_gold_transfer()
 	_shop_service_undo.clear()
 	if is_instance_valid(_shop_board_view) and is_instance_valid(_shop_board_view._service_action):
 		_shop_board_view._update_service_action()
@@ -2664,7 +2729,7 @@ func _open_toolbox_inspection() -> void:
 	_toolbox_overlay = CardInspectionOverlayScript.new()
 	_toolbox_overlay.name = "ToolboxInspection"
 	_toolbox_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_toolbox_overlay.z_index = 4050 # 独立工具箱高于商店与结算，低于鼠标携带层
+	_toolbox_overlay.z_index = 4050 # 独立贴纸页高于商店与结算，低于鼠标携带层
 	_toolbox_overlay.close_requested.connect(_close_toolbox_inspection)
 	_toolbox_overlay.cancel_carry_if_active = _cancel_inspection_carry_from_overlay
 	add_child(_toolbox_overlay)
@@ -2684,7 +2749,7 @@ func _open_toolbox_inspection() -> void:
 	emblem_library.rotation = start_transform.get_rotation()
 	emblem_library.z_index = 1
 	emblem_library.set_drag_enabled(false)
-	var close := _make_button("CloseToolbox", "收起工具箱", Vector2(24, 20), Vector2(144, 32), false)
+	var close := _make_button("CloseToolbox", "收起贴纸页", Vector2(24, 20), Vector2(144, 32), false)
 	close.pressed.connect(_close_toolbox_inspection)
 	_toolbox_overlay.add_child(close)
 	if ordinary_shop_open and current_world_view == WorldView.COLLECTION and _shop_card_service_panel.visible and not _tabletop_panels_parked:
@@ -2751,22 +2816,6 @@ func hero_say(message: String, seconds: float = HeroSpeech.DEFAULT_SECONDS, conf
 	_hero_speech.say(message, player_avatar_button, seconds, confirmation_button)
 
 
-func confirm_shop_leave() -> bool:
-	return confirm_temporary_sticker_discard(_shop_leave_button, "临时区域仍有纹章，是否真的要离开")
-
-
-func confirm_temporary_sticker_discard(button: BaseButton, message: String = "临时区域仍有纹章，是否确认丢弃") -> bool:
-	if not emblem_library.has_dropped_stickers():
-		_hero_speech.dismiss()
-		return true
-	if _hero_speech.is_confirming(button):
-		_hero_speech.dismiss()
-		return true
-	_cancel_click_carry()
-	hero_say(message, HeroSpeech.DEFAULT_SECONDS, button)
-	return false
-
-
 func _build_escape_pause_menu() -> void:
 	# CanvasLayer 同时把绘制与鼠标命中放到流程面板上方；z_index 只改变绘制顺序。
 	var menu_layer := CanvasLayer.new()
@@ -2799,6 +2848,7 @@ func _build_escape_pause_menu() -> void:
 		_set_battle_target_priority_display_enabled
 	)
 	menu_layer.add_child(_escape_pause_menu)
+	_escape_pause_menu.mount_battle_seed(get_node("WorldContent/BattleSeedPanel"))
 	_assign_runtime_owner(_escape_pause_menu)
 
 
@@ -2814,44 +2864,57 @@ func _build_click_carry_layer() -> void:
 func _build_resource_preparation_trays(parent: Control) -> void:
 	player_resource_tray = RESOURCE_PREPARATION_TRAY_SCRIPT.new()
 	player_resource_tray.configure(resource_board_state, "player")
-	player_resource_tray.position = PLAYER_RESOURCE_TRAY_POSITION
 	player_resource_tray.z_index = SIDE_TRAY_Z_INDEX
 	player_resource_tray.drop_requested.connect(_on_resource_tray_drop_requested.bind("player"))
 	player_resource_tray.click_carry_requested.connect(_on_click_carry_requested)
 	player_resource_tray.inspection_requested.connect(_on_card_inspection_requested)
-	parent.add_child(player_resource_tray)
+	_add_side_drawer(parent, player_resource_tray, 3, PLAYER_RESOURCE_TRAY_POSITION, PLAYER_RESOURCE_TRAY_STOWED)
 	enemy_resource_tray = RESOURCE_PREPARATION_TRAY_SCRIPT.new()
 	enemy_resource_tray.configure(resource_board_state, "enemy")
-	enemy_resource_tray.position = ENEMY_RESOURCE_TRAY_STOWED
-	enemy_resource_tray.visible = false
 	enemy_resource_tray.z_index = SIDE_TRAY_Z_INDEX
 	enemy_resource_tray.set_drop_enabled(false)
 	enemy_resource_tray.inspection_requested.connect(_on_card_inspection_requested)
-	_add_enemy_drawer(parent, enemy_resource_tray, false)
+	_add_side_drawer(parent, enemy_resource_tray, 0, ENEMY_RESOURCE_TRAY_POSITION, ENEMY_RESOURCE_TRAY_STOWED)
 	if is_instance_valid(lineup_workspace):
-		enemy_resource_tray.position = ENEMY_RESOURCE_TRAY_POSITION
 		enemy_resource_tray.drop_requested.connect(_on_resource_tray_drop_requested.bind("enemy"))
 		enemy_resource_tray.click_carry_requested.connect(_on_click_carry_requested)
-	else:
+	elif not enemy_resource_tray.visible:
 		enemy_resource_tray.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 		enemy_resource_tray.set_process_input(false)
 
 
-func _refresh_enemy_side_trays() -> void:
+func _refresh_side_trays() -> void:
 	if is_instance_valid(lineup_workspace):
 		lineup_workspace.refresh_tray_visibility()
 		return
-	var showing_battle := current_phase == GamePhase.BATTLE and not ordinary_shop_open and not is_instance_valid(battle_reward_chest)
+	# PREPARE 也包含选路、事件与商店，只有选定遭遇后的正式备战才拉出三块。
+	var battle := current_phase == GamePhase.BATTLE and not is_instance_valid(battle_reward_chest)
 	if maze_controller != null:
-		showing_battle = showing_battle and maze_controller.hero.pending_talent_levels.is_empty()
-	_slide_enemy_tray(enemy_resource_tray, showing_battle, ENEMY_RESOURCE_TRAY_POSITION, ENEMY_RESOURCE_TRAY_STOWED)
-	_slide_enemy_tray(enemy_spell_preparation_tray, showing_battle, ENEMY_SPELL_TRAY_POSITION, ENEMY_SPELL_TRAY_STOWED)
+		battle = battle and maze_controller.hero.pending_talent_levels.is_empty()
+	var prepare := current_phase == GamePhase.PREPARE and (not short_maze_enabled or (maze_controller != null and maze_controller.can_start_battle()))
+	_set_side_drawers(not ordinary_shop_open and (prepare or battle), battle)
 
 
-func _add_enemy_drawer(world: Control, tray: Control, right: bool) -> void:
+func _set_side_drawers(active: bool, battle: bool) -> void:
+	# 补给先行会在选路时教玩家把刚入藏的法术拖入槽中，只临时打开目标抽屉。
+	var hint := get_node_or_null("TaskHint")
+	var teaching_spell: bool = hint != null and hint.get_meta("hint_key", "") == ShortMazeController.SPELL_TEACHING_STEPS[2]
+	_slide_side_tray(enemy_resource_tray, active, ENEMY_RESOURCE_TRAY_POSITION, ENEMY_RESOURCE_TRAY_STOWED)
+	_slide_side_tray(spell_preparation_tray, active or teaching_spell, SPELL_PREPARATION_TRAY_POSITION, PLAYER_SPELL_TRAY_STOWED)
+	_slide_side_tray(player_resource_tray, active, PLAYER_RESOURCE_TRAY_POSITION, PLAYER_RESOURCE_TRAY_STOWED)
+	_slide_side_tray(enemy_spell_preparation_tray, active and battle, ENEMY_SPELL_TRAY_POSITION, ENEMY_SPELL_TRAY_STOWED)
+
+
+func _add_side_drawer(world: Control, tray: Control, slot: int, shown: Vector2, hidden: Vector2) -> void:
+	var editing := is_instance_valid(lineup_workspace)
+	var expanded := editing or (not short_maze_enabled and tray != enemy_spell_preparation_tray)
+	tray.position = shown if expanded else hidden
+	tray.visible = expanded
+	tray.set_meta("expanded", expanded)
+	var right := shown.x > hidden.x
 	# 槽位图标沿用世界坐标，滑动时只显示箱外部分。3D 木抽屉由深度测试遮挡。
 	var mask := Control.new()
-	mask.name = "RightDrawerClip" if right else "LeftDrawerClip"
+	mask.name = ["LeftDrawerClip", "LeftPlayerDrawerClip", "RightDrawerClip", "RightPlayerDrawerClip"][slot]
 	mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var frame := world.get_node("BattlefieldWoodPad") as Control
 	var edge := frame.get_rect().end.x if right else frame.position.x
@@ -2862,18 +2925,19 @@ func _add_enemy_drawer(world: Control, tray: Control, right: bool) -> void:
 	origin.position = -mask.position
 	mask.add_child(origin)
 	origin.add_child(tray)
+	world.get_node("WoodWorld").bind_drawer(slot, tray, shown.x, hidden.x)
 
 
-func _slide_enemy_tray(tray: Control, expanded: bool, shown: Vector2, hidden: Vector2) -> void:
+func _slide_side_tray(tray: Control, expanded: bool, shown: Vector2, hidden: Vector2) -> void:
 	if not is_instance_valid(tray): return
-	var tutorial_hides_resource := tray == enemy_resource_tray and is_smith_tutorial()
+	var tutorial_hides_resource := tray is ResourcePreparationTray and is_smith_tutorial()
 	expanded = expanded and not tutorial_hides_resource
 	if bool(tray.get_meta("expanded", false)) == expanded and not (tutorial_hides_resource and tray.visible):
 		return
 	tray.set_meta("expanded", expanded)
-	var previous := _enemy_tray_tweens.get(tray) as Tween
+	var previous := _side_tray_tweens.get(tray) as Tween
 	if is_instance_valid(previous): previous.kill()
-	_enemy_tray_tweens.erase(tray)
+	_side_tray_tweens.erase(tray)
 	# 收起即解除命中，包括法术图标等子节点。
 	tray.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED if expanded else Control.MOUSE_BEHAVIOR_DISABLED
 	tray.set_process_input(expanded)
@@ -2882,20 +2946,23 @@ func _slide_enemy_tray(tray: Control, expanded: bool, shown: Vector2, hidden: Ve
 		tray._set_hover_instance(&"")
 	elif not expanded and tray.has_method("clear_hover_card"):
 		tray.clear_hover_card()
+	var mask := tray.get_parent().get_parent() as Control
 	if tutorial_hides_resource:
 		tray.position = hidden
 		tray.hide()
+		mask.clip_contents = false
 		return
-	var mask := tray.get_parent().get_parent() as Control
 	mask.clip_contents = true
 	tray.show()
 	var slide := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	_enemy_tray_tweens[tray] = slide
-	slide.tween_property(tray, "position", shown if expanded else hidden, ENEMY_TRAY_SLIDE_SECONDS)
+	_side_tray_tweens[tray] = slide
+	slide.tween_property(tray, "position", shown if expanded else hidden, SIDE_TRAY_SLIDE_SECONDS)
 	slide.tween_callback(func():
 		tray.visible = expanded
+		# 最后几个亚像素的位移有时被 Control 合并，底板和布景都要读到最终位置。
+		tray.item_rect_changed.emit()
 		mask.clip_contents = false
-		_enemy_tray_tweens.erase(tray)
+		_side_tray_tweens.erase(tray)
 	)
 
 
@@ -2921,7 +2988,6 @@ func _refresh_resource_preparation_trays() -> void:
 	# 重开时控制器先清场，准备阶段稍后才切换。此时也要清除上一战的资源血量。
 	var clear_health := current_phase != GamePhase.BATTLE or not battle_controller.is_running()
 	if is_instance_valid(player_resource_tray):
-		player_resource_tray.visible = not is_smith_tutorial()
 		var player_cards := cards.duplicate() if is_instance_valid(lineup_workspace) else cards
 		player_cards.append_array(resource_board_state.get_level_resource_cards("player"))
 		player_resource_tray.sync_preparation(resource_board_state, "player", player_cards, clear_health)
@@ -3014,9 +3080,8 @@ func _build_spell_preparation_tray(parent: Control) -> void:
 	spell_preparation_tray = SPELL_PREPARATION_TRAY_SCRIPT.new() as Control
 	spell_preparation_tray.name = "SpellPreparationTray"
 	spell_preparation_tray.header_light_settings = spell_header_light_settings
-	spell_preparation_tray.position = SPELL_PREPARATION_TRAY_POSITION
 	spell_preparation_tray.z_index = SIDE_TRAY_Z_INDEX
-	parent.add_child(spell_preparation_tray)
+	_add_side_drawer(parent, spell_preparation_tray, 1, SPELL_PREPARATION_TRAY_POSITION, PLAYER_SPELL_TRAY_STOWED)
 	spell_preparation_tray.call(
 		"set_drop_index_resolver", Callable(self, "_resolve_prepared_spell_drop_index")
 	)
@@ -3027,15 +3092,11 @@ func _build_spell_preparation_tray(parent: Control) -> void:
 	enemy_spell_preparation_tray.enemy_display = true
 	enemy_spell_preparation_tray.header_light_settings = spell_header_light_settings
 	enemy_spell_preparation_tray.name = "EnemySpellPreparationTray"
-	enemy_spell_preparation_tray.position = ENEMY_SPELL_TRAY_STOWED
-	enemy_spell_preparation_tray.visible = false
 	enemy_spell_preparation_tray.z_index = SIDE_TRAY_Z_INDEX
-	_add_enemy_drawer(parent, enemy_spell_preparation_tray, true)
+	_add_side_drawer(parent, enemy_spell_preparation_tray, 2, ENEMY_SPELL_TRAY_POSITION, ENEMY_SPELL_TRAY_STOWED)
 	enemy_spell_preparation_tray.set_drop_enabled(false)
 	enemy_spell_preparation_tray.inspection_requested.connect(_on_card_inspection_requested)
 	if is_instance_valid(lineup_workspace):
-		enemy_spell_preparation_tray.position = ENEMY_SPELL_TRAY_POSITION
-		enemy_spell_preparation_tray.set_meta("expanded", true)
 		enemy_spell_preparation_tray.set_drop_index_resolver(_resolve_prepared_spell_drop_index)
 		enemy_spell_preparation_tray.drop_requested.connect(_on_spell_preparation_drop_requested)
 		enemy_spell_preparation_tray.click_carry_requested.connect(_on_click_carry_requested)
@@ -3100,6 +3161,8 @@ func _build_enemy_avatar(parent: Control) -> void:
 	parent.add_child(avatar)
 	avatar.position = Vector2(-1.5, -26)
 	avatar.size = CHARACTER_FRONT_REGION.size
+	# 对方人物仍是原生二维绘图，单独接收桌面漫反射；玩家三维棋子沿用真实灯光。
+	parent.get_node("WoodWorld").bind_canvas_surface(avatar)
 
 
 func _build_battle_hud(parent: Control) -> void:
@@ -3121,10 +3184,8 @@ func _build_battle_hud(parent: Control) -> void:
 	var seed_panel := PanelContainer.new()
 	seed_panel.name = "BattleSeedPanel"
 	seed_panel.unique_name_in_owner = true
-	seed_panel.position = BATTLE_SEED_PANEL_POSITION
 	seed_panel.size = BATTLE_SEED_PANEL_SIZE
 	seed_panel.custom_minimum_size = BATTLE_SEED_PANEL_SIZE
-	seed_panel.z_index = 200
 	seed_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var seed_style := StyleBoxFlat.new()
 	seed_style.bg_color = Color(0.025, 0.035, 0.043, 0.9)
@@ -3141,13 +3202,14 @@ func _build_battle_hud(parent: Control) -> void:
 	var seed_layout := VBoxContainer.new()
 	seed_layout.add_theme_constant_override("separation", 2)
 	seed_panel.add_child(seed_layout)
-	var seed_title := Label.new()
-	seed_title.text = "战斗种子"
-	seed_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	seed_title.add_theme_font_override("font", BATTLE_LOG_FONT)
-	seed_title.add_theme_font_size_override("font_size", 10)
-	seed_title.add_theme_color_override("font_color", Color("f5df9b"))
-	seed_layout.add_child(seed_title)
+	battle_seed_title = Label.new()
+	battle_seed_title.text = "战斗种子"
+	battle_seed_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	battle_seed_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	battle_seed_title.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	battle_seed_title.add_theme_font_size_override("font_size", 16) # 与书页正文接近，留够两行种子
+	battle_seed_title.add_theme_color_override("font_color", Color("f5df9b"))
+	seed_layout.add_child(battle_seed_title)
 	var seed_controls := HBoxContainer.new()
 	seed_controls.add_theme_constant_override("separation", 4)
 	seed_layout.add_child(seed_controls)
@@ -3309,11 +3371,9 @@ func _build_board_section(parent: Control, section_name: String, top: float, ene
 		section.add_child(player_avatar)
 		player_avatar.position = PLAYER_AVATAR_POSITION
 		player_avatar.size = PLAYER_AVATAR_FRAME_SIZE
-		_hero_piece.name = "Iaon"
-		_hero_piece.asset = preload("res://assets/heroes/iaon/iaon.glb")
 		_hero_piece.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_hero_piece.elevation = 0.17 # 木桌表面
-		_hero_piece.position = Vector2(86, 96) # 底座中心，留出头顶投影空间
+		_hero_piece.position = Vector2(86, 90) # 放大后的底座在战场底边内，转身时让出资源格
 		player_avatar.add_child(_hero_piece)
 		var phase := _make_label("准备阶段", Vector2(742, 76), Vector2(116, 24))
 		phase.name = "PhaseLabel"
@@ -3646,9 +3706,17 @@ func _build_collection_section(parent: Control) -> void:
 	elements.size = ELEMENT_FILTER_TEXTURE.get_size()
 	elements.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	filter.add_child(elements)
-	var feedback := _make_label("收藏准备就绪", Vector2(35, 12), Vector2(170, 48))
+	# 反馈沿收藏书上方的横梁排版，避开四种指示物托盘和中间的开合扣。
+	var feedback := _make_label("收藏准备就绪", Vector2(216, -37), Vector2(366, 26))
 	feedback.name = "FeedbackLabel"
 	feedback.unique_name_in_owner = true
+	feedback.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	feedback.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	feedback.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	feedback.add_theme_font_size_override("font_size", 12)
+	feedback.add_theme_color_override("font_color", Color("f7e6bf"))
+	feedback.add_theme_constant_override("outline_size", 3)
+	feedback.add_theme_color_override("font_outline_color", Color("211a14"))
 	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	section.add_child(feedback)
 	var book := Panel.new()
@@ -3800,6 +3868,8 @@ func _build_collection_section(parent: Control) -> void:
 	card_row.size = viewport.size
 	card_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	viewport.add_child(card_row)
+	_adjacent_pages = CollectionPageBuffer.new(self)
+	viewport.add_child(_adjacent_pages)
 	var drop_zone := Control.new()
 	drop_zone.name = "CollectionDropZone"
 	drop_zone.unique_name_in_owner = true
@@ -3815,25 +3885,25 @@ func _build_collection_section(parent: Control) -> void:
 	book.add_child(_collection_book)
 	_collection_book.bind_table(book, regular_left.get_rect(), page_stack.size, viewport,
 		[regular_pages, recent_left, recent_right, tabs, type_tabs, rarities, left_number, right_number],
-		[filter, bookmark, menu_bookmark_button], COLLECTION_WORLD_TOP - COLLECTION_VIEW_ORIGIN.y)
+		[filter, bookmark, menu_bookmark_button])
 	var badge: Variant = EmblemLibraryViewScript.new()
 	badge.name = "BadgePanel"
 	badge.unique_name_in_owner = true
 	badge.position = TOOLBOX_POSITION
-	badge.size = Vector2(195, 148)
+	badge.size = EmblemLibraryViewScript.BOARD_SIZE
+	badge.rotation_degrees = PAPER_TUCK_DEGREES
 	var sticker_definitions := EmblemLibraryData.get_definitions()
 	for wound_definition: Dictionary in EmblemLibraryData.get_wound_definitions():
 		wound_definition["status_kind"] = "wound"
 		sticker_definitions.append(wound_definition)
 	badge.set_definitions(sticker_definitions)
-	badge.z_index = -48
-	section.add_child(badge)
+	_emblem_library_parent = _collection_book.right_page_insert(regular_right.get_rect())
+	_emblem_library_parent.add_child(badge)
 	emblem_library = badge
-	_emblem_library_parent = section
 	emblem_library.click_carry_requested.connect(_on_click_carry_requested)
 	emblem_library.scraper_action_mode_requested.connect(_toggle_rune_scraper_mode)
 	emblem_library.inventory_changed.connect(_on_sticker_inventory_changed)
-	emblem_library.expand_requested.connect(_open_toolbox_inspection)
+	emblem_library.expand_requested.connect(_on_paper_requested)
 	if not is_instance_valid(lineup_workspace): _emblem_recipe_discovery.load_discoveries()
 	# 筛选保留原有点击顺序，绘制时按 z_index 压在纸页下方。
 	section.move_child(filter, section.get_child_count() - 1)
@@ -3922,6 +3992,7 @@ func _ready() -> void:
 	battle_controller.effect_resolved.connect(_on_battle_effect_resolved)
 	battle_controller.damage_applied.connect(_on_battle_damage_applied)
 	battle_controller.special_effect_resolved.connect(_on_battle_special_effect_resolved)
+	_keyword_fx.bind(battle_controller, battle_effect_layer, _battle_state_slots)
 	battle_controller.direct_damage_resolved.connect(_on_battle_direct_damage_resolved)
 	battle_controller.squad_defeated.connect(_request_battle_squad_departure)
 	battle_controller.repair_interrupted.connect(_request_battle_squad_departure)
@@ -3959,7 +4030,10 @@ func _ready() -> void:
 	if frame_budgeted_startup:
 		await get_tree().process_frame
 	if short_maze_enabled:
+		# 每个新建的局内世界从合上的书开始。同一世界内的存档恢复不重置书封。
+		_collection_book.set_openness(0.0)
 		maze_controller = ShortMazeScript.new()
+		maze_controller.card_quest_rewarded.connect(_show_card_quest_reward)
 		add_child(maze_controller)
 		if maze_controller.initialize(self) and initialize_maze_run_on_ready:
 			maze_controller.new_run(maze_seed)
@@ -4553,9 +4627,17 @@ func _turn_to_escape_menu(teaching_key: String) -> void:
 	_update_collection_book_mode_visuals()
 	if is_instance_valid(_recent_bookmark_shake_tween): _recent_bookmark_shake_tween.kill()
 	recent_bookmark_button.rotation = 0.0
+	# 迷宫种子已经随路径确定。只在翻开菜单时读真实值，保留独立战斗的输入框。
+	battle_seed_spin.get_parent().visible = maze_controller == null
+	battle_seed_title.text = "战斗种子"
+	if maze_controller != null:
+		var path: Dictionary = maze_controller.run.battle_path()
+		battle_seed_title.text = "本局随机种子  %d" % maze_controller.run.rng.seed
+		if path.has("battle_seed"):
+			battle_seed_title.text += "\n战斗种子  %d" % path.battle_seed
 	_escape_pause_menu.prepare_menu_page(teaching_key)
 	_escape_pause_menu.set_menu_dim(true, true)
-	_play_collection_page_turn(current_collection_page, 0, previous_page_count, previous_slots, true,
+	_play_collection_page_turn(current_collection_page, 0, previous_page_count, previous_slots, [], true,
 		PAGE_TURN_SECTION_LEAVES, previous_mode, _finish_escape_menu_open)
 
 
@@ -4603,7 +4685,7 @@ func _close_escape_pause_menu(animate: bool = false, select_recent: bool = false
 		_set_recent_bookmark(true)
 	_update_collection_book_mode_visuals()
 	if play_return:
-		_play_collection_page_turn(0, current_collection_page, 0, [], false,
+		_play_collection_page_turn(0, current_collection_page, 0, [], collection_card_row.get_children(), false,
 			PAGE_TURN_SECTION_LEAVES, BookPage.MENU, _finish_escape_menu_close.bind(select_recent, true))
 	else:
 		_finish_escape_menu_close(select_recent)
@@ -4682,10 +4764,15 @@ func _apply_battle_speed() -> void:
 func set_world_view(view: WorldView, animate: bool = true) -> void:
 	_drag_view_hold_seconds = 0.0
 	if view != current_world_view: _close_toolbox_inspection(false)
-	# 编队工作台会抵消镜头位移，两个视角下的书都留在桌上。
-	var opening := view == WorldView.COLLECTION or is_instance_valid(lineup_workspace)
-	if not opening and is_page_turning(): _clear_page_turn_overlay()
+	if view == WorldView.BATTLEFIELDS and not is_instance_valid(lineup_workspace) and is_page_turning():
+		_clear_page_turn_overlay()
 	current_world_view = view
+	if is_instance_valid(_adjacent_pages):
+		if view == WorldView.COLLECTION:
+			_plan_collection_pages(get_displayed_collection_cards())
+		else:
+			_adjacent_pages.plan([])
+	play_area_label.visible = view == WorldView.COLLECTION
 	_update_tabletop_park_button()
 	_turn_player_avatar(0 if view == WorldView.COLLECTION else PLAYER_AVATAR_FRAME_COUNT - 1, animate)
 	var origin := COLLECTION_VIEW_ORIGIN if view == WorldView.COLLECTION else BATTLEFIELD_VIEW_ORIGIN
@@ -4693,24 +4780,29 @@ func set_world_view(view: WorldView, animate: bool = true) -> void:
 	if _view_tween != null and _view_tween.is_valid():
 		_view_tween.kill()
 	_view_tween = null
-	if not animate or not is_inside_tree() or world_content.position.is_equal_approx(target):
+	if not animate or not is_inside_tree():
 		world_content.position = target
-		_collection_book.set_openness(float(opening))
-		if view == WorldView.BATTLEFIELDS: _resume_tabletop_follow()
-		else: _update_tabletop_park_button()
+		if view == WorldView.BATTLEFIELDS:
+			if _collection_book.animating: _collection_book.set_openness(1.0)
+			_resume_tabletop_follow()
+		elif is_visible_in_tree() and _collection_book.openness < 1.0:
+			_collection_book.set_openness(1.0)
 		return
-	var overshoot := target + Vector2(0, signf(target.y - world_content.position.y) * VIEW_OVERSHOOT_PIXELS)
-	var start := _collection_book.openness
-	var end := float(opening)
-	var mid := lerpf(start, end, VIEW_TWEEN_DURATION / (VIEW_TWEEN_DURATION + VIEW_SETTLE_DURATION))
-	_view_tween = create_tween()
-	_view_tween.tween_property(world_content, "position", overshoot, VIEW_TWEEN_DURATION).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	if start != end:
-		_view_tween.parallel().tween_method(_collection_book.set_openness, start, mid, VIEW_TWEEN_DURATION)
-	_view_tween.tween_property(world_content, "position", target, VIEW_SETTLE_DURATION).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	if start != end:
-		_view_tween.parallel().tween_method(_collection_book.set_openness, mid, end, VIEW_SETTLE_DURATION)
-	if view == WorldView.BATTLEFIELDS: _view_tween.tween_callback(_resume_tabletop_follow)
+	if not world_content.position.is_equal_approx(target):
+		var overshoot := target + Vector2(0, signf(target.y - world_content.position.y) * VIEW_OVERSHOOT_PIXELS)
+		_view_tween = create_tween()
+		_view_tween.tween_property(world_content, "position", overshoot, VIEW_TWEEN_DURATION).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_view_tween.tween_property(world_content, "position", target, VIEW_SETTLE_DURATION).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if view == WorldView.COLLECTION:
+		if _collection_book.openness < 1.0:
+			if not _view_tween: _view_tween = create_tween()
+			_collection_book.append_opening(_view_tween)
+	elif _view_tween:
+		# 折返时还没开始解扣就留到下次；已在翻开的书等完全离屏再落平。
+		if _collection_book.animating: _view_tween.tween_callback(_collection_book.set_openness.bind(1.0))
+		_view_tween.tween_callback(_resume_tabletop_follow)
+	else:
+		_resume_tabletop_follow()
 
 
 func _build_tabletop_park_button(world: Control) -> void:
@@ -4923,7 +5015,7 @@ func _build_filter_buttons() -> void:
 		art.size = ACTION_TAB_REGION.size
 		var action_icon := TextureRect.new()
 		action_icon.name = "ActionIcon"
-		# GameDisplay 固定在 1×内部画布绘制；筛选图标直接使用各自的 1×原图，
+		# 筛选图标按各自原图尺寸在逻辑画布定位，
 		# 避免 24×25 防御图标被统一拉到 25px 宽，也避免 25×25 图标产生半像素居中。
 		action_icon.texture = ACTION_FILTER_TEXTURES[action_type]
 		var icon_rect := get_action_tab_icon_rect(action_type)
@@ -5060,7 +5152,8 @@ func toggle_card_type_filter(card_type: int, animate: bool = false) -> void:
 	_sync_minion_filter_controls()
 	if not previous_slots.is_empty():
 		var new_tab := CARD_TYPE_FILTER_TYPES.find(active_card_type_filters[0]) if not active_card_type_filters.is_empty() else -1
-		_play_collection_page_turn(previous_page, 0, previous_page_count, previous_slots, new_tab > previous_tab, PAGE_TURN_SECTION_LEAVES)
+		_play_collection_page_turn(previous_page, 0, previous_page_count, previous_slots,
+			collection_card_row.get_children(), new_tab > previous_tab, PAGE_TURN_SECTION_LEAVES)
 
 func _sync_minion_filter_controls() -> void:
 	_update_collection_filter_visuals()
@@ -5179,7 +5272,8 @@ func _turn_collection_to_acquired_card(owned: OwnedCard) -> bool:
 	if from_recent:
 		current_collection_page = maxi(target, 0)
 		_build_collection_cards()
-		_play_collection_page_turn(previous_page, current_collection_page, previous_count, previous_slots, false, PAGE_TURN_SECTION_LEAVES, BookPage.RECENT)
+		_play_collection_page_turn(previous_page, current_collection_page, previous_count, previous_slots,
+			collection_card_row.get_children(), false, PAGE_TURN_SECTION_LEAVES, BookPage.RECENT)
 		return true
 	return target >= 0 and turn_collection_page(target, &"acquisition")
 
@@ -5217,20 +5311,16 @@ func _is_collection_card_arriving(owned: OwnedCard) -> bool:
 	)
 
 
-func get_collection_physical_page_count() -> int:
-	var card_count := get_displayed_collection_cards().size()
+func get_collection_physical_page_count(card_count: int = get_displayed_collection_cards().size()) -> int:
 	if card_count == 0:
 		return 1
 	if is_instance_valid(lineup_workspace): return ceili(float(card_count) / 6.0)
 	return mini(ceili(float(card_count) / 6.0), COLLECTION_MAX_PHYSICAL_PAGES)
 
 
-func get_collection_spread_count() -> int:
-	if is_instance_valid(lineup_workspace): return maxi(1, ceili(float(get_collection_physical_page_count()) / 2.0))
-	return mini(
-		COLLECTION_MAX_SPREADS,
-		maxi(1, ceili(float(get_collection_physical_page_count()) / 2.0))
-	)
+func get_collection_spread_count(page_count: int = get_collection_physical_page_count()) -> int:
+	# 实体页数已经按收藏上限裁过，阵容编辑器仍可展示全部模板。
+	return ceili(float(page_count) / 2.0)
 
 
 func toggle_recent_bookmark() -> void:
@@ -5249,7 +5339,7 @@ func toggle_recent_bookmark() -> void:
 	_set_recent_bookmark(not collection_bookmark_active)
 	if turning:
 		_play_collection_page_turn(previous_page, current_collection_page, previous_count, previous_slots,
-			collection_bookmark_active, PAGE_TURN_SECTION_LEAVES, previous_mode)
+			collection_card_row.get_children(), collection_bookmark_active, PAGE_TURN_SECTION_LEAVES, previous_mode)
 	if maze_controller != null: maze_controller.show_task_hint.call_deferred()
 
 
@@ -5380,17 +5470,26 @@ func is_recent_bookmark_shaking() -> bool:
 func turn_collection_page(page: int, method: StringName = &"direct") -> bool:
 	if _is_collection_drag_active() or collection_bookmark_active or is_page_turning():
 		return false
-	var target := clampi(page, 0, get_collection_spread_count() - 1)
+	var profile_started_usec := Time.get_ticks_usec() if _battle_performance_trace_enabled else 0
+	var filtered := get_displayed_collection_cards()
+	var page_count := get_collection_physical_page_count(filtered.size())
+	var target := clampi(page, 0, get_collection_spread_count(page_count) - 1)
 	if target == current_collection_page:
 		return false
-	var profile_started_usec := Time.get_ticks_usec() if _battle_performance_trace_enabled else 0
 	var previous_page := current_collection_page
-	var previous_page_count := get_collection_physical_page_count()
 	var previous_slots := _take_collection_turn_slots()
 	current_collection_page = target
 	last_page_turn_method = method
-	_build_collection_cards()
-	_play_collection_page_turn(previous_page, target, previous_page_count, previous_slots, target > previous_page)
+	# 目标卡直接放到翻页纸面，落平后才接入可交互层。
+	var targets: Array[Node]
+	if is_instance_valid(lineup_workspace):
+		# 编辑桌在翻页时还要回填已上场的模板、同步托盘。
+		_build_collection_cards()
+		targets = collection_card_row.get_children()
+	else:
+		targets = _collection_spread_slots(filtered, {}, true)
+		_plan_collection_pages(filtered, target - previous_page, previous_slots)
+	_play_collection_page_turn(previous_page, target, page_count, previous_slots, targets, target > previous_page)
 	if profile_started_usec > 0:
 		_battle_trace_page_turn_usec += Time.get_ticks_usec() - profile_started_usec
 	return true
@@ -5409,6 +5508,7 @@ func _play_collection_page_turn(
 	target_page: int,
 	previous_page_count: int,
 	previous_slots: Array[Node],
+	target_slots: Array[Node],
 	turns_forward: bool,
 	leaf_count: int = 1,
 	previous_mode: BookPage = BookPage.REGULAR,
@@ -5417,7 +5517,8 @@ func _play_collection_page_turn(
 	var moving_side := 1 if turns_forward else 0
 	var stationary_side := 1 - moving_side
 	var target_mode := BookPage.MENU if _escape_menu_pause_requested else BookPage.RECENT if collection_bookmark_active else BookPage.REGULAR
-	var target_page_count := get_collection_physical_page_count()
+	# 只有分类、最近归还与菜单会切换内容，普通翻页共用同一份筛选结果。
+	var target_page_count := previous_page_count if leaf_count == 1 else get_collection_physical_page_count()
 	var book := get_node("%BookPanel") as Control
 	var overlay := Control.new()
 	overlay.name = "PageTurnOverlay"
@@ -5428,7 +5529,6 @@ func _play_collection_page_turn(
 	overlay.set_meta("on_finished", on_finished)
 	book.add_child(overlay)
 	_page_turn_overlay = overlay
-	var target_slots := collection_card_row.get_children()
 	# 暂停书共用收藏当前卡位。翻到菜单时先把卡位画在旧纸面上，结束后归还并隐藏。
 	overlay.set_meta("target_slots", previous_slots if target_mode == BookPage.MENU else target_slots)
 
@@ -5610,6 +5710,7 @@ func _finish_page_turn_overlay() -> void:
 			_update_collection_book_mode_visuals()
 		if overlay_parent != null:
 			overlay_parent.remove_child(_page_turn_overlay)
+		_adjacent_pages.collect_previous()
 		_page_turn_overlay.queue_free()
 	_page_turn_overlay = null
 	_page_tween = null
@@ -5733,6 +5834,8 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if not get_tree().paused:
+		_keyword_fx.advance(delta * (battle_controller.battle_speed_multiplier if current_phase == GamePhase.BATTLE else 1.0))
 	_update_rune_teachings()
 	_update_drag_world_view(delta)
 	_update_tabletop_park_button()
@@ -6127,7 +6230,7 @@ func start_battle(random_seed: int = -1, auto_run: bool = true) -> bool:
 		return false
 	_last_battle_settlement_result.clear()
 	_battle_state_slots.clear()
-	_clear_battle_log()
+	_clear_battle_log(true)
 	if _battle_diagnostic_recorder != null:
 		_battle_diagnostic_recorder.detach()
 	_battle_diagnostic_recorder = BattleDiagnosticRecorderScript.new()
@@ -6410,7 +6513,7 @@ func _prepared_spell_instances(ids: Array[StringName]) -> Array[OwnedCard]:
 
 
 func _refresh_spell_preparation_tray() -> void:
-	_refresh_enemy_side_trays()
+	_refresh_side_trays()
 	if not is_instance_valid(spell_preparation_tray):
 		return
 	spell_preparation_tray.set_capacity(spell_preparation_capacity)
@@ -6711,6 +6814,7 @@ func reroll_chaos_stickers_for_new_day(day_token: StringName, source_rng: Random
 
 
 func load_run_from_path(path: String) -> bool:
+	if is_instance_valid(_shop_sale_coins): _shop_sale_coins.free()
 	if is_instance_valid(_shop_pack_payment):
 		run_reward_state.gold += _shop_pack_pending_gold
 		_shop_pack_pending_gold = 0
@@ -6835,7 +6939,7 @@ func load_run_from_path(path: String) -> bool:
 				break
 		if not duplicate_instance:
 			candidate_stickers.append(returned_state)
-	# 仅迁移旧坐标；当前存档必须保留手动格位与临时区域的位置。
+	# 旧版格位缺少可靠的尺寸信息。当前存档直接沿用纸面坐标和叠放顺序。
 	if int(sticker_bag.get("inventory_version", 0)) < 2:
 		for state: Dictionary in candidate_stickers:
 			state.erase("grid_x")
@@ -6846,7 +6950,7 @@ func load_run_from_path(path: String) -> bool:
 		run_reward_state.restore_state(previous_reward_state)
 		settlement_journal.restore_state(previous_journal_state)
 		resource_board_state.restore_state(previous_resource_board_state, _build_card_definition_registry())
-		play_area_label.text = "存档贴纸与伤势超过28格容量或含无效实例；原存档数据未载入"
+		play_area_label.text = "存档贴纸或伤势数据无效，未载入存档"
 		return false
 	if not emblem_library.restore_inventory_state(candidate_stickers):
 		owned_card_collection.restore_state(previous_collection_state)
@@ -7071,7 +7175,9 @@ func _on_battle_states_changed() -> void:
 			):
 				slot.set_squad_data(state.squad_data)
 				_sync_dragon_card_art(state, slot)
-			if current_phase == GamePhase.BATTLE and state.alive: slot.modulate.a = 0.35 if state.is_banished else 1.0 # 放逐卡面透明度；保留占位并提示暂时离场
+			if current_phase == GamePhase.BATTLE and state.alive:
+				var legacy := state.is_banished and _keyword_fx.Catalog.selected(&"banish") < 0
+				slot.modulate.a = 0.35 if legacy else 1.0 # 手绘放逐使用青蓝着色，禁用时保留旧透明度
 			slot.set_target_priority_display_enabled(_show_battle_target_priority)
 			if current_phase == GamePhase.BATTLE:
 				slot.refresh_celestial_indicators(state.squad_data)
@@ -7091,6 +7197,7 @@ func _on_battle_states_changed() -> void:
 				state.get_masked_wound_indices_by_card(),
 				state.get_display_base_stats(active_runes)
 			)
+	_keyword_fx.sync()
 	_sync_battle_resource_display()
 	if profile_started_usec > 0:
 		_battle_trace_state_sync_usec += Time.get_ticks_usec() - profile_started_usec
@@ -7263,12 +7370,7 @@ func _on_battle_action_resolved(
 	if is_instance_valid(actor_slot):
 		actor_slot.show_battle_action("%s → %s  %d" % [action_name, target_name, amount])
 	if is_instance_valid(target_slot):
-		var target_text := (
-			"受到 %d" % amount
-			if action_type in [CardData.ActionType.MELEE, CardData.ActionType.RANGED, CardData.ActionType.MAGIC]
-			else "%s +%d" % [action_name, amount]
-		)
-		target_slot.show_battle_action(target_text, true)
+		target_slot.show_battle_target_action(action_type, amount, battle_controller.battle_speed_multiplier)
 
 
 func _on_battle_effect_resolved(event: BattleEffectEvent) -> void:
@@ -7344,11 +7446,11 @@ func _handle_battle_projectile_launched(event: BattleEffectEvent) -> void:
 		var inverse := battle_effect_layer.get_global_transform_with_canvas().affine_inverse()
 		var from_local := inverse * source_slot.get_global_rect().get_center()
 		var to_local: Vector2 = inverse * target_tray.get_resource_center_global(event.resource_target)
-		var visual_kind := _action_visual_kind(event.action_type)
+		var visual_kind := BattleAttackEffectProfiles.action_kind(event.action_type)
 		var color := _element_attack_color(-1)
 		_play_element_line(
 			PackedVector2Array([from_local, to_local]), visual_kind, color, color,
-			func() -> void: _play_element_impact(to_local, visual_kind, color),
+			BattleAttackTrailRenderer.legacy_impact(_play_element_impact, to_local, visual_kind, color),
 			event.projectile_speed_variant, event.projectile_impact_delay
 		)
 		return
@@ -7384,23 +7486,20 @@ func _handle_battle_projectile_launched(event: BattleEffectEvent) -> void:
 		var curve_offset := 28.0 + float(event.sequence_index) * 9.0
 		var curve_direction := -1.0 if event.sequence_index % 2 == 1 else 1.0
 		points = PackedVector2Array([from_local, (from_local + to_local) * 0.5 + normal * curve_offset * curve_direction, to_local])
-	var visual_kind := event.visual_kind if event.visual_kind != &"" else _action_visual_kind(event.action_type)
-	var colors := _attack_element_colors(event.source) if event.is_base_action else {
-		"head": _element_attack_color(event.element_type),
-		"tail": _element_attack_color(event.element_type),
-	}
+	var visual_kind := event.visual_kind if event.visual_kind != &"" else BattleAttackEffectProfiles.action_kind(event.action_type)
+	var colors := ActionPalette.for_event(event)
 	_play_element_line(
 		points,
 		visual_kind,
 		colors["head"],
 		colors["tail"],
-		func() -> void:
-			_play_element_impact(to_local, visual_kind, colors["head"]),
+		BattleAttackTrailRenderer.legacy_impact(_play_element_impact, to_local, visual_kind, colors["head"]),
 		event.projectile_speed_variant,
 		event.projectile_impact_delay,
 		event.sequence_index,
 		inverse.basis_xform(target_slot.get_global_rect().size).y,
-		Rect2(inverse * target_slot.get_global_rect().position, inverse.basis_xform(target_slot.get_global_rect().size))
+		Rect2(inverse * target_slot.get_global_rect().position, inverse.basis_xform(target_slot.get_global_rect().size)),
+		colors
 	)
 
 
@@ -7526,7 +7625,8 @@ func _string_array_to_strings(values: Array) -> Array[String]:
 	return result
 
 
-func _clear_battle_log() -> void:
+func _clear_battle_log(keep_rows := false) -> void:
+	_keyword_fx.clear(keep_rows)
 	_clear_fire_burn_visuals()
 	_battle_log_refresh_queued = false
 	_battle_log_entries.clear()
@@ -7629,7 +7729,8 @@ func _play_element_line(
 	logical_impact_delay: float = -1.0,
 	sequence_index: int = 0,
 	card_height: float = 136.0,
-	target_bounds: Rect2 = Rect2()
+	target_bounds: Rect2 = Rect2(),
+	action_palette: Dictionary = {}
 ) -> Node2D:
 	if not is_instance_valid(battle_effect_layer) or points.size() < 2:
 		return null
@@ -7645,45 +7746,15 @@ func _play_element_line(
 		logical_impact_delay,
 		sequence_index,
 		card_height,
-		target_bounds
+		target_bounds,
+		false,
+		kind,
+		action_palette
 	)
-
-
-func _action_visual_kind(action_type: CardData.ActionType) -> StringName:
-	match action_type:
-		CardData.ActionType.RANGED: return &"ranged_attack"
-		CardData.ActionType.MAGIC: return &"magic_attack"
-		CardData.ActionType.HEAL: return &"heal_action"
-		CardData.ActionType.DEFENSE: return &"defense_action"
-		_: return &"melee_attack"
-
-
-func _attack_element_colors(actor: BattleSquadState) -> Dictionary:
-	var result := {"head": EFFECT_COLOR_NONE, "tail": EFFECT_COLOR_NONE}
-	if actor == null or actor.squad_data == null:
-		return result
-	var groups := BattleElementResolver.get_element_groups(
-		actor.get_rune_pattern_result()
-	)
-	if groups.is_empty():
-		return result
-	result["head"] = _element_attack_color(int(groups[0]["element"]))
-	result["tail"] = (
-		_element_attack_color(int(groups[1]["element"]))
-		if groups.size() >= 2
-		else result["head"]
-	)
-	return result
 
 
 func _element_attack_color(element_type: int) -> Color:
-	match element_type:
-		CardData.ElementType.LIGHT: return EFFECT_COLOR_LIGHT
-		CardData.ElementType.DARK: return EFFECT_COLOR_DARK
-		CardData.ElementType.FIRE: return EFFECT_COLOR_FIRE
-		CardData.ElementType.WATER: return EFFECT_COLOR_WATER
-		CardData.ElementType.WOOD: return EFFECT_COLOR_WOOD
-		_: return EFFECT_COLOR_NONE
+	return ActionPalette.element_color(element_type)
 
 
 func _play_element_impact(
@@ -7894,10 +7965,10 @@ func _present_battle_result(result: BattleController.Result) -> void:
 	if current_phase != GamePhase.BATTLE or is_instance_valid(battle_reward_chest): return
 	# 仍处在未提交的战斗阶段。点击开箱并播完后才执行正式战后结算。
 	battle_speed_bar.hide()
-	battle_reward_chest = BattleRewardChest.new()
+	battle_reward_chest = BattleRewardChest.new(BattleRewardChest.tier_for(maze_controller.run), result == BattleController.Result.PLAYER_DEFEAT, -1, String(world_content.get_node("WoodWorld").map_id))
 	battle_reward_chest.opened.connect(_show_battle_result.bind(result), CONNECT_ONE_SHOT)
 	add_child(battle_reward_chest)
-	_refresh_enemy_side_trays()
+	_refresh_side_trays()
 
 
 func _close_battle_reward_chest() -> void:
@@ -7908,6 +7979,7 @@ func _close_battle_reward_chest() -> void:
 
 
 func _show_battle_result(result: BattleController.Result) -> void:
+	_keyword_fx.clear()
 	_close_battle_reward_chest()
 	if is_instance_valid(lineup_workspace):
 		_pending_battle_result = BattleController.Result.NONE
@@ -7943,6 +8015,8 @@ func _show_battle_result(result: BattleController.Result) -> void:
 	_update_phase_label()
 	play_area_label.text = "战斗结束：%s" % battle_result_label.text
 	var save_error := save_run_to_path(run_save_path)
+	if maze_controller != null:
+		maze_controller.finish_card_quest_rewards(save_error == OK and bool(_last_battle_settlement_result.get("success", false)))
 	if save_error != OK:
 		play_area_label.text += "；结算存档失败（错误码 %d）" % save_error
 	else:
@@ -8142,7 +8216,7 @@ func _add_settled_emblem_rewards_to_library() -> void:
 
 
 func _receive_pending_ground_stickers() -> void:
-	# 将旧存档／旧奖励队列迁入唯一的工具箱实例，迁入后移除旧队列来源。
+	# 将旧存档／旧奖励队列迁入唯一的贴纸页实例，迁入后移除旧队列来源。
 	for item: Dictionary in run_reward_state.pending_ground_items.duplicate(true):
 		if item.get("item_kind") != "emblem": continue
 		var state := {"instance_id": item.get("instance_id", ""), "emblem_id": item.get("item_id", ""), "temporary": false, "source": item.get("source", "ground_reward"), "element_sticker": bool(item.get("element_sticker", false))}
@@ -8158,7 +8232,6 @@ func _on_continue_next_level_pressed(discard_confirmed: bool = false) -> void:
 	var from_result := current_phase == GamePhase.RESULT and bool(_last_battle_settlement_result.get("success", false))
 	if (not from_result and (current_phase != GamePhase.PREPARE or completed_level.is_empty())):
 		return
-	if not discard_confirmed and not confirm_temporary_sticker_discard(continue_next_level_button): return
 	_close_toolbox_inspection(false)
 	if completed_level.is_empty():
 		completed_level = resource_board_state.level_id
@@ -8167,7 +8240,6 @@ func _on_continue_next_level_pressed(discard_confirmed: bool = false) -> void:
 	rng.randomize()
 	if not start_new_resource_level(StringName("level_%06d" % level_number), rng):
 		return
-	emblem_library.discard_dropped_stickers()
 	_clear_battle_presentation_for_preparation()
 	run_reward_state.pending_next_level_from_id = &""
 	if battle_controller != null: battle_controller.clear_battle()
@@ -8479,9 +8551,9 @@ func _add_developer_sticker(definition: Dictionary) -> String:
 		"element_sticker": definition.get("target", "emblem") == "rune",
 	}
 	if not emblem_library.return_sticker(state):
-		return "工具箱已满（28/28）或实例已存在；没有新增实例。"
+		return "贴纸实例无效或已存在；没有新增实例。"
 	_next_developer_emblem_instance += 1
-	return "已加入 %s（%d/28）" % [String(emblem_id), emblem_library.get_inventory_state().size()]
+	return "已加入 %s（共%d枚）" % [String(emblem_id), emblem_library.get_inventory_state().size()]
 
 
 func _add_developer_wound(definition: Dictionary) -> String:
@@ -8500,9 +8572,9 @@ func _add_developer_wound(definition: Dictionary) -> String:
 		"source": "developer_console",
 	}
 	if not emblem_library.return_sticker(state):
-		return "工具箱已满（28/28）或实例无效；没有新增伤势。"
+		return "伤势实例无效或已存在；没有新增伤势。"
 	_next_developer_emblem_instance += 1
-	return "已将伤势 %s 加入工具箱（%d/28）" % [String(wound_id), emblem_library.get_inventory_state().size()]
+	return "已将伤势 %s 加入贴纸页（共%d枚）" % [String(wound_id), emblem_library.get_inventory_state().size()]
 
 
 func _has_universal_sticker_in_collection_or_bag() -> bool:
@@ -8745,48 +8817,16 @@ func _build_collection_cards(
 		child.queue_free()
 
 	var filtered_cards := get_displayed_collection_cards()
-	var page_start := current_collection_page * COLLECTION_SLOTS_PER_PAGE
-	var page_cards: Array[CardData] = []
-	for filtered_index: int in range(page_start, mini(page_start + COLLECTION_SLOTS_PER_PAGE, filtered_cards.size())):
-		page_cards.append(filtered_cards[filtered_index])
-	for page_index: int in COLLECTION_SLOTS_PER_PAGE:
-		if page_index >= page_cards.size():
-			var empty_slot := Control.new()
-			empty_slot.custom_minimum_size = Vector2(127, 158)
-			empty_slot.size = empty_slot.custom_minimum_size
-			empty_slot.position = _collection_slot_position(page_index)
-			empty_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			empty_slot.set_meta("collection_index", -1)
-			collection_card_row.add_child(empty_slot)
-			collection_card_row.move_child(empty_slot, page_index)
-			continue
-		var collection_card: CardData = page_cards[page_index]
-		var owned_card := _get_owned_card_for_collection_index(
-			filtered_cards,
-			page_start + page_index
-		)
-		var is_ghost := (
-			_is_owned_card_deployed(owned_card) or _is_spell_prepared(owned_card) or _is_owned_card_in_service(owned_card)
-			if owned_card != null else _is_card_deployed(collection_card)
-		)
-		var slot := reusable_slots.get(owned_card) as Control
-		if slot != null and bool(slot.get_meta("is_deployed_ghost", false)) != is_ghost:
-			slot = null
-		if slot == null:
-			slot = _create_collection_card_slot(collection_card, is_ghost, true, owned_card)
-			collection_card_row.add_child(slot)
-		else:
-			reusable_slots.erase(owned_card)
-			slot.visible = not _is_collection_card_arriving(owned_card)
-		var card_view := slot.get_child(0) as CardView if slot.get_child_count() > 0 else null
-		slot.position = _collection_slot_position(page_index)
-		slot.set_meta("collection_index", collection_cards.find(collection_card))
-		collection_card_row.move_child(slot, page_index)
-		if card_view != null and collection_card == entering_card and entry_global_position is Vector2:
-			_animate_collection_card_entry.call_deferred(
-				card_view,
-				entry_global_position as Vector2
-			)
+	var slots := _collection_spread_slots(filtered_cards, reusable_slots)
+	for index in slots.size():
+		var slot := slots[index] as Control
+		if slot.get_parent() == null: collection_card_row.add_child(slot)
+		collection_card_row.move_child(slot, index)
+		if entering_card != null and entry_global_position is Vector2 and slot.get_child_count() > 0:
+			var view := slot.get_child(0) as CardView
+			if view.card_data == entering_card:
+				_animate_collection_card_entry.call_deferred(view, entry_global_position as Vector2)
+	_plan_collection_pages(filtered_cards)
 	for unused: Control in reusable_slots.values():
 		collection_card_row.remove_child(unused)
 		unused.queue_free()
@@ -8797,6 +8837,48 @@ func _build_collection_cards(
 		)
 	_refresh_resource_preparation_trays()
 	if is_instance_valid(_shop_exchange_panel) and _shop_exchange_panel.visible: _refresh_shop_exchange()
+
+
+func _plan_collection_pages(cards: Array[CardData], distance := 1, previous: Array[Node] = []) -> void:
+	if current_world_view != WorldView.COLLECTION or collection_bookmark_active or is_instance_valid(lineup_workspace):
+		_adjacent_pages.plan([])
+	else:
+		_adjacent_pages.plan(cards, distance, previous)
+
+
+func _collection_ghost(owned: OwnedCard) -> bool:
+	return _is_owned_card_deployed(owned) or _is_spell_prepared(owned) or _is_owned_card_in_service(owned)
+
+
+func _collection_spread_slots(cards: Array[CardData], reusable: Dictionary, turning := false) -> Array[Node]:
+	var start := current_collection_page * COLLECTION_SLOTS_PER_PAGE
+	var slots: Array[Node] = []
+	for index in COLLECTION_SLOTS_PER_PAGE:
+		var slot: Control
+		var collection_index := -1
+		if start + index >= cards.size():
+			slot = Control.new()
+			slot.custom_minimum_size = Vector2(127, 158)
+			slot.size = slot.custom_minimum_size
+			slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		else:
+			var card := cards[start + index]
+			var owned := _get_owned_card_for_collection_index(cards, start + index)
+			var ghost := _collection_ghost(owned) if owned else _is_card_deployed(card)
+			if turning and owned:
+				slot = _adjacent_pages.take(owned, ghost)
+			elif reusable.has(owned) and reusable[owned].get_meta("is_deployed_ghost") == ghost:
+				slot = reusable[owned]
+				reusable.erase(owned)
+			if slot == null:
+				slot = _create_collection_card_slot(card, ghost, true, owned)
+			else:
+				slot.visible = not _is_collection_card_arriving(owned)
+			collection_index = collection_cards.find(card)
+		slot.position = _collection_slot_position(index)
+		slot.set_meta("collection_index", collection_index)
+		slots.append(slot)
+	return slots
 
 
 func _find_collection_slot_for_owned_card(owned_card: OwnedCard) -> Control:
@@ -8849,6 +8931,9 @@ func _create_collection_card_slot(
 	slot.set_meta("is_deployed_ghost", is_deployed_ghost)
 	if owned_card != null:
 		slot.set_meta("owned_card", owned_card)
+		# 记录卡面生成时的状态。单卡可能在翻走之前就发生变化。
+		if not is_instance_valid(lineup_workspace):
+			slot.set_meta("prepared_state", owned_card.capture_state())
 		slot.visible = not _is_collection_card_arriving(owned_card)
 
 	var card_view := CARD_VIEW_SCENE.instantiate() as CardView
@@ -9068,8 +9153,6 @@ func _build_inspection_overlay(title_text: String, help_text: String) -> void:
 	_inspection_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_inspection_overlay.z_index = 4000
 	_inspection_overlay.cancel_carry_if_active = _cancel_inspection_carry_from_overlay
-	if _inspection_has_library_toolbox:
-		_inspection_overlay.open_toolbox_from_edge = _try_open_inspection_toolbox_from_edge
 	_inspection_overlay.close_requested.connect(_close_card_inspection)
 	_inspection_overlay.pointer_position = CrtProjection.viewport_mouse(get_viewport())
 	add_child(_inspection_overlay)
@@ -9306,7 +9389,7 @@ func _open_card_inspection(card_data: CardData, owned_card: OwnedCard, source_vi
 		_inspection_library_toggle = _make_button(
 			"InspectionLibraryToggle",
 			"",
-			Vector2(0.0, (_inspection_overlay.size.y - 64.0) * 0.5),
+			Vector2(_inspection_overlay.size.x - 30, (_inspection_overlay.size.y - 64.0) * 0.5),
 			Vector2(28.0, 64.0),
 			false
 		)
@@ -9367,7 +9450,7 @@ func _inspection_effect_box_position(card_position: Vector2, card_scale: Vector2
 func _finish_inspection_library_open() -> void:
 	if _inspection_closing or not is_instance_valid(emblem_library):
 		return
-	emblem_library.set_drag_enabled(_inspection_tools_enabled())
+	emblem_library.set_drag_enabled(_inspection_library_expanded and _inspection_tools_enabled())
 	if is_instance_valid(_card_pack_opening):
 		_card_pack_opening.update_inspection_help(_inspection_library_expanded)
 
@@ -9379,7 +9462,7 @@ func _inspection_tools_enabled() -> bool:
 func _inspection_library_position(expanded: bool) -> Vector2:
 	if not is_instance_valid(emblem_library) or not is_instance_valid(_inspection_overlay):
 		return Vector2.ZERO
-	var toolbox_x: float = 32.0 if expanded else INSPECTION_LIBRARY_REVEAL - emblem_library.size.x * INSPECTION_LIBRARY_SCALE
+	var toolbox_x: float = _inspection_overlay.size.x - (32.0 + emblem_library.size.x * INSPECTION_LIBRARY_SCALE if expanded else INSPECTION_LIBRARY_REVEAL)
 	var toolbox_y: float = (_inspection_overlay.size.y - emblem_library.size.y * INSPECTION_LIBRARY_SCALE) * 0.5
 	return Vector2(toolbox_x, toolbox_y)
 
@@ -9391,8 +9474,8 @@ func _inspection_card_position(expanded: bool, card_scale: Vector2 = Vector2.ZER
 	var centered: Vector2 = (_inspection_overlay.size - _inspection_surface.size * layout_scale) * 0.5
 	if not expanded or not is_instance_valid(emblem_library):
 		return centered
-	# 只按卡面真实可见框留位；合成表面的透明内边距可以压到工具箱上方。
-	var visible_card_left: float = 32.0 + emblem_library.size.x * INSPECTION_LIBRARY_SCALE + INSPECTION_LIBRARY_GAP
+	# 只按卡面真实可见框留位；合成表面的透明内边距可以压到贴纸页上方。
+	var visible_card_left: float = INSPECTION_LIBRARY_GAP
 	return Vector2(visible_card_left - _inspection_surface.content_padding.x * layout_scale.x, centered.y)
 
 
@@ -9400,26 +9483,18 @@ func _toggle_inspection_library() -> void:
 	set_inspection_library_expanded(not _inspection_library_expanded)
 
 
-func _try_open_inspection_toolbox_from_edge() -> void:
-	if (
-		_inspection_library_expanded
-		or not is_visible_in_tree()
-		or not _inspection_tools_enabled()
-		or _is_rune_scraper_input_blocked()
-		or _rune_scraper_mode
-		or _inspection_placement_in_progress
-		or not _click_carry_data.is_empty()
-		or get_viewport().gui_is_dragging()
-	):
-		return
-	set_inspection_library_expanded(true)
+func _on_paper_requested() -> void:
+	if is_instance_valid(_inspection_overlay):
+		set_inspection_library_expanded(true)
+	else:
+		_open_toolbox_inspection()
 
 
 func set_inspection_library_expanded(expanded: bool) -> void:
 	if _inspection_library_expanded == expanded or _inspection_closing or not _inspection_has_library_toolbox or not is_instance_valid(emblem_library) or not is_instance_valid(_inspection_surface):
 		return
 	if inspection_is_entering():
-		# 先完成卡牌和工具箱的缩放，再执行入场期间点下的收展。
+		# 先完成卡牌和贴纸页的缩放，再执行入场期间点下的收展。
 		var apply_layout := set_inspection_library_expanded.bind(expanded)
 		if not _inspection_entrance.finished.is_connected(apply_layout):
 			_inspection_entrance.finished.connect(apply_layout, CONNECT_ONE_SHOT | CONNECT_DEFERRED)
@@ -9442,8 +9517,12 @@ func set_inspection_library_expanded(expanded: bool) -> void:
 
 func _sync_inspection_library_toggle() -> void:
 	if is_instance_valid(_inspection_library_toggle):
-		_inspection_library_toggle.text = "‹" if _inspection_library_expanded else "›"
-		_inspection_library_toggle.tooltip_text = "收起纹章与伤势工具箱" if _inspection_library_expanded else "展开纹章与伤势工具箱"
+		emblem_library.set_tucked(not _inspection_library_expanded)
+		_inspection_library_toggle.text = "›" if _inspection_library_expanded else "‹"
+		_inspection_library_toggle.flat = true
+		_inspection_library_toggle.add_theme_font_size_override("font_size", 24)
+		_inspection_library_toggle.add_theme_color_override("font_color", Color("f4dfb4") if _inspection_library_expanded else Color("553116"))
+		_inspection_library_toggle.tooltip_text = "收起纹章与伤势贴纸页" if _inspection_library_expanded else "展开纹章与伤势贴纸页"
 
 
 func inspection_is_entering() -> bool:
@@ -9614,20 +9693,21 @@ func _finish_card_inspection_close(preserve_pack_sequence: bool = false) -> void
 		elif _inspection_library_transform_saved:
 			emblem_library.set_inspect_mode(false)
 			emblem_library.position = _inspection_library_original_layout.get("position", TOOLBOX_POSITION)
-			emblem_library.size = _inspection_library_original_layout.get("size", Vector2(124, 280))
+			emblem_library.size = _inspection_library_original_layout.get("size", EmblemLibraryViewScript.BOARD_SIZE)
 			emblem_library.scale = _inspection_library_original_layout.get("scale", Vector2.ONE)
 			emblem_library.rotation = _inspection_library_original_layout.get("rotation", 0.0)
 			emblem_library.pivot_offset = _inspection_library_original_layout.get("pivot_offset", Vector2.ZERO)
 			emblem_library.custom_minimum_size = _inspection_library_original_layout.get(
 				"custom_minimum_size",
-				Vector2(124, 280)
+				EmblemLibraryViewScript.BOARD_SIZE
 			)
 			emblem_library.set_scroll_position(_inspection_library_original_scroll)
 			emblem_library.z_index = _inspection_library_original_z_index
 		else:
 			emblem_library.set_inspect_mode(false)
 			emblem_library.position = TOOLBOX_POSITION
-			emblem_library.z_index = -48
+			emblem_library.z_index = 0
+			emblem_library.rotation_degrees = PAPER_TUCK_DEGREES
 		emblem_library.set_drag_enabled(false)
 	_inspection_pause_requested = false
 	if current_phase == GamePhase.BATTLE:
@@ -9702,7 +9782,6 @@ func _begin_emblem_fusion(source_id: StringName, slot_index: int, drag_data: Dic
 	add_child(_emblem_fusion_overlay)
 	var hidden_material_ids: Array[StringName] = [source_id]
 	emblem_library.set_fusion_busy(true, hidden_material_ids)
-	emblem_library.clear_sticker_move_preview()
 	_inspection_card_view.set_fusion_hidden_emblem_slot(slot_index)
 	_inspection_surface.clear_drop_preview()
 	_inspection_surface.set_fusion_targets([])
@@ -10333,7 +10412,7 @@ func _return_rune_scraper_visual() -> void:
 	_rune_scraper_return_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_rune_scraper_return_tween.tween_method(func(progress: float):
 		if is_instance_valid(visual) and is_instance_valid(emblem_library._scraper):
-			# 关闭检视时工具箱也在移动，飞回目标实时读取凹槽位置与缩放。
+			# 关闭检视时贴纸页也在移动，飞回目标实时读取凹槽位置与缩放。
 			visual.global_position = start.lerp(emblem_library._scraper.get_global_transform_with_canvas().origin, progress)
 			visual.scale = start_scale.lerp(emblem_library._scraper.get_global_transform_with_canvas().get_scale(), progress)
 	, 0.0, 1.0, SCRAPER_RETURN_DURATION)
@@ -10715,27 +10794,6 @@ func _update_click_carry_impl(pointer_global_position: Vector2) -> void:
 				_inspection_surface.can_drop_global(pointer_global_position, _click_carry_data)
 			else:
 				_inspection_surface.clear_drop_preview()
-				var definition := _click_carry_data.get("definition", {}) as Dictionary
-				var state := definition.get("returned_state", {}) as Dictionary
-				if not state.is_empty() and emblem_library.get_global_rect().has_point(pointer_global_position):
-					emblem_library.preview_sticker_move_global(
-						StringName(String(state.get("instance_id", ""))),
-						pointer_global_position,
-						_click_carry_data
-					)
-				else:
-					emblem_library.clear_sticker_move_preview()
-		else:
-			var definition := _click_carry_data.get("definition", {}) as Dictionary
-			var state := definition.get("returned_state", {}) as Dictionary
-			if not state.is_empty() and emblem_library.get_global_rect().has_point(pointer_global_position):
-				emblem_library.preview_sticker_move_global(
-					StringName(String(state.get("instance_id", ""))),
-					pointer_global_position,
-					_click_carry_data
-				)
-			else:
-				emblem_library.clear_sticker_move_preview()
 		return
 
 	_update_card_carry_target(pointer_global_position, _click_carry_data)
@@ -10932,7 +10990,6 @@ func _finish_click_carry(committed: bool) -> void:
 			return_global_position = drag_visual.get_equipment_indicator_visual_global_center() if should_return_failed_indicator else drag_visual.get_card_global_position()
 	_clear_click_drop_feedback()
 	if is_instance_valid(emblem_library):
-		emblem_library.clear_sticker_move_preview()
 		_update_inspection_fusion_feedback({})
 	if is_instance_valid(_inspection_surface):
 		_inspection_surface.clear_drop_preview()
@@ -11940,7 +11997,7 @@ func _refresh_drag_availability() -> void:
 		player_resource_tray.set_service_ghosts(service_ids)
 		player_resource_tray.set_drop_enabled(deployment_enabled)
 	if emblem_library != null:
-		emblem_library.set_drag_enabled(_inspection_tools_enabled() or (is_instance_valid(_toolbox_overlay) and not _toolbox_closing and not is_instance_valid(_toolbox_tween)))
+		emblem_library.set_drag_enabled(_inspection_library_expanded and _inspection_tools_enabled() or (is_instance_valid(_toolbox_overlay) and not _toolbox_closing and not is_instance_valid(_toolbox_tween)))
 	if is_instance_valid(lineup_workspace):
 		enemy_spell_preparation_tray.set_drop_enabled(deployment_enabled and lineup_workspace.editing_enemy())
 		spell_preparation_tray.set_drop_enabled(deployment_enabled and not lineup_workspace.editing_enemy())
@@ -12061,7 +12118,7 @@ func _set_result_battlefield_visible(show_battlefield: bool) -> void:
 	_return_to_result_button.visible = show_battlefield
 	if show_battlefield and current_world_view != WorldView.BATTLEFIELDS:
 		set_world_view(WorldView.BATTLEFIELDS)
-	_refresh_enemy_side_trays()
+	_refresh_side_trays()
 	if maze_controller != null:
 		maze_controller.refresh()
 
@@ -12137,8 +12194,7 @@ func _collect_progress_discoveries(target: RefCounted, collection: Dictionary, i
 				if not id.is_empty(): target.note_discovery("stickers", id)
 	if include_inventory and is_instance_valid(emblem_library):
 		for sticker: Dictionary in emblem_library.get_inventory_state():
-			if not preload("res://scripts/data/emblem_sticker_inventory.gd").is_dropped(sticker):
-				target.note_discovery("stickers", String(sticker.get("emblem_id", "")))
+			target.note_discovery("stickers", String(sticker.get("emblem_id", sticker.get("wound_id", ""))))
 
 
 func save_profile_action(action: Callable) -> bool:

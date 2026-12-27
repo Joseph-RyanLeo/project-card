@@ -30,7 +30,10 @@ func _run() -> void:
 	slot = main._shop_service_slot
 	var before: Image = await frame()
 	var original: Vector2 = slot.global_position
-	await _click(main.emblem_library)
+	var paper_corner: Vector2 = main.emblem_library.get_receipt_canvas_rect(&"").get_center()
+	await _motion(paper_corner)
+	await _mouse(paper_corner, true)
+	await _mouse(paper_corner, false)
 	await create_timer(0.4).timeout
 	check(main._shop_sticker_sale_available(), "真实点击单独打开工具箱后可出售纹章")
 	check(main._shop_board_view._sale_root.get_parent() == main._toolbox_overlay and slot.global_position == original, "出售区域提到工具箱层并保留原屏幕位置")
@@ -57,11 +60,12 @@ func _run() -> void:
 			var rendered := await frame()
 			rendered.save_png("/private/tmp/project-card-revision-sticker-sale-water.png")
 		await _click(action)
+		check(not is_instance_valid(main._shop_sale_coins), "纹章交易不触发售卡飞币")
 		check(main.emblem_library.get_inventory_item(id).is_empty() and main.run_reward_state.gold == gold + prices[index], "确认出售仅移除这一实例并增加对应金币")
 		check(action.text == "撤销" and main._shop_board_view._amount.text == "-%d" % prices[index], "出售后复用单笔撤销及金币显示")
 		check(main.ordinary_shop_service.rng.state == rng and main._shop_sticker_sale_available(), "交易不消耗报价随机数，工具箱保持打开")
 		await _click(action)
-		check(main.emblem_library.get_inventory_item(id) == state and main.run_reward_state.gold == gold, "撤销返还同一纹章实例及原格位，扣回本笔金币")
+		check(main.emblem_library.get_inventory_item(id) == state and main.run_reward_state.gold == gold, "撤销返还同一纹章实例及原纸面位置，扣回本笔金币")
 		main._clear_shop_service_sticker()
 		main._refresh_shop_card_services()
 	await verify_failures()
@@ -124,7 +128,7 @@ func verify_snap_and_return() -> void:
 			else:
 				await _mouse(start, false)
 			check(source.visible and source._icon.visible and is_equal_approx(source.modulate.a * source._icon.self_modulate.a, CardView.COLLECTION_DRAG_GHOST_ALPHA), "刚抓起时工具箱原位立即显示同透明度虚影")
-			check(source.mouse_filter == Control.MOUSE_FILTER_IGNORE and main.emblem_library.get_inventory_state() == inventory, "携带中的虚影不接收鼠标，库存格位保持不变")
+			check(source.mouse_filter == Control.MOUSE_FILTER_IGNORE and main.emblem_library.get_inventory_state() == inventory, "携带中的虚影不接收鼠标，库存位置保持不变")
 			await _motion(release, native)
 			if not native: await _mouse(release, true)
 			await _mouse(release, false)
@@ -150,7 +154,7 @@ func verify_snap_and_return() -> void:
 			await _mouse(origin, false)
 			await verify_foreground_flight(entry(id))
 			check(main._shop_service_sticker_id == &"" and not sale.visible and entry(id).drag_enabled and entry(id).modulate.a == 1.0, "拖回工具箱释放待售状态并恢复原位交互")
-			check(main.emblem_library.get_inventory_state() == inventory and main.run_reward_state.gold == gold, "往返吸附不改变实例、格位或金币")
+			check(main.emblem_library.get_inventory_state() == inventory and main.run_reward_state.gold == gold, "往返吸附不改变实例、纸面位置或金币")
 			await place(id, native)
 			await create_timer(0.4).timeout
 			point = sale._icon.get_global_rect().get_center()
@@ -166,7 +170,7 @@ func verify_snap_and_return() -> void:
 			await _mouse(invalid, false)
 			await verify_foreground_flight(entry(id))
 			check(main._shop_service_sticker_id == &"" and not sale.visible and entry(id).drag_enabled, "槽内纹章在非法位置松手归还工具箱虚影位置")
-			check(entry(id)._icon.get_global_rect().get_center().distance_to(origin) < 0.5 and main.emblem_library.get_inventory_state() == inventory, "非法放置归位动画结束后保持原格和实例")
+			check(entry(id)._icon.get_global_rect().get_center().distance_to(origin) < 0.5 and main.emblem_library.get_inventory_state() == inventory, "非法放置归位动画结束后保持原纸面位置和实例")
 	await place(&"sale_4", true)
 	await create_timer(0.4).timeout
 	await place(&"sale_0", true)
@@ -186,16 +190,16 @@ func verify_snap_and_return() -> void:
 	await create_timer(0.4).timeout
 	await _click(main._shop_board_view._sale_sticker)
 	var grid: Control = main.emblem_library._grid
-	var free_cell: Vector2 = grid.get_global_transform_with_canvas() * (grid.GRID_ORIGIN + Vector2(2, 6) * grid.CELL_STEP + Vector2(7, 7))
+	var free_cell: Vector2 = grid.get_global_transform_with_canvas() * Vector2(60, 100)
 	await _motion(free_cell)
 	await _mouse(free_cell, true)
 	await _mouse(free_cell, false)
 	await create_timer(0.4).timeout
 	var moved: Dictionary = main.emblem_library.get_inventory_item(&"sale_0")
-	check(main._shop_service_sticker_id == &"" and moved.grid_x == 2 and moved.grid_y == 6 and entry(&"sale_0").drag_enabled, "出售槽纹章也能拖回工具箱其他合法空格")
+	check(main._shop_service_sticker_id == &"" and moved.paper_position == [53.0, 93.0] and entry(&"sale_0").drag_enabled, "出售槽纹章也能拖回纸面任意合法位置")
 	var original: Dictionary = inventory[0]
-	check(main.emblem_library.move_sticker(&"sale_0", Vector2i(original.grid_x, original.grid_y)), "恢复回归测试纹章原格位")
-	check(main.emblem_library.get_inventory_state() == inventory and main.run_reward_state.gold == gold, "替换、取消和移动格位均不消耗库存或金币")
+	check(main.emblem_library.restore_inventory_state(inventory), "恢复回归测试的原纸面位置与叠放顺序")
+	check(main.emblem_library.get_inventory_state() == inventory and main.run_reward_state.gold == gold, "替换、取消和自由移动均不消耗库存或金币")
 
 func verify_foreground_flight(item: Control) -> void:
 	var visual: Polygon2D = item._return_visual

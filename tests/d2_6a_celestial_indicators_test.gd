@@ -51,6 +51,8 @@ func _test_presentations(main: Control) -> void:
 			and view._indicator_visual.material == preload("res://shaders/indicator_light.tres")
 			and view._indicator_shadow.material == preload("res://shaders/pixel_shadow.tres"),
 			label + "主体使用多级采样，网点投影独立")
+		if item.kind in CelestialIndicator.ASTRAL_KINDS:
+			_check_gem(texture.get_image(), item.kind)
 		var snapshot := CelestialIndicatorStyle.create_visual(item)
 		var reward := preload("res://scripts/ui/event_reward_presentation.gd").make_tile(main, {"kind": "indicator", "id": item.instance_id})
 		var preview := CelestialDragPreview.new()
@@ -71,6 +73,19 @@ func _test_presentations(main: Control) -> void:
 		reward.free()
 		snapshot.free()
 	controller.restore_state(before)
+
+func _check_gem(image: Image, kind: int) -> void:
+	# 银月内弧的紫晶偏向右上，太阳和星星的宝石位于正中。对一小块区域取样，避开单点反光。
+	var center := Vector2(0.68, 0.39) if kind == CelestialIndicator.Kind.MOON else Vector2(0.50, 0.46)
+	var patch := image.get_region(Rect2i(Vector2i(Vector2(image.get_size()) * center) - Vector2i(6, 6), Vector2i(12, 12)))
+	patch.resize(1, 1, Image.INTERPOLATE_LANCZOS)
+	var gem := patch.get_pixel(0, 0)
+	_expect(gem.a > 0.99 and image.get_pixel(0, 0).a < 0.01, "宝石不透底，星象外侧留透明边")
+	match kind:
+		CelestialIndicator.Kind.MOON: _expect(gem.b > gem.r and gem.r > gem.g, "银月牙内嵌紫宝石")
+		CelestialIndicator.Kind.STAR: _expect(gem.b > gem.g and gem.g > gem.r, "金四芒星中央嵌蓝钻")
+		CelestialIndicator.Kind.SUN: _expect(gem.r > gem.b and gem.r > gem.g, "金八芒太阳中央嵌红宝石")
+
 
 func _card(id: StringName) -> CardData:
 	var card := CardData.new()

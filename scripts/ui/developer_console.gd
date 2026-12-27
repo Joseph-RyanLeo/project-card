@@ -418,7 +418,7 @@ func _apply_gold() -> void:
 func _refresh_data_controls() -> void:
 	var selected: Variant = _selected_value(_data_items)
 	_card_options.visible = _data_kind.selected == 0
-	_add.text = "加入收藏" if _card_options.visible else "加入工具箱"
+	_add.text = "加入收藏" if _card_options.visible else "加入贴纸页"
 	_add.disabled = selected == null
 	_enemy_resource.visible = selected is CardData and selected.card_type == CardData.CardType.RESOURCE
 	_refresh_card_preview()

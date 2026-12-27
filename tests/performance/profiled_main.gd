@@ -40,6 +40,12 @@ func _build_collection_cards(
 	super._build_collection_cards(entering_card, entry_global_position, reuse_unchanged)
 	diagnostic_record("_build_collection_cards", began)
 
+func _collection_spread_slots(cards: Array[CardData], reusable: Dictionary, turning := false) -> Array[Node]:
+	var began := Time.get_ticks_usec()
+	var slots := super._collection_spread_slots(cards, reusable, turning)
+	diagnostic_record("_collection_spread_slots", began)
+	return slots
+
 func _create_page_turn_snapshot(
 	page_side: int,
 	page_index: int,
@@ -87,9 +93,9 @@ func _refresh_resource_preparation_trays() -> void:
 	super._refresh_resource_preparation_trays()
 	diagnostic_record("_refresh_resource_preparation_trays", began)
 
-func _toggle_ordinary_shop(discard_confirmed: bool = false) -> void:
+func _toggle_ordinary_shop() -> void:
 	var began := Time.get_ticks_usec()
-	super._toggle_ordinary_shop(discard_confirmed)
+	super._toggle_ordinary_shop()
 	diagnostic_record("_toggle_ordinary_shop", began)
 
 func _generate_ordinary_shop(is_refresh: bool, refresh_panel_on_success: bool = true) -> bool:

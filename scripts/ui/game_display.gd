@@ -1,8 +1,7 @@
 class_name GameDisplay
 extends Control
 
-## 静态游戏使用1280×720逻辑画布；收藏悬停和卡带拖动按窗口实际像素绘制。
-## Main、DesignCanvas与输入继续使用1×逻辑尺寸。
+## 局内按客户区的实际像素绘制。设计、命中和挂在窗口层的控件共用 1280×720 坐标。
 
 enum DisplayMode {
 	WINDOW_720P,
@@ -11,10 +10,8 @@ enum DisplayMode {
 	ADAPTIVE_FULLSCREEN,
 }
 
+const IndicatorGallery := preload("res://scripts/tools/indicator_gallery.gd")
 const DESIGN_SIZE := Vector2i(1280, 720)
-const INTERNAL_RENDER_SIZE := Vector2i(1280, 720) # 1×内部渲染画幅
-const DISPLAY_MODE_POSITION := Vector2(1080, 8) # 显示模式入口放在右上，避开顶栏金币和生命槽
-const DISPLAY_FEEDBACK_POSITION := Vector2(650, 46) # 窗口切换提示的逻辑坐标，避开右侧资源板
 const CARD_ART_TUNER_SCENE: PackedScene = preload("res://scenes/tools/CardArtTuner.tscn")
 const BATTLE_LAB_SCENE: PackedScene = preload("res://scenes/tools/BattleLab.tscn")
 const ATTACK_EFFECT_LAB_SCENE: PackedScene = preload("res://scenes/tools/AttackEffectLab.tscn")
@@ -32,7 +29,6 @@ const SLOT_TASK_DEBUG_SCRIPT = preload("res://scripts/ui/slot_task_debug_panel.g
 const SETTINGS_SCRIPT = preload("res://scripts/ui/game_settings_panel.gd")
 const SETTINGS_BOOK_SCRIPT = preload("res://scripts/ui/settings_book.gd")
 const PREFERENCES_SCRIPT = preload("res://scripts/data/game_preferences.gd")
-const PIXEL_EDGE_AA_SHADER = preload("res://shaders/pixel_edge_aa.gdshader")
 const CRT_SHADER = preload("res://shaders/crt_display.gdshader")
 const CrtProjection = preload("res://scripts/ui/crt_projection.gd")
 const CRT_LAYER := 1025 # Godot 内嵌窗口使用 1024，CRT 需要在整帧合成之后绘制
@@ -59,7 +55,8 @@ const DISPLAY_MODE_LABELS := {
 
 @onready var internal_viewport: SubViewport = %InternalViewport
 @onready var design_canvas: Control = %DesignCanvas
-@onready var render_container: SubViewportContainer = $RenderContainer
+@onready var render_container: Control = $WindowCanvas # 窗口控件及外层弹窗使用的逻辑坐标系
+@onready var _output: SubViewportContainer = $RenderContainer # 唯一的视口呈现和输入转发节点
 @onready var main_screen: Control = get_node_or_null("RenderContainer/InternalViewport/DesignCanvas/Main")
 @onready var display_mode_option: OptionButton = %DisplayModeOption
 @onready var display_mode_feedback: Label = %DisplayModeFeedback
@@ -95,10 +92,8 @@ var _slot_task_debug: Control
 var slot_progress: RefCounted
 var _slot_checkpoint: Dictionary = {}
 var _entering_slot := false
+var _quitting := false
 var _preferences := PREFERENCES_SCRIPT.new()
-const TabletopOutput = preload("res://scripts/ui/tabletop_output.gd")
-var _tabletop_output: TabletopOutput
-var _pixel_edge_aa_material := ShaderMaterial.new()
 var _crt_layer: CanvasLayer
 var _crt_material: ShaderMaterial
 var _crt_curvature := Vector2.ZERO
@@ -116,7 +111,7 @@ var _gamepad_pointer: Node
 func _enter_tree() -> void:
 	# 外层仅转发暂停中的卡面检视输入；战斗 Main 仍由场景显式设置为 PAUSABLE。
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	# Main 通过这个分组找到固定虚拟画布的显示壳。
+	# Main 通过这个分组找到负责窗口映射的显示壳。
 	add_to_group(&"game_display_shell")
 
 
@@ -129,7 +124,6 @@ func _ready() -> void:
 	_warm_first_draw()
 	_preferences.path = run_slots.directory.path_join("game_preferences.cfg")
 	_preferences.load_settings()
-	_pixel_edge_aa_material.shader = PIXEL_EDGE_AA_SHADER
 	_setup_crt_overlay()
 	_layout_render_container()
 	if not resized.is_connected(_on_root_control_resized):
@@ -196,7 +190,7 @@ func _get_gamepad_menu() -> Control:
 
 
 func _warm_first_draw() -> void:
-	# 兼容渲染器在首次真正绘制时编译。只在启动时离屏画一次，复用正式纸页和烟尘材质。
+	# 兼容渲染器在首次真正绘制时编译。只在启动时离屏画一次，复用正式材质。
 	if _materials_warmed or DisplayServer.get_name() == "headless": return
 	_materials_warmed = true
 	var probe := SubViewport.new()
@@ -216,31 +210,36 @@ func _warm_first_draw() -> void:
 	camera.position = Vector3(0.5, 2, 0.5)
 	camera.rotation.x = -PI * 0.5
 	probe.add_child(camera)
-	var curl := CollectionPageCurl.new()
-	probe.add_child(curl)
-	var paper := ColorRect.new()
-	paper.size = Vector2.ONE
-	curl.setup(paper, ColorRect.new(), true, 1, null, null)
-	var leaf := preload("res://scripts/ui/book_leaf_3d.gd").new()
-	probe.add_child(leaf)
-	leaf.bind(curl, 0)
-	leaf.pose()
+	if main_screen == null:
+		# 主菜单先准备局外书。局内书需要自己的环境光组合。
+		preload("res://scripts/ui/book_leaf_3d.gd").new().prewarm(probe)
+	# 取出手弧和飞行段共存的一格，预先编译两套三维笔触及透明合成。没有战斗事件或 Tween。
+	var flight := preload("res://scripts/battle/hand_drawn/flight.gd").new()
+	probe.add_child(flight)
+	flight.configure(&"melee_attack", flight.Catalog.Melee.TIDE, PackedVector2Array([Vector2.ZERO, Vector2(16, 8)]),
+			0, BattleAttackEffectProfiles.get_default_profile(&"melee_attack"), .3)
+	flight.update_visual(.5, .125)
+	var basic := preload("res://scripts/battle/hand_drawn/flight.gd").new()
+	probe.add_child(basic)
+	basic.configure(&"ranged_attack", basic.Catalog.ACTION_STYLE, PackedVector2Array([Vector2.ZERO, Vector2(16, 8)]),
+			0, BattleAttackEffectProfiles.get_default_profile(&"ranged_attack"), .3)
+	basic.update_visual(.5, .125)
+	# 号角、颅骨和翻书沿用同一着色器。预热两件高面数的共享实体，避免开场首帧建模。
+	for key: StringName in [&"rush", &"last_wish"]:
+		var prop := preload("res://scripts/battle/hand_drawn/keyword_props_3d.gd").new(key, basic.Catalog.life(key))
+		probe.add_child(prop)
+		prop.sample(.4)
 	RenderingServer.frame_post_draw.connect(probe.queue_free, CONNECT_ONE_SHOT)
 
 
 func _connect_main_screen() -> void:
-	_tabletop_output = TabletopOutput.new()
-	_tabletop_output.name = "TabletopOutput"
-	add_child(_tabletop_output)
-	move_child(_tabletop_output, render_container.get_index())
-	_tabletop_output.attach(main_screen, internal_viewport)
-	_tabletop_output.fit(render_container)
+	_layout_render_container()
 	main_screen.visibility_changed.connect(_apply_crt_preference)
 	main_screen.visibility_changed.connect(_layout_render_container)
 	main_screen.profile_stage_changed.connect(_refresh_slot_progress_panel, CONNECT_DEFERRED)
 	main_screen.card_pack_presentation_changed.connect(_on_card_pack_presentation_changed)
 	main_screen._escape_pause_menu.modal_visibility_changed.connect(_on_card_pack_presentation_changed.bind(false))
-	main_screen._escape_pause_menu.main_menu_requested.connect(change_screen.bind(return_to_start_menu), CONNECT_DEFERRED)
+	main_screen._escape_pause_menu.main_menu_requested.connect(return_to_start_menu.bind(true), CONNECT_DEFERRED)
 	main_screen._escape_pause_menu.abandon_requested.connect(_abandon_slot_run, CONNECT_DEFERRED)
 	main_screen._escape_pause_menu.find_child("ReturnToMainMenuButton", true, false).visible = start_menu != null
 	queue_collection_hover()
@@ -250,7 +249,7 @@ func get_collection_hover_surface() -> Control:
 	if not is_instance_valid(_collection_hover_surface):
 		_collection_hover_surface = load("res://scripts/ui/collection_card_hover.gd").new()
 		_collection_hover_surface.name = "CollectionHoverSurface"
-		# 位于1倍游戏纹理之后，直接按窗口像素绘制；显示模式菜单和转场仍在上层。
+		# 在窗口上层绘制收藏悬停面；显示模式菜单和转场仍在上层。
 		add_child(_collection_hover_surface)
 	return _collection_hover_surface
 
@@ -290,6 +289,17 @@ func _request_start_slot(index: int) -> void:
 			await screen_transition.change(start_slot.bind(index, true), false, start_menu.play_entry.bind(index))
 
 
+func _close_slot_book() -> void:
+	if not is_instance_valid(main_screen) or not main_screen.is_visible_in_tree(): return
+	# Esc 菜单已经把镜头带到收藏区。直接在战场关窗口时，不拉动镜头或把书提到屏幕上。
+	if not main_screen.world_content.position.is_equal_approx(-main_screen.COLLECTION_VIEW_ORIGIN): return
+	if main_screen._collection_book.openness == 0.0: return
+	if is_instance_valid(main_screen._view_tween): main_screen._view_tween.kill()
+	main_screen._escape_pause_menu.close_menu()
+	main_screen._clear_page_turn_overlay()
+	await main_screen._collection_book.close_on_table()
+
+
 func _resume_slot(index: int) -> void:
 	await start_menu.play_entry(index)
 	var preview: ImageTexture
@@ -312,7 +322,10 @@ func _resume_slot(index: int) -> void:
 	reveal.tween_method(_set_resume_reveal, 0.0, 1.0, RESUME_REVEAL_SECONDS)
 	await reveal.finished
 	_crt_material.set_shader_parameter("resume_preview", null)
-	# 显像稳定后释放转场输入锁，调色在后台继续。
+	# 个别教学存档直接恢复在收藏区，等显像完成才展开。战场开局留到首次下移。
+	if main_screen.current_world_view == main_screen.WorldView.COLLECTION:
+		main_screen.set_world_view(main_screen.WorldView.COLLECTION)
+		if is_instance_valid(main_screen._view_tween): await main_screen._view_tween.finished
 	_resume_palette_tween = create_tween().set_ignore_time_scale(true)
 	_resume_palette_tween.tween_interval(RESUME_PALETTE_HOLD_SECONDS)
 	_resume_palette_tween.tween_method(_set_resume_palette, 1.0, 0.0, RESUME_PALETTE_FADE_SECONDS)
@@ -422,9 +435,17 @@ func start_new_slot_run(staged: bool = false, tasks: Array[String] = []) -> bool
 	return success
 
 
-func return_to_start_menu() -> void:
-	if start_menu == null or slot_progress == null or _entering_slot: return
+func return_to_start_menu(animate := false) -> void:
+	if start_menu == null or slot_progress == null or _entering_slot or screen_transition.busy: return
 	if not _save_active_run(): return
+	if animate:
+		# 成功保存后才合书。遮黑前保留旧场景，直到书在原位扣好。
+		await screen_transition.change(_show_start_menu, false, _close_slot_book)
+	else:
+		_show_start_menu()
+
+
+func _show_start_menu() -> void:
 	if is_instance_valid(main_screen):
 		main_screen._escape_pause_menu.close_menu()
 		_dispose_run_screen()
@@ -480,10 +501,16 @@ func _show_persistence_error(message: String) -> void:
 
 
 func _request_quit() -> void:
+	if _quitting: return
+	_quitting = true
 	if screen_transition.busy:
 		await screen_transition.finished
 	if _save_active_run(true):
+		if slot_progress != null:
+			await screen_transition.play_in_place(_close_slot_book)
 		get_tree().quit()
+	else:
+		_quitting = false
 
 
 func _on_card_pack_presentation_changed(active: bool) -> void:
@@ -580,7 +607,7 @@ func _input(event: InputEvent) -> void:
 			if slot_progress.run.stage != "hub" and _slot_progress_panel.close_inspection():
 				get_viewport().set_input_as_handled()
 				return
-			return_to_start_menu()
+			return_to_start_menu(true)
 			get_viewport().set_input_as_handled()
 			return
 	if not get_tree().paused or not event is InputEventMouseButton:
@@ -725,27 +752,31 @@ func _on_root_control_resized() -> void:
 
 
 func _layout_render_container() -> void:
-	if not is_instance_valid(render_container):
-		return
-	# 固定 1× 内部画布。选档和局外页等比居中，在非 16:9 窗口保留黑边。
-	render_container.size = Vector2(INTERNAL_RENDER_SIZE)
-	var render_scale := size / Vector2(INTERNAL_RENDER_SIZE)
+	if not is_instance_valid(render_container) or size.x < 2.0 or size.y < 2.0: return
 	var in_game := is_instance_valid(main_screen) and main_screen.is_visible_in_tree()
-	if not in_game: render_scale = Vector2.ONE * minf(render_scale.x, render_scale.y)
-	render_container.scale = render_scale
-	render_container.position = (size - render_container.size * render_scale) * 0.5
-	if is_instance_valid(_tabletop_output) and not _tabletop_output.is_queued_for_deletion():
-		_tabletop_output.fit(render_container)
-	# 外层窗口控件与逻辑画布保持相同位置和倍率，2K 时也不会压住资源板。
-	display_mode_option.get_parent().position = render_container.position + DISPLAY_MODE_POSITION * render_scale
-	display_mode_option.get_parent().scale = render_scale
-	display_mode_feedback.position = render_container.position + DISPLAY_FEEDBACK_POSITION * render_scale
-	display_mode_feedback.scale = render_scale
-	# 关闭边缘抗锯齿时保留原色。只有边缘着色器需要线性插值来混合跨格像素。
-	var use_edge_aa := in_game and _preferences.pixel_edge_aa and not render_scale.is_equal_approx(render_scale.round())
-	render_container.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if use_edge_aa else CanvasItem.TEXTURE_FILTER_NEAREST
-	render_container.material = _pixel_edge_aa_material if use_edge_aa else null
-	_crt_material.set_shader_parameter("output_scale", render_scale.y)
+	var fit := size / Vector2(DESIGN_SIZE)
+	var content := (Vector2(DESIGN_SIZE) * minf(fit.x, fit.y)).round()
+	var density := content / Vector2(DESIGN_SIZE)
+	render_container.position = ((size - content) * 0.5).floor()
+	render_container.scale = density
+	# size_2d_override_stretch 在绘制前映射逻辑坐标，Godot 将同一变换逆用于输入。
+	# 展厅打开时来源页面隐藏，仍按实际像素绘制。大厅与选档沿用原始画幅。
+	var native_output := in_game or _model_viewer is IndicatorGallery
+	var target := Vector2i(content) if native_output else DESIGN_SIZE
+	if internal_viewport.size != target:
+		internal_viewport.size = target
+	_output.size = Vector2(target)
+	_output.scale = Vector2.ONE if native_output else density
+	_output.position = render_container.position
+	# 兼容渲染器支持 3D 多重采样。只处理桌面轮廓，不对上层像素画和文字做全屏混色。
+	if in_game:
+		var smooth := _preferences.pixel_edge_aa and not density.is_equal_approx(density.round())
+		var table := main_screen.get_node("WorldContent/WoodWorld/Table") as SubViewport
+		var samples := Viewport.MSAA_2X if smooth else Viewport.MSAA_DISABLED
+		if table.msaa_3d != samples:
+			table.msaa_3d = samples
+			table.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_crt_material.set_shader_parameter("output_scale", density.y)
 
 
 func _setup_crt_overlay() -> void:
@@ -816,6 +847,7 @@ func open_developer_tool(tool: StringName, source: Control = null) -> void:
 		&"dice_model_viewer": _open_model_viewer(preload("res://scenes/tools/DiceModelViewer.tscn"), source)
 		&"indicator_gallery": _open_model_viewer(preload("res://scenes/tools/IndicatorGallery.tscn"), source)
 		&"event_decor_editor": open_decor_editor(source)
+		&"hero_piece_gallery": _open_model_viewer(preload("res://scenes/tools/HeroPieceGallery.tscn"), source)
 
 
 func _on_settings_tool_requested(tool: StringName) -> void:
@@ -1019,8 +1051,9 @@ func close_decor_editor() -> void:
 
 func _open_model_viewer(scene: PackedScene, source: Control) -> void:
 	if is_developer_tool_open(): return
-	_suspend_tuner_source(source)
 	_model_viewer = scene.instantiate()
+	_suspend_tuner_source(source)
+	_layout_render_container()
 	_model_viewer.close_requested.connect(change_screen.bind(_close_model_viewer), CONNECT_DEFERRED)
 	design_canvas.add_child(_model_viewer)
 
@@ -1031,6 +1064,7 @@ func _close_model_viewer() -> void:
 	_model_viewer.queue_free()
 	_model_viewer = null
 	_restore_tuner_source()
+	_layout_render_container()
 
 
 func open_rare_shop() -> bool:
@@ -1112,7 +1146,7 @@ func _refresh_slot_progress_panel(arrival_monitor: Control = null) -> void:
 	_slot_progress_panel = ARCADE_HUB_SCRIPT.new() if slot_progress.run.stage == "hub" else SLOT_HUB_SCRIPT.new()
 	_slot_progress_panel.name = "SlotProgressPanel"
 	_slot_progress_panel.progress = slot_progress
-	_slot_progress_panel.return_requested.connect(change_screen.bind(return_to_start_menu), CONNECT_DEFERRED)
+	_slot_progress_panel.return_requested.connect(return_to_start_menu.bind(true), CONNECT_DEFERRED)
 	if slot_progress.run.stage == "hub":
 		_slot_progress_panel.monitor = arrival_monitor
 		_slot_progress_panel.save_loadout = _save_hub_loadout

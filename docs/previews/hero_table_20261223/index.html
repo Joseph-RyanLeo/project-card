@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>余烬秘渊 · 英雄棋子与事件板</title>
+<style>
+:root{color-scheme:dark;--paper:#f3e9d4;--gold:#edc487;--dim:#adb1bb;--edge:#363844;--wood:#a5754e;--panel:#1c1b25}
+*{box-sizing:border-box}
+body{background:#12121a;color:var(--paper);font:15px/1.65 system-ui,"PingFang SC",sans-serif;margin:0}
+main{width:min(1420px,94%);margin:auto;padding-bottom:30px}
+header,nav,.row,.tools,.tabs{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header{padding:20px 0;border-bottom:1px solid var(--edge);margin-bottom:22px;gap:20px}
+header nav{margin-left:auto}
+h1,h2,p{margin:0}
+h1{font:700 23px "Songti SC",serif;letter-spacing:4px;color:var(--gold)}
+h2{font-size:21px;letter-spacing:.5px;font-weight:600}
+p,small{color:var(--dim);font-size:14px}
+button,a{font:inherit;color:inherit;border:1px solid transparent;background:transparent;padding:5px 11px;border-radius:5px;cursor:pointer;text-decoration:none}
+a{color:var(--gold);font-size:14px}
+button:hover,a:hover{background:#292731}
+[aria-pressed="true"]{background:#382f27;border-color:#806242;color:var(--gold)}
+:focus-visible{outline:2px solid var(--gold)}
+section{display:grid;grid-template-columns:245px minmax(0,1fr);gap:30px}
+aside{display:flex;flex-direction:column;gap:6px;align-items:stretch;max-height:calc(100vh - 136px);overflow:auto}
+aside button{text-align:left;padding:9px 14px}
+aside b,aside small{display:block}
+aside b{font-weight:600}
+aside small{font-size:12px}
+aside label{font-size:12px;letter-spacing:2px;color:var(--gold);margin:16px 10px 2px}
+aside label:first-child{margin-top:0}
+article{min-width:0}
+.row{justify-content:space-between;margin:0 0 14px}
+.tools{margin:14px 0}
+.tools button{border-color:var(--edge);font-size:14px}
+.tools button[aria-pressed=true]{border-color:#806242}
+#readout{color:var(--gold);font:14px ui-monospace,monospace}
+.stage{border:1px solid var(--edge);background:var(--panel);border-radius:7px;display:flex;overflow:hidden;justify-content:center;align-items:center}
+video,#art{display:block;max-height:68vh;width:100%;object-fit:contain}
+#dual{position:relative;width:100%;aspect-ratio:1010/422;isolation:isolate}
+#dual img{display:block;width:100%}
+#prevLayer{position:absolute;inset:0;background:#1c1b25;clip-path:inset(0 calc(100% - var(--x)) 0 0)}
+#prevLayer img{position:absolute;left:3.46535%;top:3.5545%;width:93.06931%}
+#edge{position:absolute;top:0;bottom:0;left:var(--x);width:2px;background:var(--gold);pointer-events:none}
+#edge:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);background:var(--gold);color:#282335;border-radius:50%;display:grid;place-items:center;width:32px;height:32px;font-weight:700}
+#reveal{position:absolute;inset:0;margin:0;opacity:0;width:100%;height:100%;cursor:ew-resize}
+#info{max-width:860px;line-height:1.9}
+#asideLink{margin-left:auto}
+#compareHint{font-size:13px;color:var(--gold);padding:8px 0}
+[hidden]{display:none!important}
+@media(max-width:800px){header{gap:8px;margin-bottom:12px}header nav{margin-left:0}section{display:flex;flex-direction:column;gap:14px}aside{flex-direction:row;overflow-x:auto;max-height:140px}aside button{white-space:nowrap}aside label{display:none}.tools button{padding:5px 9px}h2{font-size:18px}}
+</style>
+<main>
+<header><h1>余烬秘渊</h1><small>旧版棋子与事件板</small><nav>
+<a href="../hero_sculpt_20261224/index.html">新版英雄棋子 ↗</a>
+<button id="figurines">英雄棋子</button><button id="boards">布景对照</button><a href="boards.png" target="_blank" rel="noopener">24 套总览 ↗</a>
+</nav></header>
+<section>
+<aside id="list" aria-label="选择作品"></aside>
+<article>
+<div class="row"><h2 id="caption"></h2><span id="readout"></span></div>
+<div class="stage">
+<video id="video" muted loop autoplay playsinline controls preload="metadata" src="turntable.mp4" poster="pair.png"></video>
+<img id="art" alt="" hidden>
+<div id="dual" hidden>
+<img id="after" alt="新版布景">
+<div id="prevLayer" hidden><img id="before" alt="旧版布景"></div><div id="edge" hidden></div>
+<input type="range" aria-label="左侧旧版和右侧新版的分界" min="0" max="100" value="50" id="reveal" hidden>
+</div>
+</div>
+<div id="compareHint" hidden>左侧为旧版，右侧为本次布景。拖动竖线调整分界。</div>
+<div class="tools"><button id="prev">上一项</button><button id="next">下一项</button><div class="tabs" id="actions"></div><a id="asideLink" target="_blank" rel="noopener">单独打开 ↗</a></div>
+<p id="info"></p>
+</article>
+</section></main>
+<script>
+const sets=[["灵森通用1", "灵染之森", 22], ["守林人的歇脚处", "灵染之森", 29], ["遗祠与蓝菇环", "灵染之森", 29], ["风倒木边的岔路", "灵染之森", 29], ["月辉矿脉", "扭曲矿脉", 27], ["断轨抢修营地", "扭曲矿脉", 22], ["金砂溢出的转运点", "扭曲矿脉", 23], ["遗骨守望的菌谷", "扭曲矿脉", 22], ["老树下的寄物", "灵染之森", 17], ["沿碑拾菇", "灵染之森", 19], ["藤门外的花径", "灵染之森", 18], ["雨后伐木记", "灵染之森", 15], ["矿灯照勘探札记", "扭曲矿脉", 14], ["旧轨终点", "扭曲矿脉", 14], ["小小运金站", "扭曲矿脉", 16], ["菌岩旁的失物", "扭曲矿脉", 15], ["林间草药师", "灵染之森", 27], ["游猎者皮货铺", "灵染之森", 26], ["树荫旧书与路图", "灵染之森", 23], ["藤篱里的旅行商", "灵染之森", 23], ["矿镐与修械摊", "扭曲矿脉", 21], ["蓝晶鉴价行", "扭曲矿脉", 22], ["深井补给酒馆", "扭曲矿脉", 24], ["断轨边的秘卷商", "扭曲矿脉", 23]];
+const figures=[["双人转台","两枚棋子 · 360°","turntable.mp4"],["伊奥恩","沃登 · 拄剑","iaon"],["莉丝忒","碎星 · 悬浮","lyste"]];
+const views=[["斜侧","three"],["正面","front"],["侧面","side"],["背面","back"],["桌面俯视","top"]];
+const $=id=>document.getElementById(id);
+let mode="",at=0,tab=0;
+const nameOf=i=>"scene"+String(i).padStart(2,'0')+".png";
+const activate=(el,on)=>el.setAttribute("aria-pressed",String(on));
+function button(el,txt,on,handler){let b=document.createElement('button');b.textContent=txt;activate(b,on);b.onclick=handler;el.appendChild(b);return b}
+function choose(which,n,v=0){
+ const board=which==="board",entries=board?sets:figures;
+ n=(n+entries.length)%entries.length;
+ if(mode!==which){
+  $('list').replaceChildren();
+  entries.forEach(([title,sub],i)=>{
+   if(board && i%8===0){let label=document.createElement('label');label.textContent=["事件与战斗抽牌","事件详情与备战","商店抽牌"][i/8];$('list').appendChild(label)}
+   let b=button($('list'),"",false,()=>choose(which,i));
+   let line=document.createElement('b'),desc=document.createElement('small');
+   line.textContent=title;desc.textContent=sub;b.append(line,desc)
+  })
+ }
+ mode=which;at=n;tab=v;
+ activate($('figurines'),!board);activate($('boards'),board);
+ let selected=$('list').querySelectorAll('button');
+ selected.forEach((el,i)=>activate(el,i===n));
+ selected[n].scrollIntoView({block:'nearest',inline:'nearest'});
+ let moving=!board&&!n&&!v;
+ $('video').hidden=!moving;$('art').hidden=board||moving;$('dual').hidden=!board;
+ if(moving)$('video').play().catch(()=>{});else $('video').pause();
+ $('caption').textContent=entries[n][0];
+ $('readout').textContent=(n+1).toString().padStart(2,'0')+' / '+String(entries.length).padStart(2,'0');
+ $('actions').replaceChildren();
+ for(const key of ['prevLayer','edge','reveal','compareHint'])$(key).hidden=!(board&&v===1);
+ if(board){
+  let file=nameOf(n);
+  $('after').src=file;$('before').src="../cel_vfx_20261222/"+file;
+  $('dual').style.setProperty('--x',$('reveal').value+'%');
+  ['新版','滑动对照'].forEach((l,j)=>button($('actions'),l,j===v,()=>choose(mode,n,j)));
+  $('asideLink').href=file;
+  const note=n===0?'手搭原景的 22 件摆件位置保留，按真实深度重新取景。':entries[n][2]+' 件摆件。';
+  $('info').textContent=note+' '+entries[n][1]+'。'+(n<8?'抽牌池每套 25%，该地图原景也参与商店抽牌，每套 20%。':n<16?'详情池每套 25%。':'商店抽牌每套 20%。')+' 新版用 Godot 导出的实际网格、变换和相机做离线渲染，光影与粒子以游戏为准。旧版为上一轮的游戏截图。'
+ }else{
+  const options=n?views:[['转台','turntable.mp4'],['合照','pair.png']];
+  options.forEach(([label],j)=>button($('actions'),label,j===v,()=>choose(mode,n,j)));
+  let file=n?figures[n][2]+"-"+options[v][1]+".png":options[v][1];
+  if(!moving){$('art').src=file;$('art').alt=entries[n][0]+options[v][0]}
+  $('asideLink').href=file;
+  $('info').textContent=['两枚棋子使用相同直径的底座。局内按 Esc，打开「开发工具」里的「英雄棋子外观」即可切换，重启游戏后恢复伊奥恩。','保留双手拄剑的固定姿势与整枚棋子转身。肩甲、披风、腰际护片和剑柄都可从侧后方查看。','抱书抬膝，身体以 3.6 秒为周期上下起伏，脚尖始终悬在砖面上方。底座与人物独立。'][n]+' 预览由 Blender 读回正式 GLB 渲染，桌面俯视按游戏相机的 80° 角度取景。'
+ }
+ history.replaceState(null,'','#'+mode+'-'+n+'-'+v)
+}
+$('reveal').oninput=e=>$('dual').style.setProperty('--x',e.target.value+'%');
+$('figurines').onclick=()=>choose('hero',0);$('boards').onclick=()=>choose('board',1);
+function step(offset){choose(mode,at+offset,mode==='board'?tab:0)}
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='VIDEO')return;if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)});
+let [group,i,v]=location.hash.slice(1).split('-');
+group=group==='board'?'board':'hero';i=Math.max(0,Math.min(Number(i)||0,group==='board'?23:2));v=Math.max(0,Math.min(Number(v)||0,group==='board'||i===0?1:4));
+choose(group,i,v)
+</script>
+</html>
